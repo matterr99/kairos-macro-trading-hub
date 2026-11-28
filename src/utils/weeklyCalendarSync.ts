@@ -289,7 +289,53 @@ export function parseRawInvestingPaste(rawText: string): string[][] {
       }
     }
 
-    // FORMAT B: Single-line paste ("08:30 US Core PCE Price Index (MoM) 0.3% 0.2% 0.2%")
+    // FORMAT B1: Tab-separated single-line browser table copy ("08:30\tUSD\t...\tEvent\tActual\tForecast\tPrevious")
+    // Preserves empty cells (e.g. blank Forecast `\t\t`) without guessing from time-of-day.
+    if (line.includes('\t')) {
+      const cols = line.split('\t').map((c) => stripMarkdownLink(c).trim());
+      if (cols.length >= 4 && isStandaloneTimeLine(cols[0])) {
+        const timeStr = normalizeTimeToken(cols[0], currentTimeMins);
+        const curIdx = cols.findIndex((c, idx) => idx >= 1 && idx <= 2 && KNOWN_CUR_CODES.has(c.toUpperCase()));
+        if (curIdx !== -1) {
+          const rawCcy = cols[curIdx].toUpperCase();
+          // Find the event name cell (first non-empty non-numeric cell after currency, skipping blank/star Imp. cell)
+          let eventIdx = -1;
+          for (let k = curIdx + 1; k < cols.length; k++) {
+            const cell = cols[k];
+            if (!cell || /^[★☆*]+$/.test(cell)) continue;
+            if (!isNumericValueLine(cell)) {
+              eventIdx = k;
+              break;
+            }
+          }
+          if (eventIdx !== -1) {
+            const eventName = cols[eventIdx].replace(/\s+/g, ' ').trim();
+            const valCols = cols.slice(eventIdx + 1);
+            if (eventName && !/^holiday$/i.test(eventName)) {
+              let actual = '';
+              let forecast = '';
+              let previous = '';
+              if (valCols.length >= 3) {
+                // Exact 3-column alignment: [Actual, Forecast, Previous]
+                actual = isNumericValueLine(valCols[0]) ? valCols[0] : '';
+                forecast = isNumericValueLine(valCols[1]) ? valCols[1] : '';
+                previous = isNumericValueLine(valCols[2]) ? valCols[2] : '';
+              } else {
+                const flatTokens = valCols.flatMap((v) => (isNumericValueLine(v) ? extractNumericTokens(v) : []));
+                const assigned = assignValueTokens(flatTokens, currentDate, timeStr, currentTimeMins);
+                actual = assigned.actual;
+                forecast = assigned.forecast;
+                previous = assigned.previous;
+              }
+              rows.push([currentDate, timeStr, rawCcy, eventName, '', actual, forecast, previous]);
+              continue;
+            }
+          }
+        }
+      }
+    }
+
+    // FORMAT B2: Single-line space-separated paste ("08:30 US Core PCE Price Index (MoM) 0.3% 0.2% 0.2%")
     const timeMatch = line.match(/^(\d{1,2}:\d{2}|all\s*day|tentative|\d{1,2}m)\s+(.+)$/i);
     if (!timeMatch) continue;
 

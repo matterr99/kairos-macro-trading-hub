@@ -16,7 +16,9 @@ import {
   ArrowLeft,
   RefreshCw,
   ClipboardPaste,
-  X
+  X,
+  Lock,
+  Unlock
 } from 'lucide-react';
 import { fetchWeeklyCalendar, parseRawInvestingPaste, rowsToCsvFile, downloadRowsAsCsv } from '../utils/weeklyCalendarSync';
 import { ToolSubTab, MacroIndicator, Language } from '../types';
@@ -444,6 +446,34 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     return parseFloat(num.toFixed(2));
   };
 
+  // Detects legacy/blank placeholder `forecast: 0` values that should fall back to `previous`
+  const isPlaceholderZeroForecast = (ind: MacroIndicator): boolean => {
+    if (ind.forecast !== 0) return false;
+    const typeUpper = (ind.type || '').toUpperCase();
+    const hasPrev = ind.previous !== null && ind.previous !== undefined && (ind.previous as any) !== '' && !isNaN(ind.previous as any);
+    const prevVal = hasPrev ? (ind.previous as number) : 0;
+
+    // PMI and Unemployment Rate can never legitimately have a 0 forecast
+    if (["PMI", "AUD_SERVICES", "UNEMP_RATE", "EUR_UNEMP_FIXED"].includes(typeUpper)) {
+      return true;
+    }
+    // Index / survey levels far from 0 (e.g., Tankan 22, NAB -14, ANZ Biz 51.9)
+    if (["CONFIDENCE", "INDEX_SMALL", "SURVEY_5", "ANZ_BIZ"].includes(typeUpper)) {
+      return hasPrev && Math.abs(prevVal) >= 5;
+    }
+    // YoY / multi-percent series (e.g., Tokyo CPI 2.7%, AUD WPI 3.2%, CAD Wages YoY 2.3%, GDT 3.0%)
+    // Preserves legitimate 0.0% MoM forecasts when previous is small (< 1.2%)
+    if (["CPI", "PCT_GROWTH", "GBP_RETAIL", "CARD_TRANS"].includes(typeUpper)) {
+      return hasPrev && Math.abs(prevVal) >= 0.012;
+    }
+    // Trade Balance far from 0 (e.g., CHF Trade Balance 1.25B -> 4.09B)
+    if (typeUpper === "TRADE_BAL") {
+      const hasAct = ind.actual !== null && ind.actual !== undefined && !isNaN(ind.actual as any);
+      return hasPrev && Math.abs(prevVal) >= 0.5 && (!hasAct || Math.sign(ind.actual as number) === Math.sign(prevVal));
+    }
+    return false;
+  };
+
   // --- Mathematical Scoring Engine (Weighted ±20 Model: Actual vs. Forecast, Excel =D-C logic) ---
   const evaluateIndicator = (ind: MacroIndicator): { netChange: number | null; score: number } => {
     // If actual has not been released yet, prevent score/netChange evaluation
@@ -452,7 +482,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     }
 
     // Use Forecast as primary benchmark (=Actual - Forecast per USD/EUR/GBP Excel models), fallback to Previous
-    const hasForecast = ind.forecast !== null && ind.forecast !== undefined && (ind.forecast as any) !== '' && !isNaN(ind.forecast as any);
+    const rawHasForecast = ind.forecast !== null && ind.forecast !== undefined && (ind.forecast as any) !== '' && !isNaN(ind.forecast as any);
+    const hasForecast = rawHasForecast && !isPlaceholderZeroForecast(ind);
     const hasPrevious = ind.previous !== null && ind.previous !== undefined && (ind.previous as any) !== '' && !isNaN(ind.previous as any);
     if (!hasForecast && !hasPrevious) {
       return { netChange: null, score: 0 };
@@ -559,6 +590,39 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
   const currencyTotals = calculateCurrencyTotals();
 
+  const handleLockPriorWeek = () => {
+    if (previousValuationLock) {
+      const msg = language === 'es'
+        ? '¿Reemplazar la semana previa bloqueada con las puntuaciones actuales como nueva base semanal?\n\nTus indicadores actuales permanecerán intactos y podrás actualizar los nuevos datos de la próxima semana para ver el cambio (Δ) en vivo.'
+        : 'Replace the locked Prior Week baseline with the current scores for a new week?\n\nYour current indicators will remain intact so you can update next week’s releases and track live Δ changes.';
+      if (!window.confirm(msg)) return;
+    } else {
+      const msg = language === 'es'
+        ? '¿Fijar las puntuaciones actuales como "Semana Previa"?\n\nEsto congelará las barras de referencia (ámbar) para que, cuando agregues nuevos datos la próxima semana, puedas ver exactamente cómo cambia (Δ) cada divisa.'
+        : 'Lock current scores as "Prior Week Baseline"?\n\nThis freezes amber reference bars so as you add next week’s releases, you can track exact Δ shifts for every currency.';
+      if (!window.confirm(msg)) return;
+    }
+    const lock = {
+      totals: { ...currencyTotals },
+      lockedAt: new Date().toISOString().slice(0, 10),
+    };
+    setPreviousValuationLock(lock);
+    try {
+      localStorage.setItem('forex_dashboard_prev_totals_v1', JSON.stringify(lock));
+    } catch {}
+  };
+
+  const handleUnlockPriorWeek = () => {
+    const msg = language === 'es'
+      ? '¿Desbloquear y quitar la comparación de la semana previa?'
+      : 'Unlock and clear the Prior Week baseline comparison?';
+    if (!window.confirm(msg)) return;
+    setPreviousValuationLock(null);
+    try {
+      localStorage.removeItem('forex_dashboard_prev_totals_v1');
+    } catch {}
+  };
+
   const getPairDivergence = (base: string, quote: string) => {
     const bScore = currencyTotals[base] !== undefined ? currencyTotals[base] : 0;
     const qScore = currencyTotals[quote] !== undefined ? currencyTotals[quote] : 0;
@@ -664,7 +728,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             }
           }
 
-          // 2. Unreleased actuals cleanup (prevent placeholder 0 from causing score distortion)
+          // 2. Unreleased actuals & placeholder zero-forecast cleanup (prevent placeholder 0 from causing score distortion)
           const indexTypes = ["PMI", "AUD_SERVICES", "CONFIDENCE", "INDEX_SMALL", "SURVEY_5", "ANZ_BIZ"];
           if (indexTypes.includes(item.type) && item.actual === 0 && (item.previous > 5 || item.previous < -5)) {
             item.actual = null;
@@ -674,6 +738,24 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           }
           if (item.actual === '' || item.actual === undefined) {
             item.actual = null;
+          }
+          // Normalize legacy Westpac decimal percentage values (e.g. -0.047 -> 79.6 index level)
+          if (item.name && String(item.name).toLowerCase().includes('westpac')) {
+            if (typeof item.previous === 'number' && Math.abs(item.previous) > 0 && Math.abs(item.previous) < 0.5) {
+              item.previous = parseFloat((83.5 * (1 + item.previous)).toFixed(1));
+            }
+            if (typeof item.actual === 'number' && Math.abs(item.actual) > 0 && Math.abs(item.actual) < 0.5) {
+              item.actual = parseFloat((83.5 * (1 + item.actual)).toFixed(1));
+            }
+          }
+          // Strip placeholder `forecast: 0` so table shows blank and engine falls back cleanly to `previous`
+          if (isPlaceholderZeroForecast(item)) {
+            item.forecast = null;
+          }
+          // Also strip placeholder `previous: 0` when both previous & forecast are 0 and actual is null
+          if (item.actual === null && item.previous === 0 && item.forecast === 0) {
+            item.previous = null;
+            item.forecast = null;
           }
           const cleanWeight = formatWeight(item.weight);
           const evalRes = evaluateIndicator(item);
@@ -690,6 +772,15 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     });
     return cleaned;
   };
+
+  // Auto-clean legacy localStorage data (placeholder `forecast: 0`, legacy Westpac decimals) on mount
+  useEffect(() => {
+    setCurrencyIndicators((prev) => {
+      const cleaned = sanitizeImportedState(prev);
+      return cleaned || prev;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleExportData = () => {
     try {
@@ -1369,6 +1460,16 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             try {
               localStorage.setItem('forex_dashboard_data_v3', JSON.stringify(sanitized));
             } catch {}
+            if (imported?.previousValuationLock?.totals && typeof imported.previousValuationLock.totals === 'object') {
+              const restoredLock = {
+                totals: imported.previousValuationLock.totals,
+                lockedAt: imported.previousValuationLock.lockedAt || new Date().toISOString().slice(0, 10),
+              };
+              setPreviousValuationLock(restoredLock);
+              try {
+                localStorage.setItem('forex_dashboard_prev_totals_v1', JSON.stringify(restoredLock));
+              } catch {}
+            }
             setUploadModal({
               isOpen: true,
               type: 'success',
@@ -1820,12 +1921,39 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           if (!chosenCandidate) continue;
 
           const item = { ...list[slotIdx] };
+
+          // In incremental weekly mode, never overwrite a strictly newer already-released indicator with an older calendar row
+          if (
+            !isBaselineMode &&
+            item.actual !== null &&
+            item.date &&
+            chosenCandidate.date &&
+            chosenCandidate.date < item.date
+          ) {
+            continue;
+          }
+
+          const isNewerRelease = Boolean(chosenCandidate.date && item.date && chosenCandidate.date > item.date);
+          const priorActual = item.actual;
+
           if (chosenCandidate.date) item.date = chosenCandidate.date;
           if (chosenCandidate.time) item.time = chosenCandidate.time;
-          if (chosenCandidate.previous !== null) item.previous = chosenCandidate.previous;
-          if (chosenCandidate.forecast !== null) item.forecast = chosenCandidate.forecast;
+
+          // Update previous: use calendar's previous, or roll old actual -> previous if a newer release lacks previous
+          if (chosenCandidate.previous !== null) {
+            item.previous = chosenCandidate.previous;
+          } else if (isNewerRelease && priorActual !== null) {
+            item.previous = priorActual;
+          }
+
+          // Always overwrite forecast (clear to null if the new release has no forecast, preventing stale prior-month forecasts)
+          item.forecast = chosenCandidate.forecast;
           item.actual = chosenCandidate.actual;
           if (chosenCandidate.weight) item.weight = chosenCandidate.weight;
+
+          if (isPlaceholderZeroForecast(item)) {
+            item.forecast = null;
+          }
 
           const evalRes = evaluateIndicator(item);
           item.netChange = evalRes.netChange;
@@ -2571,6 +2699,41 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 />
                 <button
                   type="button"
+                  onClick={handleLockPriorWeek}
+                  className={`flex-1 sm:flex-initial h-9 px-3.5 rounded-[2px] text-[11px] uppercase tracking-[0.08em] font-semibold transition cursor-pointer inline-flex items-center justify-center gap-1.5 border ${
+                    previousValuationLock
+                      ? 'bg-amber-500/20 hover:bg-amber-500/30 text-[#F59E0B] border-amber-500/60'
+                      : 'bg-amber-500/15 hover:bg-amber-500/25 text-[#F59E0B] border-amber-500/50'
+                  }`}
+                  title={
+                    previousValuationLock
+                      ? (language === 'es'
+                          ? `Semana previa bloqueada (${previousValuationLock.lockedAt}). Haz clic para congelar las puntuaciones actuales como una nueva Semana Previa.`
+                          : `Prior week locked (${previousValuationLock.lockedAt}). Click to freeze current scores as a new Prior Week baseline.`)
+                      : (language === 'es'
+                          ? 'Fijar las puntuaciones actuales como Semana Previa para comparar tus actualizaciones de la semana siguiente'
+                          : 'Lock current scores as Prior Week baseline to track live Δ shifts on next week’s updates')
+                  }
+                >
+                  <Lock size={13} className="shrink-0" />
+                  <span>
+                    {previousValuationLock
+                      ? (language === 'es' ? 'Nueva Sem. Previa' : 'Lock New Week')
+                      : (language === 'es' ? 'Fijar Semana Previa' : 'Lock Prior Week')}
+                  </span>
+                </button>
+                {previousValuationLock && (
+                  <button
+                    type="button"
+                    onClick={handleUnlockPriorWeek}
+                    className="flex-1 sm:flex-initial h-9 px-2.5 rounded-[2px] text-[11px] uppercase tracking-[0.08em] bg-[var(--surface)] hover:bg-rose-500/10 text-[var(--ink-muted)] hover:text-[#EF4444] border border-[var(--line)] hover:border-[#EF4444]/40 transition cursor-pointer inline-flex items-center justify-center gap-1"
+                    title={language === 'es' ? 'Quitar base de Semana Previa' : 'Unlock and clear Prior Week baseline'}
+                  >
+                    <Unlock size={12} className="shrink-0" />
+                  </button>
+                )}
+                <button
+                  type="button"
                   disabled={isSyncingValuation}
                   onClick={() => handleAutoSyncValuation('this')}
                   className="flex-1 sm:flex-initial h-9 px-3.5 rounded-[2px] text-[11px] uppercase tracking-[0.08em] bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold transition cursor-pointer inline-flex items-center justify-center gap-1.5"
@@ -2641,6 +2804,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 sm:gap-3">
                 {Object.keys(currencyTotals).map((curr) => {
                   const score = currencyTotals[curr];
+                  const prevScore = previousValuationLock?.totals?.[curr] !== undefined ? previousValuationLock.totals[curr] : null;
+                  const delta = prevScore !== null ? parseFloat((score - prevScore).toFixed(1)) : null;
                   const isSelected = currencyActiveTab === curr;
                   return (
                     <div
@@ -2659,6 +2824,16 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                         }`}>
                           {score > 0 ? `+${score}` : score}
                         </div>
+                        {prevScore !== null && delta !== null && (
+                          <div className="mt-1 flex items-center justify-center gap-1.5 text-[9px] font-mono tabular-nums">
+                            <span className="text-[#F59E0B]">
+                              {language === 'es' ? 'Prev:' : 'Prev:'} {prevScore > 0 ? `+${prevScore}` : prevScore}
+                            </span>
+                            <span className={`font-bold ${delta > 0 ? 'text-[#10B981]' : delta < 0 ? 'text-[#EF4444]' : 'text-[var(--ink-muted)]'}`}>
+                              Δ{delta > 0 ? `+${delta}` : delta}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Mini Bipolar Currency Strength Chart Meter */}
@@ -2693,32 +2868,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                   previousTotals={previousValuationLock?.totals ?? null}
                   lockedAt={previousValuationLock?.lockedAt ?? null}
                   language={language}
-                  onLockPriorWeek={() => {
-                    if (previousValuationLock) {
-                      const msg = language === 'es'
-                        ? '¿Reemplazar la semana previa bloqueada con las puntuaciones actuales como nueva base semanal?'
-                        : 'Replace the locked Prior Week baseline with the current scores for a new week?';
-                      if (!window.confirm(msg)) return;
-                    }
-                    const lock = {
-                      totals: { ...currencyTotals },
-                      lockedAt: new Date().toISOString().slice(0, 10),
-                    };
-                    setPreviousValuationLock(lock);
-                    try {
-                      localStorage.setItem('forex_dashboard_prev_totals_v1', JSON.stringify(lock));
-                    } catch {}
-                  }}
-                  onUnlockPriorWeek={() => {
-                    const msg = language === 'es'
-                      ? '¿Desbloquear y quitar la comparación de la semana previa?'
-                      : 'Unlock and clear the Prior Week baseline comparison?';
-                    if (!window.confirm(msg)) return;
-                    setPreviousValuationLock(null);
-                    try {
-                      localStorage.removeItem('forex_dashboard_prev_totals_v1');
-                    } catch {}
-                  }}
+                  onLockPriorWeek={handleLockPriorWeek}
+                  onUnlockPriorWeek={handleUnlockPriorWeek}
                   selectedCurrency={currencyActiveTab === 'dashboard' ? 'USD' : currencyActiveTab}
                   onSelectCurrency={(curr) => setCurrencyActiveTab(curr)}
                 />
@@ -2774,7 +2925,16 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
               {/* 28 Pairs Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {filteredPairs.map((p) => (
+                {filteredPairs.map((p) => {
+                  const prevBase = previousValuationLock?.totals?.[p.base];
+                  const prevQuote = previousValuationLock?.totals?.[p.quote];
+                  const prevDiff =
+                    prevBase !== undefined && prevQuote !== undefined
+                      ? parseFloat((prevBase - prevQuote).toFixed(1))
+                      : null;
+                  const diffDelta = prevDiff !== null ? parseFloat((p.diff - prevDiff).toFixed(1)) : null;
+
+                  return (
                   <div key={p.pair} className="bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--line-strong)] rounded-[2px] p-4 space-y-2.5 transition-colors">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
@@ -2789,8 +2949,20 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                           {p.biasText}
                         </span>
                       </div>
-                      <div className="text-xs text-[var(--ink-muted)] uppercase tabular-nums">
-                        Spread: <span className={`font-semibold ${p.diff > 0 ? 'text-[#10B981]' : p.diff < 0 ? 'text-[#EF4444]' : 'text-[var(--ink)]'}`}>{p.diff > 0 ? `+${p.diff}` : p.diff}</span>
+                      <div className="flex items-center gap-2 text-xs text-[var(--ink-muted)] uppercase tabular-nums">
+                        {diffDelta !== null && (
+                          <span
+                            className={`text-[10px] font-bold ${
+                              diffDelta > 0 ? 'text-[#10B981]' : diffDelta < 0 ? 'text-[#EF4444]' : 'text-[var(--ink-muted)]'
+                            }`}
+                            title={`Prior Week Spread: ${prevDiff! > 0 ? `+${prevDiff}` : prevDiff} → Current: ${p.diff > 0 ? `+${p.diff}` : p.diff}`}
+                          >
+                            Δ{diffDelta > 0 ? `+${diffDelta}` : diffDelta}
+                          </span>
+                        )}
+                        <span>
+                          Spread: <span className={`font-semibold ${p.diff > 0 ? 'text-[#10B981]' : p.diff < 0 ? 'text-[#EF4444]' : 'text-[var(--ink)]'}`}>{p.diff > 0 ? `+${p.diff}` : p.diff}</span>
+                        </span>
                       </div>
                     </div>
 
@@ -2803,7 +2975,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                       <span className="text-[#10B981] font-semibold w-8 tabular-nums">{p.longPct}%</span>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
             </div>
