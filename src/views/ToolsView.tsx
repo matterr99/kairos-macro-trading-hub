@@ -141,6 +141,16 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     } catch {}
     return DEFAULT_CURRENCY_INDICATORS;
   });
+  const [previousValuationTotals, setPreviousValuationTotals] = useState<Record<string, number> | null>(() => {
+    try {
+      const saved = localStorage.getItem('forex_dashboard_prev_totals_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return null;
+  });
   const [currencyActiveTab, setCurrencyActiveTab] = useState<string>('dashboard');
   const [currencySort, setCurrencySort] = useState<'divergence' | 'bullish' | 'bearish' | 'default'>('divergence');
   const [currencyFilter, setCurrencyFilter] = useState<'all' | 'strong' | 'bullish' | 'bearish'>('all');
@@ -442,17 +452,24 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
     const netChange = parseFloat((ind.actual - refVal).toFixed(4));
     let rawScore = 0;
+    let isCriticalShock = false;
     switch(ind.type) {
       case "PMI":
       case "AUD_SERVICES":
-        if (netChange >= 2.0) rawScore = 2;
-        else if (netChange >= 0.5) rawScore = 1;
-        else if (netChange > -0.5) rawScore = 0;
-        else if (netChange > -2.0) rawScore = -1;
-        else rawScore = -2;
-        // Respect PMI 50 expansion/contraction threshold (Macro CEF.pdf p. 8)
-        if (ind.actual < 50 && rawScore > 1) rawScore = 1;
-        if (ind.actual >= 50 && rawScore < -1 && netChange > -2.5) rawScore = -1;
+        // Class 11 & Class 25: < 42 is critical recession red flag; >= 0.8-1.0 is PMI relevance range (Class 46: -0.5 in expansion != negative)
+        if (ind.actual < 42) {
+          rawScore = -2;
+          isCriticalShock = true;
+        } else {
+          if (netChange >= 2.0) rawScore = 2;
+          else if (netChange >= 0.8) rawScore = 1;
+          else if (netChange > -0.8) rawScore = 0;
+          else if (netChange > -2.0) rawScore = -1;
+          else rawScore = -2;
+          // Respect PMI 50 expansion/contraction threshold (Class 11 & Macro CEF.pdf p. 8)
+          if (ind.actual < 50 && rawScore > 1) rawScore = 1;
+          if (ind.actual >= 50 && rawScore < -1 && netChange > -2.5) rawScore = -1;
+        }
         break;
       case "CPI":
       case "PCT_GROWTH":
@@ -460,8 +477,15 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       case "CARD_TRANS":
         if (netChange >= 0.003) rawScore = 2; else if (netChange >= 0.001) rawScore = 1; else if (netChange > -0.001) rawScore = 0; else if (netChange > -0.003) rawScore = -1; else rawScore = -2; break;
       case "UNEMP_RATE":
-      case "EUR_UNEMP_FIXED":
         if (netChange <= -0.002) rawScore = 2; else if (netChange <= -0.001) rawScore = 1; else if (netChange < 0.001) rawScore = 0; else if (netChange < 0.002) rawScore = -1; else rawScore = -2; break;
+      case "EUR_UNEMP_FIXED":
+        // Class 47: Eurozone unemployment inside 6.1%-6.3% is non-news (not an ECB mandate)
+        if (ind.actual >= 0.061 && ind.actual <= 0.063) {
+          rawScore = 0;
+        } else {
+          if (netChange <= -0.002) rawScore = 2; else if (netChange <= -0.001) rawScore = 1; else if (netChange < 0.001) rawScore = 0; else if (netChange < 0.002) rawScore = -1; else rawScore = -2;
+        }
+        break;
       case "GBP_CLAIMANT":
       case "GER_UNEMP_CHANGE":
       case "CHF_UNEMP_CHANGE":
@@ -470,7 +494,14 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       case "CAD_JOBS":
         if (netChange >= 40.0) rawScore = 2; else if (netChange >= 10.0) rawScore = 1; else if (netChange > -10.0) rawScore = 0; else if (netChange > -40.0) rawScore = -1; else rawScore = -2; break;
       case "NFP":
-        if (netChange >= 50) rawScore = 2; else if (netChange >= 15) rawScore = 1; else if (netChange > -15) rawScore = 0; else if (netChange > -50) rawScore = -1; else rawScore = -2; break;
+        // Class 25: USD NFP relevance range >= 20k; <= 0 payrolls is critical shock (-2)
+        if (ind.actual <= 0) {
+          rawScore = -2;
+          isCriticalShock = true;
+        } else {
+          if (netChange >= 50) rawScore = 2; else if (netChange >= 20) rawScore = 1; else if (netChange > -20) rawScore = 0; else if (netChange > -50) rawScore = -1; else rawScore = -2;
+        }
+        break;
       case "TRADE_BAL":
         if (netChange >= 0.5) rawScore = 2; else if (netChange >= 0.1) rawScore = 1; else if (netChange > -0.1) rawScore = 0; else if (netChange > -0.5) rawScore = -1; else rawScore = -2; break;
       case "CONFIDENCE":
@@ -479,6 +510,16 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       case "ANZ_BIZ":
         if (netChange >= 4.0) rawScore = 2; else if (netChange >= 1.0) rawScore = 1; else if (netChange > -1.0) rawScore = 0; else if (netChange > -4.0) rawScore = -1; else rawScore = -2; break;
       default: rawScore = netChange > 0 ? 1 : netChange < 0 ? -1 : 0;
+    }
+
+    // Classes 25 & 45: Actual vs. Previous trend guard (if Forecast surprise contradicts macro trend vs. Previous, dampen mixed print)
+    if (!isCriticalShock && rawScore !== 0 && hasForecast && hasPrevious) {
+      const prevDelta = parseFloat((ind.actual - (ind.previous as number)).toFixed(4));
+      const isInverseType = ["UNEMP_RATE", "EUR_UNEMP_FIXED", "GBP_CLAIMANT", "GER_UNEMP_CHANGE", "CHF_UNEMP_CHANGE"].includes(ind.type);
+      const trendSign = isInverseType ? -Math.sign(prevDelta) : Math.sign(prevDelta);
+      if (trendSign !== 0 && trendSign !== Math.sign(rawScore)) {
+        rawScore = rawScore > 0 ? rawScore - 1 : rawScore + 1;
+      }
     }
 
     const mult = parseWeight(ind.weight);
@@ -880,10 +921,12 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           if (!clean.includes("yoy") && (clean.includes("core pce price index") || clean.includes("core pce"))) return i;
         }
         if (iname === "cpi mom") {
-          if (!clean.includes("core") && !clean.includes("yoy") && (clean === "cpi (mom)" || clean.startsWith("cpi (mom)") || clean.includes("consumer price index (mom)"))) return i;
+          if (!clean.includes("core") && !clean.includes("subyacente") && !clean.includes("yoy") && !clean.includes("anual") &&
+              (clean === "cpi (mom)" || clean.startsWith("cpi (mom)") || clean.includes("consumer price index (mom)") || clean.includes("ipc (mensual)") || clean.includes("ipc (mom)"))) return i;
         }
         if (iname === "ppi mom") {
-          if (!clean.includes("core") && !clean.includes("yoy") && (clean === "ppi (mom)" || clean.startsWith("ppi (mom)") || clean.includes("producer price index (mom)"))) return i;
+          if (!clean.includes("core") && !clean.includes("subyacente") && !clean.includes("yoy") && !clean.includes("anual") &&
+              (clean === "ppi (mom)" || clean.startsWith("ppi (mom)") || clean.includes("producer price index (mom)") || clean.includes("ipp (mensual)") || clean.includes("ipp (mom)"))) return i;
         }
         if (iname === "retail sales mom") {
           if (!clean.includes("core") && !clean.includes("ex") && !clean.includes("control") && !clean.includes("yoy") &&
@@ -2617,6 +2660,20 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               <div className="pt-1">
                 <ValuationRankingChart
                   totals={currencyTotals}
+                  previousTotals={previousValuationTotals}
+                  onSnapshotWeek={() => {
+                    const snap = { ...currencyTotals };
+                    setPreviousValuationTotals(snap);
+                    try {
+                      localStorage.setItem('forex_dashboard_prev_totals_v1', JSON.stringify(snap));
+                    } catch {}
+                  }}
+                  onClearSnapshot={() => {
+                    setPreviousValuationTotals(null);
+                    try {
+                      localStorage.removeItem('forex_dashboard_prev_totals_v1');
+                    } catch {}
+                  }}
                   selectedCurrency={currencyActiveTab === 'dashboard' ? 'USD' : currencyActiveTab}
                   onSelectCurrency={(curr) => setCurrencyActiveTab(curr)}
                 />

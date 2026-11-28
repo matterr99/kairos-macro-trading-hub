@@ -53,16 +53,19 @@ const CORE_INDICATOR_RULES: Array<{
   match: string[];
   avoid: string[];
 }> = [
-  // USD - Inflation (PCE/CPI/PPI), Employment (NFP/Wages/Claims), Activity (ISM/PMIs/Retail/GDP/Trade)
+  // USD - Inflation (PCE/CPI/PPI), Employment (NFP/JOLTS/Wages/Claims), Activity (ISM/PMIs/Retail/Building Permits/GDP)
   { id: 'USD_ISM_MFG', ccy: 'USD', match: ['ism manufacturing pmi', 'ism mfg', 'ism manufacturing', 'pmi manufacturero del ism'], avoid: ['services', 'non-manufacturing'] },
   { id: 'USD_ISM_SERVICES', ccy: 'USD', match: ['ism non-manufacturing pmi', 'ism services pmi', 'ism services', 'pmi del sector servicios del ism', 'pmi no manufacturero'], avoid: [] },
   { id: 'USD_PCE', ccy: 'USD', match: ['pce price index', 'core pce', 'gasto en consumo personal'], avoid: [] },
   { id: 'USD_CPI', ccy: 'USD', match: ['cpi', 'consumer price index', 'ipc'], avoid: [] },
+  { id: 'USD_PPI', ccy: 'USD', match: ['ppi', 'producer price', 'ipp'], avoid: ['final'] },
   { id: 'USD_UNEMP', ccy: 'USD', match: ['unemployment rate', 'tasa de desempleo'], avoid: ['youth', 'underemployment'] },
   { id: 'USD_NFP', ccy: 'USD', match: ['nonfarm payrolls', 'non-farm payrolls', 'nfp', 'nominas no agricolas', 'empleo no agricola'], avoid: ['private', 'manufacturing', 'government'] },
-  { id: 'USD_CLAIMS', ccy: 'USD', match: ['initial jobless claims', 'continuing jobless claims', 'jobless claims', 'solicitudes de desempleo'], avoid: ['4-week', '4 week'] },
+  { id: 'USD_JOLTS', ccy: 'USD', match: ['jolts', 'job openings', 'ofertas de empleo'], avoid: [] },
+  { id: 'USD_CLAIMS', ccy: 'USD', match: ['initial jobless claims', 'continuing jobless claims', 'jobless claims', '4-week', '4 week', 'solicitudes de desempleo'], avoid: [] },
   { id: 'USD_WAGES', ccy: 'USD', match: ['average hourly earnings', 'ingresos medios por hora'], avoid: [] },
   { id: 'USD_RETAIL', ccy: 'USD', match: ['retail sales', 'ventas minoristas'], avoid: [] },
+  { id: 'USD_PERMITS', ccy: 'USD', match: ['building permits', 'permisos de construccion'], avoid: [] },
   { id: 'USD_GDP', ccy: 'USD', match: ['gdp', 'atlanta fed gdpnow', 'gdpnow', 'pib'], avoid: ['final'] },
   { id: 'USD_EIA_OIL', ccy: 'USD', match: ['crude oil inventories', 'eia crude oil', 'inventarios de petroleo crudo'], avoid: ['cushing', 'gasoline', 'distillate'] },
 
@@ -153,7 +156,7 @@ const WHITELIST: Record<string, string[]> = {
     'manufacturing pmi', 'services pmi', 'non-manufacturing pmi',
     'pmi manufacturero', 'pmi de servicios', 'pmi no manufacturero'
   ],
-  USD: ['ism', 'cpi', 'pce', 'ppi', 'unemployment rate', 'unemployment', 'nfp', 'nonfarm payrolls', 'non-farm payrolls', 'adp', 'average hourly earnings', 'employment cost index', 'eci', 'jobless claims', 'continuing jobless', 'jolts', 'retail sales', 'trade balance', 'gdp', 'gdpnow', 'atlanta fed', 'cb consumer confidence', 'michigan', 'u-mich', 'nfib', 'philly fed', 'empire state', 'durable goods', 'crude oil inventories', 'eia crude oil', 'ipc', 'tasa de desempleo', 'balanza comercial'],
+  USD: ['ism', 'cpi', 'pce', 'ppi', 'unemployment rate', 'unemployment', 'nfp', 'nonfarm payrolls', 'non-farm payrolls', 'adp', 'average hourly earnings', 'employment cost index', 'eci', 'jobless claims', 'continuing jobless', 'jolts', 'retail sales', 'building permits', 'permisos de construccion', 'trade balance', 'gdp', 'gdpnow', 'atlanta fed', 'cb consumer confidence', 'michigan', 'u-mich', 'nfib', 'philly fed', 'empire state', 'durable goods', 'crude oil inventories', 'eia crude oil', 'ipc', 'tasa de desempleo', 'balanza comercial'],
   CAD: ['ivey', 'cpi', 'median cpi', 'trimmed cpi', 'common cpi', 'ppi', 'ippi', 'unemployment rate', 'unemployment', 'net employment change', 'employment change', 'average hourly wages', 'hourly wages', 'retail sales', 'trade balance', 'monthly gdp', 'gdp', 'boc business outlook', 'cfib', 'cb consumer survey', 'ipc', 'tasa de desempleo', 'desempleo', 'empleo', 'ventas minoristas', 'balanza comercial', 'pib'],
   EUR: ['hcob', 'cpi', 'hicp', 'ppi', 'negotiated wages', 'unemployment', 'germany unemp', 'retail sales', 'trade balance', 'gdp', 'ifo', 'zew', 'consumer confidence', 'gfk', 'ipc', 'tasa de desempleo', 'desempleo', 'ventas minoristas', 'balanza comercial', 'pib'],
   CHF: ['procure', 'svme', 'cpi', 'ppi', 'unemp', 'unemployment', 'retail sales', 'trade balance', 'gdp', 'kof', 'seco', 'consumer sentiment', 'ipc', 'tasa de desempleo', 'desempleo', 'ventas minoristas', 'balanza comercial', 'pib'],
@@ -214,17 +217,17 @@ function isWhitelisted(ccy: string, eventName: string): boolean {
     // Sovereign Debt, Bond, Note & Bill Auctions
     'auction', 'bill auction', 'note auction', 'bond auction', 'oat', 'bund', 'btp', 'gilt', 'jgb',
     'subasta', 'obligacion', 'bonos', 'letras',
-    // Car Registrations, Housing & Construction Noise
+    // Car Registrations, Housing & Construction Noise (Building Permits KEPT for USD per Classes 12-13)
     'car registration', 'car registrations', 'auto sales', 'matriculaciones',
-    'building permits', 'housing starts', 'building approvals', 'building consents',
+    'housing starts', 'building approvals', 'building consents',
     'home sales', 'halifax', 'nationwide', 'nahb', 'construction pmi',
     // Fiscal, Positioning & Lagging Secondary Releases
     'budget', 'public sector net borrowing', 'current account', 'tic net', 'foreign securities',
     'cftc', 'speculative net', 'factory orders', 'machine orders', 'wholesale sales',
     'manufacturing sales', 'business inventories', 'capacity utilization',
     'redbook', 'consumer credit',
-    // Redundant Final Revisions & NFP Sub-Lines (Continuing Jobless Claims is now kept)
-    'final', '4-week', '4 week',
+    // Redundant Final Revisions & NFP Sub-Lines (4-week Jobless Claims & Continuing Claims KEPT per Class 15)
+    'final',
     'private nonfarm payrolls', 'manufacturing payrolls', 'government payrolls',
     // Minor Regional Surveys & Calendar Non-Events
     'fed regional', 'dallas fed', 'richmond fed', 'kansas city fed', 'chicago fed',
@@ -282,7 +285,13 @@ function getCategorySentimentTitle(ccy: string, eventName: string, isEs: boolean
     return isEs ? `Mercado Laboral y Salarios (${ccy})` : `Labor Market & Employment (${ccy})`;
   }
   if (norm.includes('crude oil') || norm.includes('eia crude') || norm.includes('petroleo crudo')) {
-    return isEs ? `Energía y Catalizador Petróleo (${ccy}/CAD)` : `Energy & Crude Oil Catalyst (${ccy}/CAD)`;
+    return isEs ? `Energía y Petróleo — Evaluar en Oil/CAD (No USD)` : `Energy & Crude Oil — Score in Oil/CAD (Not USD)`;
+  }
+  if (norm.includes('adp')) {
+    return isEs ? `ADP ("La Ruleta" — Solo Extremos/L.E.) (${ccy})` : `ADP ("Roulette" — Extreme/L.E. Only) (${ccy})`;
+  }
+  if (norm.includes('building permits') || norm.includes('permisos de construccion')) {
+    return isEs ? `Permisos de Construcción — Adelantado (${ccy})` : `Building Permits — Leading (${ccy})`;
   }
 
   if (norm.includes('pmi') || norm.includes('manufacturing') || norm.includes('services') || norm.includes('manufacturero') || norm.includes('servicios') || norm.includes('ifo') || norm.includes('zew') || norm.includes('kof') || norm.includes('tankan') || norm.includes('industry') || norm.includes('industria')) {
@@ -1979,15 +1988,29 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
                 if (d.strong === 'CAD' && oilScore <= -2) {
                   riskAlerts.push(
                     isEs
-                      ? `⚠️ Contexto Petróleo (${oilScore}): Crudo débil frena la fortaleza del CAD.`
-                      : `⚠️ Oil Headwind (${oilScore}): Weak crude oil weighs on CAD.`
+                      ? `⚠️ Contexto Petróleo (${oilScore}): Crudo débil frena la fortaleza del CAD (abortar compras CAD).`
+                      : `⚠️ Oil Headwind (${oilScore}): Weak crude oil weighs on CAD (abort CAD longs).`
                   );
                 }
-                if (['AUD', 'NZD', 'CAD'].includes(d.strong) && vixScore <= -2) {
+                if (d.strong === 'JPY' && oilScore >= 2) {
+                  riskAlerts.push(
+                    isEs
+                      ? `⚠️ Contexto Petróleo (+${oilScore}): Japón es importador neto de energía; crudo caro perjudica al JPY.`
+                      : `⚠️ Oil Headwind (+${oilScore}): Japan is a net energy importer; surging crude weighs on JPY.`
+                  );
+                }
+                if (['AUD', 'NZD', 'CAD', 'GBP'].includes(d.strong) && vixScore <= -2) {
                   riskAlerts.push(
                     isEs
                       ? `⚠️ Régimen Risk-Off (VIX ${vixScore}): Aversión al riesgo favorece refugios (CHF/JPY/USD) sobre ${d.strong}.`
                       : `⚠️ Risk-Off Regime (VIX ${vixScore}): Risk aversion favors havens (CHF/JPY/USD) over ${d.strong}.`
+                  );
+                }
+                if ((d.weak === 'JPY' || d.weak === 'CHF') && vixScore <= -2) {
+                  riskAlerts.push(
+                    isEs
+                      ? `⚠️ Veto VIX Risk-Off (${vixScore}): NO vender divisas refugio (${d.weak}) en picos de aversión al riesgo.`
+                      : `⚠️ Risk-Off VIX Veto (${vixScore}): Do NOT short safe-haven (${d.weak}) during Risk-Off spikes.`
                   );
                 }
                 const tierBadge =

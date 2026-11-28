@@ -44,12 +44,28 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     p5: 'neutral'
   });
 
+  const [p4Vix, setP4Vix] = useState<string>('');
   const [p4Oil, setP4Oil] = useState<string>('');
   const [p4Gold, setP4Gold] = useState<string>('');
   const [p4Notes, setP4Notes] = useState<string>('');
   const [p5Notes, setP5Notes] = useState<string>('');
   const [noteCB, setNoteCB] = useState<string>('');
   const [noteGeo, setNoteGeo] = useState<string>('');
+  const [executionModel, setExecutionModel] = useState<'standard_principal' | 'standard_secondary' | 'news_le'>('standard_principal');
+  const [accountMode, setAccountMode] = useState<'challenge' | 'funded'>('challenge');
+  const [preTradeChecks, setPreTradeChecks] = useState<{
+    noPendingNews: boolean;
+    cleanZone: boolean;
+    validPattern: boolean;
+    noOverexposure: boolean;
+    controlZone: boolean;
+  }>({
+    noPendingNews: false,
+    cleanZone: false,
+    validPattern: false,
+    noOverexposure: false,
+    controlZone: false
+  });
   const [hasHydrated, setHasHydrated] = useState<boolean>(false);
 
   // Load from localStorage on mount
@@ -62,10 +78,16 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         if (data.quoteCurrency) setQuoteCurrency(data.quoteCurrency);
         if (data.noteCB !== undefined) setNoteCB(data.noteCB);
         if (data.noteGeo !== undefined) setNoteGeo(data.noteGeo);
+        if (data.p4Vix !== undefined) setP4Vix(data.p4Vix);
         if (data.p4Oil !== undefined) setP4Oil(data.p4Oil);
         if (data.p4Gold !== undefined) setP4Gold(data.p4Gold);
         if (data.p4Notes !== undefined) setP4Notes(data.p4Notes);
         if (data.p5Notes !== undefined) setP5Notes(data.p5Notes);
+        if (data.executionModel) setExecutionModel(data.executionModel);
+        if (data.accountMode) setAccountMode(data.accountMode);
+        if (data.preTradeChecks && typeof data.preTradeChecks === 'object') {
+          setPreTradeChecks(prev => ({ ...prev, ...data.preTradeChecks }));
+        }
         if (data.state) {
           setPillars({
             p2: data.state.p2 || 'neutral',
@@ -106,10 +128,14 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       quoteCurrency,
       noteCB,
       noteGeo,
+      p4Vix,
       p4Oil,
       p4Gold,
       p4Notes,
       p5Notes,
+      executionModel,
+      accountMode,
+      preTradeChecks,
       state: pillars,
       baseEvents: baseEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note })),
       quoteEvents: quoteEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note }))
@@ -119,15 +145,19 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     } catch {
       // ignore
     }
-  }, [hasHydrated, baseCurrency, quoteCurrency, noteCB, noteGeo, p4Oil, p4Gold, p4Notes, p5Notes, pillars, baseEvents, quoteEvents]);
+  }, [hasHydrated, baseCurrency, quoteCurrency, noteCB, noteGeo, p4Vix, p4Oil, p4Gold, p4Notes, p5Notes, executionModel, accountMode, preTradeChecks, pillars, baseEvents, quoteEvents]);
 
-  // Mathematical Score Calculation
+  // Mathematical Score Calculation (Aligned with Finanstrading Course Rules: 3-or-1, CB King, Contradiction Veto)
   let netWeight = 0;
   let activeEventsCount = 0;
   let hasGeopolitics = false;
+  let hasMajorCatalyst = false;
+
+  const isMajorType = (t: string) => ['CB Press', 'Central Bank', 'Geopolitics', 'Inflation', 'Employment'].includes(t);
 
   baseEvents.forEach(evt => {
-    if (evt.type === 'Geopolitics') hasGeopolitics = true;
+    if (evt.type === 'Geopolitics' && evt.bias !== 'none') hasGeopolitics = true;
+    if ((evt.bias === 'very_bullish' || evt.bias === 'very_bearish') && isMajorType(evt.type)) hasMajorCatalyst = true;
     if (evt.bias === 'very_bullish') { netWeight += 2; activeEventsCount++; }
     else if (evt.bias === 'bullish') { netWeight += 1; activeEventsCount++; }
     else if (evt.bias === 'bearish') { netWeight -= 1; activeEventsCount++; }
@@ -135,7 +165,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   });
 
   quoteEvents.forEach(evt => {
-    if (evt.type === 'Geopolitics') hasGeopolitics = true;
+    if (evt.type === 'Geopolitics' && evt.bias !== 'none') hasGeopolitics = true;
+    if ((evt.bias === 'very_bullish' || evt.bias === 'very_bearish') && isMajorType(evt.type)) hasMajorCatalyst = true;
     if (evt.bias === 'very_bullish') { netWeight -= 2; activeEventsCount++; }
     else if (evt.bias === 'bullish') { netWeight -= 1; activeEventsCount++; }
     else if (evt.bias === 'bearish') { netWeight += 1; activeEventsCount++; }
@@ -143,16 +174,83 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   });
 
   const step1Direction = netWeight > 0 ? 'buy' : netWeight < 0 ? 'sell' : 'none';
+  const oppositeDirection = step1Direction === 'buy' ? 'sell' : step1Direction === 'sell' ? 'buy' : 'none';
 
   let matchCount = 0;
+  let opposeCount = 0;
   if (step1Direction !== 'none') {
     (['p2', 'p3', 'p4', 'p5'] as const).forEach(pKey => {
       if (pillars[pKey] === step1Direction) matchCount++;
+      else if (pillars[pKey] === oppositeDirection) opposeCount++;
     });
   }
 
-  const isApproved = activeEventsCount > 0 && netWeight !== 0 && matchCount >= 2;
-  const isNoTrade = activeEventsCount > 0 && netWeight !== 0 && matchCount < 2;
+  // Course Rules: P5 (Central Banks = "El Rey", Class 39), P2 (SSI 85-99% red flag, Class 31), P4 (VIX Risk, Class 49)
+  const cbOpposes = oppositeDirection !== 'none' && pillars.p5 === oppositeDirection;
+  const ssiOpposes = oppositeDirection !== 'none' && pillars.p2 === oppositeDirection;
+  const riskOpposes = oppositeDirection !== 'none' && pillars.p4 === oppositeDirection;
+
+  // Contradiction Veto (Class 43): opposing pillars >= matching pillars, OR Central Bank opposes without a major unpriced catalyst
+  const isContradiction =
+    activeEventsCount > 0 &&
+    netWeight !== 0 &&
+    (opposeCount >= matchCount || (cbOpposes && !hasMajorCatalyst));
+
+  // 3-or-1 Fundamental Threshold (Classes 39, 42, 45)
+  const meets3Or1 = Math.abs(netWeight) >= 2 || hasMajorCatalyst || matchCount >= 3;
+  const isApproved = activeEventsCount > 0 && netWeight !== 0 && matchCount >= 2 && !isContradiction && meets3Or1;
+  const isAPlus = isApproved && opposeCount === 0 && matchCount >= 3 && pillars.p5 === step1Direction;
+  const isNoTrade = activeEventsCount > 0 && netWeight !== 0 && !isApproved;
+
+  // Pair-Specific Course Guardrails (Classes 21, 31, 34, 37, 44, 49)
+  const pairAlerts: string[] = [];
+  const sellingCcy = step1Direction === 'buy' ? quoteCurrency : step1Direction === 'sell' ? baseCurrency : '';
+  const buyingCcy = step1Direction === 'buy' ? baseCurrency : step1Direction === 'sell' ? quoteCurrency : '';
+  if (baseCurrency === 'CHF' || quoteCurrency === 'CHF') {
+    pairAlerts.push(
+      isEs
+        ? '⚠️ Regla CHF (Clase 37): Trazar zonas SOLO en 4H (NUNCA 1H). BNS muy intervencionista.'
+        : '⚠️ CHF Rule (Class 37): Draw zones in 4H ONLY (NEVER 1H). SNB is highly interventionist.'
+    );
+  }
+  if (sellingCcy === 'CHF') {
+    pairAlerts.push(
+      isEs
+        ? '⚠️ Corto en CHF: Riesgo de Short Squeeze en pánico + superávit comercial estructural.'
+        : '⚠️ Shorting CHF: Carries Risk-Off Short Squeeze & structural current-account surplus risk.'
+    );
+  }
+  if (ssiOpposes) {
+    pairAlerts.push(
+      isEs
+        ? '⚠️ Alerta SSI (Clase 31): Si el posicionamiento retail está 85–99% en tu misma dirección, ESPERA o cambia de par.'
+        : '⚠️ Retail SSI Red Flag (Class 31): If crowd is 85–99% in your same direction, WAIT or switch pairs.'
+    );
+  }
+  if (riskOpposes && (['JPY', 'CHF'].includes(sellingCcy) || ['AUD', 'GBP', 'NZD', 'CAD'].includes(buyingCcy))) {
+    pairAlerts.push(
+      isEs
+        ? '⚠️ Veto VIX / Riesgo (Clase 49): Sentimiento de riesgo (P4) en contra — NO vender refugios (JPY/CHF) ni comprar riesgo (AUD/GBP) en picos del VIX.'
+        : '⚠️ Risk / VIX Veto (Class 49): Risk Sentiment (P4) opposes — do NOT short havens (JPY/CHF) or buy risk (AUD/GBP) into VIX spikes.'
+    );
+  }
+  if (cbOpposes) {
+    pairAlerts.push(
+      isEs
+        ? '⚠️ Banco Central en Contra (Clase 39): Tipos de interés (P5) son "El Rey" — operar contra política monetaria reduce la probabilidad.'
+        : '⚠️ Central Bank Conflict (Class 39): Interest Rates (P5) are King — fighting CB trajectory weakens the setup.'
+    );
+  }
+  if (accountMode === 'funded' && isApproved && !isAPlus) {
+    pairAlerts.push(
+      isEs
+        ? '⚠️ Cuenta Fondeada Paso 2 (Clase 36): Requiere setups A+ únicamente (0 pilares en contra + Banco Central alineado). Considera esperar.'
+        : '⚠️ Funded Step 2 Filter (Class 36): Trade A+ setups ONLY (0 opposing pillars + CB aligned). Consider standing aside.'
+    );
+  }
+
+  const checkedCount = Object.values(preTradeChecks).filter(Boolean).length;
+  const isExecutionReady = isApproved && checkedCount === 5 && (accountMode !== 'funded' || isAPlus);
 
   // Add / remove event rows
   const addBaseEvent = () => {
@@ -208,12 +306,22 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       setBaseEvents([{ id: `b_${Date.now()}`, type: 'none', bias: 'none', note: '' }]);
       setQuoteEvents([{ id: `q_${Date.now()}`, type: 'none', bias: 'none', note: '' }]);
       setPillars({ p2: 'neutral', p3: 'neutral', p4: 'neutral', p5: 'neutral' });
+      setP4Vix('');
       setP4Oil('');
       setP4Gold('');
       setP4Notes('');
       setP5Notes('');
       setNoteCB('');
       setNoteGeo('');
+      setExecutionModel('standard_principal');
+      setAccountMode('challenge');
+      setPreTradeChecks({
+        noPendingNews: false,
+        cleanZone: false,
+        validPattern: false,
+        noOverexposure: false,
+        controlZone: false
+      });
     }
   };
 
@@ -512,12 +620,14 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 {isApproved && (
                   <>
                     <span className="text-base font-black mt-1 text-[var(--accent)] tracking-wider">
-                      {isEs ? `APROBADO (${step1Direction === 'buy' ? 'COMPRA' : 'VENTA'})` : `APPROVED (${step1Direction.toUpperCase()})`}
+                      {isAPlus
+                        ? (isEs ? `A+ APROBADO (${step1Direction === 'buy' ? 'COMPRA' : 'VENTA'})` : `A+ APPROVED (${step1Direction.toUpperCase()})`)
+                        : (isEs ? `APROBADO (${step1Direction === 'buy' ? 'COMPRA' : 'VENTA'})` : `APPROVED (${step1Direction.toUpperCase()})`)}
                     </span>
                     <span className="text-[10px] text-[var(--ink-muted)] mt-1 font-sans">
-                      {isEs 
-                        ? `Factores: ${matchCount}/4 confirman el sesgo para ${baseCurrency}/${quoteCurrency}.` 
-                        : `Factors: ${matchCount}/4 agree with fundamental ${step1Direction.toUpperCase()} for ${baseCurrency}/${quoteCurrency}.`}
+                      {isEs
+                        ? `Pilares: ${matchCount}/4 a favor · ${opposeCount} en contra (${baseCurrency}/${quoteCurrency}).`
+                        : `Pillars: ${matchCount}/4 aligned · ${opposeCount} opposing (${baseCurrency}/${quoteCurrency}).`}
                     </span>
                   </>
                 )}
@@ -525,12 +635,20 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 {isNoTrade && (
                   <>
                     <span className="text-base font-black mt-1 text-rose-400 tracking-wider">
-                      {isEs ? 'SIN OPERACIÓN' : 'NO TRADE'}
+                      {isContradiction
+                        ? (isEs ? 'NO OPERAR (CONTRADICCIÓN)' : 'NO TRADE (CONTRADICTION)')
+                        : (isEs ? 'SIN OPERACIÓN' : 'NO TRADE')}
                     </span>
                     <span className="text-[10px] text-[var(--ink-muted)] mt-1 font-sans">
-                      {isEs 
-                        ? `Alineación insuficiente (${matchCount}/4 coincidieron).` 
-                        : `Insufficient factor agreement (${matchCount}/4 agreed).`}
+                      {isContradiction
+                        ? (cbOpposes
+                            ? (isEs ? 'Banco Central (P5) en contra sin catalizador mayor.' : 'Central Bank (P5) opposes without major catalyst.')
+                            : (isEs ? `Contradicción: ${opposeCount} en contra vs ${matchCount} a favor.` : `Contradiction: ${opposeCount} opposing vs ${matchCount} aligned.`))
+                        : !meets3Or1
+                        ? (isEs ? 'No cumple regla 3-o-1 (requiere |peso| ≥ 2 o catalizador mayor).' : 'Fails 3-or-1 rule (needs |weight| ≥ 2 or major catalyst).')
+                        : (isEs
+                            ? `Alineación insuficiente (${matchCount}/4 coincidieron).`
+                            : `Insufficient factor agreement (${matchCount}/4 agreed).`)}
                     </span>
                   </>
                 )}
@@ -548,6 +666,20 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               </div>
 
             </div>
+
+            {/* COURSE GUARDRAILS & PAIR-SPECIFIC RISK ALERTS */}
+            {pairAlerts.length > 0 && (
+              <div className="mt-4 pt-4 border-t border-[var(--line)] grid grid-cols-1 md:grid-cols-2 gap-2">
+                {pairAlerts.map((alert, idx) => (
+                  <div
+                    key={idx}
+                    className="text-[11px] font-sans bg-amber-950/25 border border-amber-600/40 text-amber-200 px-3 py-2 rounded-sm leading-snug"
+                  >
+                    {alert}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* TWO-COLUMN WORKSPACE: POINT 1 CATALYSTS + 4 SUPPORTING PILLARS */}
@@ -609,6 +741,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                                 <option value="Retail Sales">{isEs ? 'Ventas Minoristas' : 'Retail Sales'}</option>
                                 <option value="Consumer Sentiment">{isEs ? 'Confianza Consumidor' : 'Consumer Sentiment'}</option>
                                 <option value="Industrial Production">{isEs ? 'Producción Industrial' : 'Industrial Prod.'}</option>
+                                <option value="Building Permits">{isEs ? 'Permisos de Construcción' : 'Building Permits'}</option>
                                 <option value="Trade Balance">{isEs ? 'Balanza Comercial' : 'Trade Balance'}</option>
                               </optgroup>
                               <optgroup label={isEs ? "Inflación y Precios" : "Inflation & Prices"} className="bg-[var(--bg)]">
@@ -617,7 +750,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                               </optgroup>
                               <optgroup label={isEs ? "Empleo y Salarios" : "Labor Market & Earnings"} className="bg-[var(--bg)]">
                                 <option value="Employment">{isEs ? 'NFP / Desempleo' : 'Employment (NFP/UR)'}</option>
-                                <option value="Jobless Claims">{isEs ? 'Peticiones Desempleo' : 'Jobless Claims'}</option>
+                                <option value="JOLTS">{isEs ? 'JOLTS (Ofertas de Empleo)' : 'JOLTS Job Openings'}</option>
+                                <option value="Jobless Claims">{isEs ? 'Peticiones Desempleo (4-sem)' : 'Jobless Claims (4-wk)'}</option>
                                 <option value="Average Earnings">{isEs ? 'Salarios / Ingresos' : 'Average Earnings / Wages'}</option>
                               </optgroup>
                               <optgroup label={isEs ? "Geopolítica" : "Risk & Geopolitics"} className="bg-[var(--bg)]">
@@ -700,6 +834,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                                 <option value="Retail Sales">{isEs ? 'Ventas Minoristas' : 'Retail Sales'}</option>
                                 <option value="Consumer Sentiment">{isEs ? 'Confianza Consumidor' : 'Consumer Sentiment'}</option>
                                 <option value="Industrial Production">{isEs ? 'Producción Industrial' : 'Industrial Prod.'}</option>
+                                <option value="Building Permits">{isEs ? 'Permisos de Construcción' : 'Building Permits'}</option>
                                 <option value="Trade Balance">{isEs ? 'Balanza Comercial' : 'Trade Balance'}</option>
                               </optgroup>
                               <optgroup label={isEs ? "Inflación y Precios" : "Inflation & Prices"} className="bg-[var(--bg)]">
@@ -708,7 +843,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                               </optgroup>
                               <optgroup label={isEs ? "Empleo y Salarios" : "Labor Market & Earnings"} className="bg-[var(--bg)]">
                                 <option value="Employment">{isEs ? 'NFP / Desempleo' : 'Employment (NFP/UR)'}</option>
-                                <option value="Jobless Claims">{isEs ? 'Peticiones Desempleo' : 'Jobless Claims'}</option>
+                                <option value="JOLTS">{isEs ? 'JOLTS (Ofertas de Empleo)' : 'JOLTS Job Openings'}</option>
+                                <option value="Jobless Claims">{isEs ? 'Peticiones Desempleo (4-sem)' : 'Jobless Claims (4-wk)'}</option>
                                 <option value="Average Earnings">{isEs ? 'Salarios / Ingresos' : 'Average Earnings / Wages'}</option>
                               </optgroup>
                               <optgroup label={isEs ? "Geopolítica" : "Risk & Geopolitics"} className="bg-[var(--bg)]">
@@ -960,15 +1096,27 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   </div>
 
                   {/* Commodity & Risk Inputs */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[var(--line)]">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-[var(--line)]">
+                    <div>
+                      <label className="block text-[8px] font-bold text-[var(--accent)] uppercase mb-1">
+                        {isEs ? 'VIX (Sentimiento Global)' : 'VIX (Global Risk)'}
+                      </label>
+                      <input
+                        type="text"
+                        value={p4Vix}
+                        onChange={(e) => setP4Vix(e.target.value)}
+                        placeholder={isEs ? "<15 On | 15-21 Neut | >21 Off" : "<15 On | 15-21 Neut | >21 Off"}
+                        className="w-full bg-[var(--surface)] border border-[var(--line)] rounded-sm p-2 sm:p-1.5 text-xs focus:outline-none focus:border-[var(--accent)]/50 text-[var(--ink)] font-mono min-h-[36px] sm:min-h-[32px]"
+                      />
+                    </div>
                     <div>
                       <label className="block text-[8px] font-bold text-[var(--ink-muted)] uppercase mb-1">
                         {isEs ? 'Petróleo Crudo (WTI)' : 'Crude Oil (WTI)'}
                       </label>
-                      <input 
-                        type="text" 
-                        value={p4Oil} 
-                        onChange={(e) => setP4Oil(e.target.value)} 
+                      <input
+                        type="text"
+                        value={p4Oil}
+                        onChange={(e) => setP4Oil(e.target.value)}
                         placeholder={isEs ? "ej. Rally $82/barril" : "e.g. Rallying $82/bbl"}
                         className="w-full bg-[var(--surface)] border border-[var(--line)] rounded-sm p-2 sm:p-1.5 text-xs focus:outline-none focus:border-[var(--accent)]/50 text-[var(--ink)] font-mono min-h-[36px] sm:min-h-[32px]"
                       />
@@ -977,15 +1125,15 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       <label className="block text-[8px] font-bold text-[var(--ink-muted)] uppercase mb-1">
                         {isEs ? 'Oro (XAU/USD)' : 'Gold (XAU/USD)'}
                       </label>
-                      <input 
-                        type="text" 
-                        value={p4Gold} 
-                        onChange={(e) => setP4Gold(e.target.value)} 
+                      <input
+                        type="text"
+                        value={p4Gold}
+                        onChange={(e) => setP4Gold(e.target.value)}
                         placeholder={isEs ? "ej. Flujo refugio $2,680" : "e.g. Safe-haven bid $2,680"}
                         className="w-full bg-[var(--surface)] border border-[var(--line)] rounded-sm p-2 sm:p-1.5 text-xs focus:outline-none focus:border-[var(--accent)]/50 text-[var(--ink)] font-mono min-h-[36px] sm:min-h-[32px]"
                       />
                     </div>
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-3">
                       <label className="block text-[8px] font-bold text-[var(--ink-muted)] uppercase mb-1">
                         {isEs ? 'Impulsores de Apetito por Riesgo' : 'Risk Appetite Drivers'}
                       </label>
@@ -1061,6 +1209,165 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
 
             </div>
 
+          </div>
+
+          {/* EXECUTION MODEL & PRE-TRADE RISK GATE (COURSE METHODOLOGY) */}
+          <div className="bg-[var(--surface)] rounded-sm border border-[var(--line)] p-5 sm:p-6 shadow-2xl space-y-5 font-mono">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[var(--line)] pb-3">
+              <div>
+                <span className="text-[var(--accent)] font-bold text-[10px] tracking-widest uppercase block">
+                  // {isEs ? 'PROTOCOLO DE EJECUCIÓN Y GESTIÓN DE RIESGO' : 'EXECUTION PROTOCOL & PRE-TRADE RISK GATE'}
+                </span>
+                <h3 className="text-sm font-bold text-[var(--ink)] uppercase tracking-wider mt-0.5">
+                  {isEs ? 'Modelo de Entrada, Riesgo de Cuenta y Checklist Final' : 'Entry Model, Account Risk Mode & Mandatory Gate'}
+                </h3>
+              </div>
+              <span
+                className={`text-[10px] font-bold px-2.5 py-1 rounded-sm border uppercase tracking-wider ${
+                  isExecutionReady
+                    ? 'bg-emerald-950/50 text-emerald-300 border-emerald-500/60'
+                    : 'bg-[var(--bg)] text-[var(--ink-muted)] border-[var(--line-strong)]'
+                }`}
+              >
+                {isExecutionReady
+                  ? (isEs ? '✓ LISTO PARA EJECUTAR (5/5)' : '✓ EXECUTION READY (5/5)')
+                  : (isEs ? `CHECKLIST (${checkedCount}/5)` : `CHECKLIST (${checkedCount}/5)`)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Left 5 cols: Model & Account Mode Selectors */}
+              <div className="lg:col-span-5 space-y-4">
+                <div className="bg-[var(--bg)] border border-[var(--line)] p-4 rounded-sm space-y-2.5">
+                  <span className="text-[9px] text-[var(--ink-muted)] font-bold uppercase tracking-wider block">
+                    {isEs ? '1. Modelo de Ejecución (Clases 27, 32, 33)' : '1. Execution Model (Classes 27, 32, 33)'}
+                  </span>
+                  <div className="space-y-1.5">
+                    {[
+                      {
+                        id: 'standard_principal' as const,
+                        title: isEs ? 'Modelo Estándar Principal' : 'Standard Principal Model',
+                        desc: isEs ? 'Zonas 4H/1D + 15m/30m (≥3 toques + cierre) · RR ≥ 1:2' : '4H/1D Zones + 15m/30m (≥3 touches + close) · RR ≥ 1:2'
+                      },
+                      {
+                        id: 'standard_secondary' as const,
+                        title: isEs ? 'Modelo Estándar Secundario' : 'Standard Secondary Model',
+                        desc: isEs ? 'Zonas 1H + 15m · SOLO en Miedo / Euforia extrema' : '1H Zones + 15m · STRICTLY extreme Fear / Euphoria'
+                      },
+                      {
+                        id: 'news_le' as const,
+                        title: isEs ? 'Trading de Noticias (L.E.)' : 'News Trading (L.E.)',
+                        desc: isEs ? '1H/30m · Ventana 10–40 pips · SL 10–60 pips · RR máx 1:2' : '1H/30m · 10–40 pip window · SL 10–60 pips · Max 1:2 RR'
+                      }
+                    ].map(m => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setExecutionModel(m.id)}
+                        className={`w-full text-left p-2.5 rounded-sm border transition cursor-pointer ${
+                          executionModel === m.id
+                            ? 'bg-[var(--accent)]/10 border-[var(--accent)] text-[var(--ink)]'
+                            : 'bg-[var(--surface)] border-[var(--line)] text-[var(--ink-muted)] hover:border-[var(--line-strong)]'
+                        }`}
+                      >
+                        <div className="text-[11px] font-bold uppercase">{m.title}</div>
+                        <div className="text-[10px] font-sans opacity-80 mt-0.5">{m.desc}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-[var(--bg)] border border-[var(--line)] p-4 rounded-sm space-y-2.5">
+                  <span className="text-[9px] text-[var(--ink-muted)] font-bold uppercase tracking-wider block">
+                    {isEs ? '2. Modo de Cuenta y Riesgo (Clases 35–36)' : '2. Account Risk Mode (Classes 35–36)'}
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAccountMode('challenge')}
+                      className={`p-2.5 rounded-sm border text-left transition cursor-pointer ${
+                        accountMode === 'challenge'
+                          ? 'bg-[var(--accent)]/10 border-[var(--accent)] text-[var(--ink)]'
+                          : 'bg-[var(--surface)] border-[var(--line)] text-[var(--ink-muted)]'
+                      }`}
+                    >
+                      <div className="text-[10px] font-bold uppercase">{isEs ? 'Challenge (Paso 1)' : 'Challenge (Step 1)'}</div>
+                      <div className="text-[10px] font-sans opacity-80 mt-0.5">{isEs ? '2% riesgo · Rotar 4 cuentas · Sin fin de semana' : '2% risk · 4-acct rotation · No weekends'}</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAccountMode('funded')}
+                      className={`p-2.5 rounded-sm border text-left transition cursor-pointer ${
+                        accountMode === 'funded'
+                          ? 'bg-emerald-950/40 border-emerald-500 text-emerald-200'
+                          : 'bg-[var(--surface)] border-[var(--line)] text-[var(--ink-muted)]'
+                      }`}
+                    >
+                      <div className="text-[10px] font-bold uppercase">{isEs ? 'Fondeada (Paso 2)' : 'Funded / Real (Step 2)'}</div>
+                      <div className="text-[10px] font-sans opacity-80 mt-0.5">{isEs ? '0.5–1% · SOLO A+ · Retirar al 2%' : '0.5–1% · A+ ONLY · Withdraw at 2%'}</div>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right 7 cols: 5 Mandatory Pre-Trade Checkboxes */}
+              <div className="lg:col-span-7 bg-[var(--bg)] border border-[var(--line)] p-4 rounded-sm space-y-2.5">
+                <span className="text-[9px] text-[var(--ink-muted)] font-bold uppercase tracking-wider block">
+                  {isEs ? '3. Verificación Obligatoria Pre-Entrada (Clases 32, 34, 38, 46, 50)' : '3. Mandatory Pre-Entry Checklist (Classes 32, 34, 38, 46, 50)'}
+                </span>
+                <div className="space-y-2 font-sans text-xs">
+                  {[
+                    {
+                      key: 'noPendingNews' as const,
+                      label: isEs
+                        ? `Sin noticia de alto impacto pendiente en ${baseCurrency} o ${quoteCurrency} (aparcar divisa antes de tipos/NFP/CPI).`
+                        : `No pending high-impact release on ${baseCurrency} or ${quoteCurrency} (park currency before rates/NFP/CPI).`
+                    },
+                    {
+                      key: 'cleanZone' as const,
+                      label: isEs
+                        ? 'Precio saliendo de zona de reacción limpia (4H/1D) — NO entrar directamente contra una zona opuesta.'
+                        : 'Price reacting from a clean 4H/1D reaction zone — NOT entering directly into an opposing zone.'
+                    },
+                    {
+                      key: 'validPattern' as const,
+                      label: isEs
+                        ? 'Confirmación válida en 15m/30m (≥3 toques, bandera/cuña/tendencia, cierre de vela, sin 5m ni comprimir mechas).'
+                        : 'Valid 15m/30m confirmation (≥3 touches, flag/wedge/trendline, candle close, no 5m, no compressed wicks).'
+                    },
+                    {
+                      key: 'noOverexposure' as const,
+                      label: isEs
+                        ? 'Sin exposición correlacionada abierta (AUD/NZD, EUR/GBP, CAD/USD) y ≤ 3 ideas activas.'
+                        : 'No correlated exposure open (AUD/NZD, EUR/GBP, CAD/USD) and ≤ 3 active ideas.'
+                    },
+                    {
+                      key: 'controlZone' as const,
+                      label: isEs
+                        ? 'Dentro de la Zona de Control (Analista → Gestor → Trader separados; sin factores estresantes ni prisa).'
+                        : 'Inside Control Zone (Analyst → Risk Manager → Trader separated; no stress triggers or FOMO).'
+                    }
+                  ].map(item => (
+                    <label
+                      key={item.key}
+                      className={`flex items-start gap-2.5 p-2.5 rounded-sm border cursor-pointer transition ${
+                        preTradeChecks[item.key]
+                          ? 'bg-emerald-950/20 border-emerald-500/40 text-[var(--ink)]'
+                          : 'bg-[var(--surface)] border-[var(--line)] text-[var(--ink-muted)] hover:border-[var(--line-strong)]'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={preTradeChecks[item.key]}
+                        onChange={e => setPreTradeChecks(prev => ({ ...prev, [item.key]: e.target.checked }))}
+                        className="mt-0.5 accent-emerald-500 cursor-pointer shrink-0"
+                      />
+                      <span className="leading-snug">{item.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* BOTTOM ACTION SECTION: GENERATE STRATEGY REPORT */}
@@ -1315,7 +1622,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 <td className="p-2 border border-slate-300">
                   <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 4: Sentimiento de Riesgo y Materias Primas' : 'Pillar 4: Risk Sentiment & Commodities'}</span>
                   <span className="text-[10px] text-slate-500 block">
-                    {isEs ? 'Entorno Risk-On / Risk-Off' : 'Risk-On / Risk-Off Regimes'} · {isEs ? 'Petróleo WTI' : 'WTI Crude'}: {p4Oil || '—'} · {isEs ? 'Oro' : 'Gold'}: {p4Gold || '—'}
+                    {isEs ? 'Entorno Risk-On / Risk-Off' : 'Risk-On / Risk-Off Regimes'} · VIX: {p4Vix || '—'} · {isEs ? 'Petróleo WTI' : 'WTI Crude'}: {p4Oil || '—'} · {isEs ? 'Oro' : 'Gold'}: {p4Gold || '—'}
                   </span>
                 </td>
                 <td className="p-2 border border-slate-300 text-right font-mono font-bold uppercase text-slate-900">
@@ -1366,6 +1673,12 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 {noteGeo || (isEs ? 'Sin parámetros de riesgo geopolítico material registrados para este ciclo.' : 'No material geopolitical tail risk logged for the current trading cycle.')}
               </p>
             </div>
+          </div>
+
+          <div className="mt-3 border border-slate-300 bg-slate-50 p-3 text-[10px] font-mono flex flex-wrap justify-between gap-2">
+            <span><strong>{isEs ? 'MODELO:' : 'MODEL:'}</strong> {executionModel.toUpperCase()}</span>
+            <span><strong>{isEs ? 'CUENTA:' : 'ACCOUNT:'}</strong> {accountMode === 'funded' ? 'FUNDED (0.5-1% / A+ / 2% WITHDRAWAL)' : 'CHALLENGE (2% / 4-ACCT ROTATION)'}</span>
+            <span><strong>{isEs ? 'CHECKLIST:' : 'GATE:'}</strong> {checkedCount}/5</span>
           </div>
         </div>
 
