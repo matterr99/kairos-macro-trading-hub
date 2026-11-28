@@ -78,6 +78,8 @@ export default function App() {
     setCurrentTab(tab);
     if (subTab) {
       setToolsSubTab(subTab);
+    } else if (tab === 'tools') {
+      setToolsSubTab('all');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };

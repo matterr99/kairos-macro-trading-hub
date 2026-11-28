@@ -578,6 +578,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
+  const reportIframeRef = useRef<HTMLIFrameElement>(null);
 
   // Sync state to localStorage
   useEffect(() => {
@@ -903,6 +904,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
           ...prev,
           matrixPrev: newPrevTotals,
           matrixPrevBreakdown: newPrevBreakdown,
+          intermarketScores: { VIX: 0, Oil: 0, Gold: 0 },
           daysData: {},
           categoryScores: {},
           dailyNotes: {}
@@ -1007,9 +1009,11 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
       try {
         const parsed = JSON.parse(evt.target?.result as string);
         if (parsed && typeof parsed === 'object') {
-          if (parsed.daysData && Object.keys(parsed.daysData).length > 0) {
+          const hasValidCalendar = parsed.daysData && typeof parsed.daysData === 'object' && Object.keys(parsed.daysData).length > 0;
+          const hasPriorOrIntermarket = Boolean(parsed.matrixPrev || parsed.matrixPrevBreakdown || parsed.intermarketScores);
+          if (hasValidCalendar || hasPriorOrIntermarket) {
             const reevaluatedDaysData: Record<string, MacroEvent[]> = {};
-            Object.keys(parsed.daysData).forEach(day => {
+            Object.keys(parsed.daysData || {}).forEach(day => {
               const events = parsed.daysData[day] || [];
               reevaluatedDaysData[day] = events.map((item: any) => {
                 let cleanTime = item.time || "—";
@@ -1059,6 +1063,14 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
   };
 
   // Generate Institutional Printable HTML Report
+  const escapeHtml = (val: string) =>
+    String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
   const generateReportHTML = () => {
     const title = isEs ? "CALENDARIO ECONÓMICO SEMANAL — REPORTE INSTITUCIONAL DE RIESGO" : "WEEKLY ECONOMIC CALENDAR — INSTITUTIONAL RISK REPORT";
     const subtitle = isEs ? "Kairos Global Research · Motor Cuantitativo Integrado de Inteligencia Macro" : "Kairos Global Research · Integrated Quantitative Macro Intelligence Engine";
@@ -1078,12 +1090,12 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
           block.events.forEach(item => {
             rowsHtml += `
             <tr style="border-bottom: 1px solid #e2e8f0;">
-              <td style="padding: 5px 6px; font-family: monospace; font-size: 10px;">${item.time}</td>
-              <td style="padding: 5px 6px; font-weight: bold; font-size: 10px;">${item.ccy}</td>
-              <td style="padding: 5px 6px; font-size: 10px; color: #0f172a;">${item.event}</td>
-              <td style="padding: 5px 6px; font-weight: bold; font-size: 10px; text-align: right;">${item.actual || '—'}</td>
-              <td style="padding: 5px 6px; font-size: 10px; text-align: right; color: #64748b;">${item.forecast || '—'}</td>
-              <td style="padding: 5px 6px; font-size: 10px; text-align: right; color: #64748b;">${item.previous || '—'}</td>
+              <td style="padding: 5px 6px; font-family: monospace; font-size: 10px;">${escapeHtml(item.time)}</td>
+              <td style="padding: 5px 6px; font-weight: bold; font-size: 10px;">${escapeHtml(item.ccy)}</td>
+              <td style="padding: 5px 6px; font-size: 10px; color: #0f172a;">${escapeHtml(item.event)}</td>
+              <td style="padding: 5px 6px; font-weight: bold; font-size: 10px; text-align: right;">${escapeHtml(item.actual || '—')}</td>
+              <td style="padding: 5px 6px; font-size: 10px; text-align: right; color: #64748b;">${escapeHtml(item.forecast || '—')}</td>
+              <td style="padding: 5px 6px; font-size: 10px; text-align: right; color: #64748b;">${escapeHtml(item.previous || '—')}</td>
             </tr>
           `;
           });
@@ -1097,7 +1109,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
           rowsHtml += `
               <tr style="background-color: #fefce8; border-top: 1px solid #e2e8f0; border-bottom: 2px solid #cbd5e1;">
                 <td colspan="5" style="padding: 6px 8px; font-weight: bold; font-size: 10px; color: #854d0e; font-style: italic;">
-                  📊 ${block.smartTitle}
+                  📊 ${escapeHtml(block.smartTitle)}
                 </td>
                 <td style="padding: 4px; text-align: center;">
                   <span style="display: inline-block; padding: 2px 6px; border-radius: 3px; font-weight: bold; font-size: 10px; font-family: monospace; color: ${scoreColor}; background-color: ${scoreBg};">
@@ -1112,7 +1124,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
         daysHtml += `
           <div style="margin-top: 18px; page-break-inside: avoid;">
             <div style="background-color: #0f172a; color: white; padding: 6px 10px; font-weight: bold; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;">
-              ${day}
+              ${escapeHtml(day)}
             </div>
             <table style="width: 100%; border-collapse: collapse; font-family: sans-serif;">
               <thead>
@@ -1131,7 +1143,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
             </table>
             ${dayNote ? `
               <div style="border: 1px dashed #cbd5e1; background: #fafafa; padding: 6px 10px; margin-top: 6px; border-radius: 4px; font-size: 10px; color: #334155;">
-                <strong>${isEs ? 'Notas del Analista:' : 'Analyst Notes:'}</strong> ${dayNote}
+                <strong>${isEs ? 'Notas del Analista:' : 'Analyst Notes:'}</strong> ${escapeHtml(dayNote)}
               </div>
             ` : ''}
           </div>
@@ -1209,7 +1221,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
           ].map(([asset, label]) => {
             const prev = globalState.matrixPrev[asset] || 0;
             const active = globalState.intermarketScores[asset] || 0;
-            const net = (globalState.matrixTotals[asset] !== undefined) ? globalState.matrixTotals[asset] : (prev + active);
+            const net = computedMatrix.totals[asset] !== undefined ? computedMatrix.totals[asset] : (prev + active);
             return `
               <tr style="border-bottom: 1px solid #e2e8f0;">
                 <td style="font-weight: bold;">${label}</td>
@@ -1272,7 +1284,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
       textLines.push('');
       textLines.push(isEs ? '--- INTERMERCADO ---' : '--- INTERMARKET ---');
       ['VIX', 'Oil', 'Gold'].forEach(asset => {
-        const net = (globalState.matrixTotals[asset] !== undefined) ? globalState.matrixTotals[asset] : (globalState.matrixPrev[asset] || 0) + (globalState.intermarketScores[asset] || 0);
+        const net = computedMatrix.totals[asset] !== undefined ? computedMatrix.totals[asset] : (globalState.matrixPrev[asset] || 0) + (globalState.intermarketScores[asset] || 0);
         textLines.push(`${asset}: Net Score ${net >= 0 ? '+' : ''}${net}`);
       });
 
@@ -1296,9 +1308,15 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
 
   const handlePrintReport = () => {
     try {
-      window.print();
+      const iframeWin = reportIframeRef.current?.contentWindow;
+      if (iframeWin) {
+        iframeWin.focus();
+        iframeWin.print();
+      } else {
+        window.print();
+      }
     } catch (err) {
-      console.warn('window.print() prevented, falling back to HTML download:', err);
+      console.warn('print prevented, falling back to HTML download:', err);
       handleDownloadHTMLReport();
     }
   };
@@ -1659,13 +1677,8 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
     setIsSyncingCalendar(true);
     try {
       const result = await fetchWeeklyCalendar(week);
+      // processSpreadsheetRows handles its own success/0-events error toast
       processSpreadsheetRows(result.rows);
-      showToast(
-        isEs
-          ? `Sincronización automática exitosa (${result.count} eventos crudos procesados).`
-          : `Auto-Sync complete (${result.count} raw events processed).`,
-        'success'
-      );
     } catch (err: any) {
       showToast(
         isEs
@@ -2702,9 +2715,15 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
               </div>
             </div>
 
-            {/* Modal Preview Body */}
-            <div className="p-4 sm:p-8 overflow-y-auto bg-white text-slate-900 font-sans text-xs flex-grow">
-              <div dangerouslySetInnerHTML={{ __html: generateReportHTML() }} />
+            {/* Modal Preview Body (Isolated iframe prevents global CSS leakage and enables clean report printing) */}
+            <div className="bg-white flex-grow overflow-hidden">
+              <iframe
+                ref={reportIframeRef}
+                title="Kairos Institutional Macro Report"
+                srcDoc={generateReportHTML()}
+                sandbox="allow-modals allow-same-origin"
+                className="w-full h-full min-h-[65vh] border-0 bg-white"
+              />
             </div>
           </div>
         </div>

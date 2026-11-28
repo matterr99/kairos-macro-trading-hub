@@ -332,10 +332,14 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       quoteCurrency,
       noteCB,
       noteGeo,
+      p4Vix,
       p4Oil,
       p4Gold,
       p4Notes,
       p5Notes,
+      executionModel,
+      accountMode,
+      preTradeChecks,
       state: pillars,
       baseEvents: baseEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note })),
       quoteEvents: quoteEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note }))
@@ -363,10 +367,16 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         if (data.quoteCurrency) setQuoteCurrency(data.quoteCurrency);
         if (data.noteCB !== undefined) setNoteCB(data.noteCB);
         if (data.noteGeo !== undefined) setNoteGeo(data.noteGeo);
+        if (data.p4Vix !== undefined) setP4Vix(data.p4Vix);
         if (data.p4Oil !== undefined) setP4Oil(data.p4Oil);
         if (data.p4Gold !== undefined) setP4Gold(data.p4Gold);
         if (data.p4Notes !== undefined) setP4Notes(data.p4Notes);
         if (data.p5Notes !== undefined) setP5Notes(data.p5Notes);
+        if (data.executionModel) setExecutionModel(data.executionModel);
+        if (data.accountMode) setAccountMode(data.accountMode);
+        if (data.preTradeChecks && typeof data.preTradeChecks === 'object') {
+          setPreTradeChecks(prev => ({ ...prev, ...data.preTradeChecks }));
+        }
         if (data.state) {
           setPillars({
             p2: data.state.p2 || 'neutral',
@@ -375,7 +385,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
             p5: data.state.p5 || 'neutral'
           });
         }
-        if (Array.isArray(data.baseEvents)) {
+        if (Array.isArray(data.baseEvents) && data.baseEvents.length > 0) {
           setBaseEvents(data.baseEvents.map((item: any, idx: number) => ({
             id: `b_${idx}_${Date.now()}`,
             type: item.type || 'none',
@@ -383,7 +393,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
             note: item.note || ''
           })));
         }
-        if (Array.isArray(data.quoteEvents)) {
+        if (Array.isArray(data.quoteEvents) && data.quoteEvents.length > 0) {
           setQuoteEvents(data.quoteEvents.map((item: any, idx: number) => ({
             id: `q_${idx}_${Date.now()}`,
             type: item.type || 'none',
@@ -641,7 +651,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                     </span>
                     <span className="text-[10px] text-[var(--ink-muted)] mt-1 font-sans">
                       {isContradiction
-                        ? (cbOpposes
+                        ? (cbOpposes && !hasMajorCatalyst
                             ? (isEs ? 'Banco Central (P5) en contra sin catalizador mayor.' : 'Central Bank (P5) opposes without major catalyst.')
                             : (isEs ? `Contradicción: ${opposeCount} en contra vs ${matchCount} a favor.` : `Contradiction: ${opposeCount} opposing vs ${matchCount} aligned.`))
                         : !meets3Or1
@@ -1533,12 +1543,12 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               </tr>
             </thead>
             <tbody>
-              {baseEvents.filter(e => e.type !== 'none').map((e, idx) => (
+              {baseEvents.filter(e => e.type !== 'none' || e.bias !== 'none').map((e, idx) => (
                 <tr key={`b_pr_${idx}`} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}>
                   <td className="p-2 border border-slate-300 font-bold font-mono">
                     <span className="bg-slate-200 text-slate-900 px-1.5 py-0.5 text-[10px] mr-1">{baseCurrency}</span> (Base)
                   </td>
-                  <td className="p-2 border border-slate-300 font-semibold text-slate-900">{e.type}</td>
+                  <td className="p-2 border border-slate-300 font-semibold text-slate-900">{e.type !== 'none' ? e.type : (isEs ? 'Evento general' : 'General Event')}</td>
                   <td className="p-2 border border-slate-300 font-mono text-[11px] font-bold">
                     <span className={e.bias.includes('bullish') ? 'text-emerald-700' : e.bias.includes('bearish') ? 'text-rose-700' : 'text-slate-600'}>
                       {formatBiasLabel(e.bias)}
@@ -1547,12 +1557,12 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   <td className="p-2 border border-slate-300 text-slate-700 font-mono text-[10px]">{e.note || '—'}</td>
                 </tr>
               ))}
-              {quoteEvents.filter(e => e.type !== 'none').map((e, idx) => (
+              {quoteEvents.filter(e => e.type !== 'none' || e.bias !== 'none').map((e, idx) => (
                 <tr key={`q_pr_${idx}`} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}>
                   <td className="p-2 border border-slate-300 font-bold font-mono">
                     <span className="bg-slate-200 text-slate-900 px-1.5 py-0.5 text-[10px] mr-1">{quoteCurrency}</span> ({isEs ? 'Cotizada' : 'Quote'})
                   </td>
-                  <td className="p-2 border border-slate-300 font-semibold text-slate-900">{e.type}</td>
+                  <td className="p-2 border border-slate-300 font-semibold text-slate-900">{e.type !== 'none' ? e.type : (isEs ? 'Evento general' : 'General Event')}</td>
                   <td className="p-2 border border-slate-300 font-mono text-[11px] font-bold">
                     <span className={e.bias.includes('bullish') ? 'text-emerald-700' : e.bias.includes('bearish') ? 'text-rose-700' : 'text-slate-600'}>
                       {formatBiasLabel(e.bias)}
@@ -1561,7 +1571,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   <td className="p-2 border border-slate-300 text-slate-700 font-mono text-[10px]">{e.note || '—'}</td>
                 </tr>
               ))}
-              {baseEvents.every(e => e.type === 'none') && quoteEvents.every(e => e.type === 'none') && (
+              {baseEvents.every(e => e.type === 'none' && e.bias === 'none') && quoteEvents.every(e => e.type === 'none' && e.bias === 'none') && (
                 <tr>
                   <td colSpan={4} className="p-4 text-center text-slate-400 italic">
                     {isEs ? 'Sin eventos de catalizadores registrados para este par.' : 'No catalyst events registered for this asset pair.'}

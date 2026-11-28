@@ -1,10 +1,14 @@
 import React from 'react';
+import { Lock, Unlock, RefreshCw } from 'lucide-react';
+import { Language } from '../types';
 
 interface ValuationRankingChartProps {
   totals: Record<string, number>;
   previousTotals?: Record<string, number> | null;
-  onSnapshotWeek?: () => void;
-  onClearSnapshot?: () => void;
+  lockedAt?: string | null;
+  language?: Language;
+  onLockPriorWeek?: () => void;
+  onUnlockPriorWeek?: () => void;
   selectedCurrency?: string;
   onSelectCurrency?: (ccy: string) => void;
 }
@@ -12,11 +16,15 @@ interface ValuationRankingChartProps {
 export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
   totals,
   previousTotals,
-  onSnapshotWeek,
-  onClearSnapshot,
+  lockedAt,
+  language = 'en',
+  onLockPriorWeek,
+  onUnlockPriorWeek,
   selectedCurrency,
   onSelectCurrency
 }) => {
+  const isEs = language === 'es';
+  const isLocked = Boolean(previousTotals);
   const currencies = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF'];
   const scores = currencies.map(c => totals[c] !== undefined ? totals[c] : 0);
   const prevScores = previousTotals
@@ -35,49 +43,87 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
 
   return (
     <div className="bg-[var(--surface)] border border-[var(--line)] rounded-[2px] p-5 font-mono">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 pb-3 border-b border-[var(--line)] gap-2">
-        <div className="flex items-center gap-2.5">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 pb-3 border-b border-[var(--line)] gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <span className="h-1.5 w-1.5 bg-[var(--accent)] shrink-0" aria-hidden="true" />
           <h3 className="text-[11px] font-semibold text-[var(--ink)] uppercase tracking-[0.08em]">
-            Valuation Ranking Matrix
+            {isEs ? 'Matriz de Ranking de Valoración' : 'Valuation Ranking Matrix'}
           </h3>
           <span className="text-[10px] text-[var(--ink-muted)] uppercase hidden sm:inline tracking-[0.08em]">
             // G8 Currencies
           </span>
+          {isLocked && (
+            <span
+              className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-amber-500/15 text-[#F59E0B] border border-amber-500/40 rounded-[2px]"
+              title={
+                isEs
+                  ? 'Semana previa bloqueada. Actualiza tus datos crudos diariamente para ver el cambio Δ en vivo.'
+                  : 'Prior week baseline locked. Update raw indicator data daily to track live Δ momentum shifts.'
+              }
+            >
+              <Lock size={10} />
+              {isEs ? `Base Bloqueada (${lockedAt || 'Activa'})` : `Prior Wk Locked (${lockedAt || 'Active'})`}
+            </span>
+          )}
         </div>
-        <div className="flex items-center gap-3 sm:gap-4 text-[11px] flex-wrap">
+
+        <div className="flex items-center gap-3 text-[11px] flex-wrap">
           <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 bg-[#10B981]" />
-            <span className="text-[var(--ink-muted)]">Bullish</span>
+            <span className="text-[var(--ink-muted)]">{isEs ? 'Alcista' : 'Bullish'}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 bg-[#EF4444]" />
-            <span className="text-[var(--ink-muted)]">Bearish</span>
+            <span className="text-[var(--ink-muted)]">{isEs ? 'Bajista' : 'Bearish'}</span>
           </div>
-          {previousTotals && (
+          {isLocked && (
             <div className="flex items-center gap-1.5">
               <span className="w-2 h-2 bg-[#F59E0B]" />
-              <span className="text-[var(--ink-muted)]">Prior Wk</span>
+              <span className="text-[var(--ink-muted)]">{isEs ? 'Sem. Previa' : 'Prior Wk'}</span>
             </div>
           )}
-          {onSnapshotWeek && (
+
+          {onLockPriorWeek && !isLocked && (
             <button
               type="button"
-              onClick={onSnapshotWeek}
-              title="Save current scores as Prior Week baseline to track Week-over-Week momentum (Factor Optimismo-Pesimismo)"
-              className="px-2 py-0.5 text-[10px] uppercase tracking-wider border border-[var(--line-strong)] bg-[var(--surface-2)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+              onClick={onLockPriorWeek}
+              title={
+                isEs
+                  ? 'Congela los valores actuales como Semana Previa para comparar tus actualizaciones diarias de la semana siguiente'
+                  : 'Freeze current scores as Prior Week baseline so you can track daily changes all next week'
+              }
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider border border-amber-500/60 bg-amber-500/15 text-[#F59E0B] hover:bg-amber-500/25 transition-colors cursor-pointer rounded-[2px]"
             >
-              {previousTotals ? 'Update Prior Wk' : 'Snapshot Prior Wk'}
+              <Lock size={11} />
+              <span>{isEs ? 'Bloquear Sem. Previa' : 'Lock Prior Week'}</span>
             </button>
           )}
-          {previousTotals && onClearSnapshot && (
+
+          {onLockPriorWeek && isLocked && (
             <button
               type="button"
-              onClick={onClearSnapshot}
-              className="px-1.5 py-0.5 text-[10px] uppercase text-[var(--ink-muted)] hover:text-[#EF4444] transition-colors cursor-pointer"
-              title="Clear Prior Week baseline"
+              onClick={onLockPriorWeek}
+              title={
+                isEs
+                  ? 'Congelar los valores actuales como una nueva Semana Previa (requiere confirmación)'
+                  : 'Lock current scores as a new Prior Week baseline (asks for confirmation)'
+              }
+              className="inline-flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider border border-[var(--line-strong)] bg-[var(--surface-2)] text-[var(--ink)] hover:border-amber-500/60 hover:text-[#F59E0B] transition-colors cursor-pointer rounded-[2px]"
             >
-              ×
+              <RefreshCw size={10} />
+              <span>{isEs ? 'Nueva Semana' : 'Lock New Week'}</span>
+            </button>
+          )}
+
+          {isLocked && onUnlockPriorWeek && (
+            <button
+              type="button"
+              onClick={onUnlockPriorWeek}
+              className="inline-flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider border border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink-muted)] hover:border-[#EF4444]/50 hover:text-[#EF4444] transition-colors cursor-pointer rounded-[2px]"
+              title={isEs ? 'Desbloquear y quitar base previa' : 'Unlock and clear Prior Week baseline'}
+            >
+              <Unlock size={10} />
+              <span>{isEs ? 'Quitar' : 'Unlock'}</span>
             </button>
           )}
         </div>
@@ -122,7 +168,7 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
                   {prevScore !== null && prevScore > 0 && (
                     <div
                       className="flex flex-col items-center justify-end"
-                      title={`Prior Week: +${prevScore}`}
+                      title={`${isEs ? 'Semana Previa' : 'Prior Week'}: +${prevScore}`}
                     >
                       <span className="text-[9px] sm:text-[10px] font-semibold text-[#F59E0B] tabular-nums leading-none mb-1">
                         +{prevScore}
@@ -136,13 +182,13 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
                   {isPositive && (
                     <div
                       className="flex flex-col items-center justify-end"
-                      title={`Current: +${score}`}
+                      title={`${isEs ? 'Actual' : 'Current'}: +${score}`}
                     >
                       <span className="text-[10px] sm:text-[11px] font-semibold text-[#10B981] tabular-nums leading-none mb-1">
                         +{score}
                       </span>
                       <div
-                        className={`${previousTotals ? 'w-3.5 sm:w-5' : 'w-5 sm:w-6'} bg-[#10B981] group-hover:brightness-110 transition-all duration-300`}
+                        className={`${isLocked ? 'w-3.5 sm:w-5' : 'w-5 sm:w-6'} bg-[#10B981] group-hover:brightness-110 transition-all duration-300`}
                         style={{ height: `${barPx}px` }}
                       />
                     </div>
@@ -154,7 +200,7 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
                   {prevScore !== null && prevScore < 0 && (
                     <div
                       className="flex flex-col items-center justify-start"
-                      title={`Prior Week: ${prevScore}`}
+                      title={`${isEs ? 'Semana Previa' : 'Prior Week'}: ${prevScore}`}
                     >
                       <div
                         className="w-3 sm:w-4 bg-[#F59E0B]/80 transition-all duration-300"
@@ -168,10 +214,10 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
                   {isNegative && (
                     <div
                       className="flex flex-col items-center justify-start"
-                      title={`Current: ${score}`}
+                      title={`${isEs ? 'Actual' : 'Current'}: ${score}`}
                     >
                       <div
-                        className={`${previousTotals ? 'w-3.5 sm:w-5' : 'w-5 sm:w-6'} bg-[#EF4444] group-hover:brightness-110 transition-all duration-300`}
+                        className={`${isLocked ? 'w-3.5 sm:w-5' : 'w-5 sm:w-6'} bg-[#EF4444] group-hover:brightness-110 transition-all duration-300`}
                         style={{ height: `${barPx}px` }}
                       />
                       <span className="text-[10px] sm:text-[11px] font-semibold text-[#EF4444] tabular-nums leading-none mt-1">
@@ -218,7 +264,7 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
                   className={`text-[9px] font-mono font-bold tabular-nums ${
                     delta > 0 ? 'text-[#10B981]' : delta < 0 ? 'text-[#EF4444]' : 'text-[var(--ink-muted)]'
                   }`}
-                  title={`WoW Change: ${prevScore} → ${score}`}
+                  title={`${isEs ? 'Cambio Semanal' : 'WoW Change'}: ${prevScore} → ${score}`}
                 >
                   Δ{delta > 0 ? `+${delta}` : delta}
                 </span>
@@ -228,9 +274,17 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
         })}
       </div>
 
-      <div className="mt-4 pt-3 border-t border-[var(--line)] flex justify-between items-center text-[10px] text-[var(--ink-muted)] font-sans">
-        <span>Click any currency bar or code to inspect its indicator breakdown below</span>
-        <span className="font-mono text-[var(--accent)] uppercase tabular-nums">Scale: &plusmn;{maxScore}</span>
+      <div className="mt-4 pt-3 border-t border-[var(--line)] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-1 text-[10px] text-[var(--ink-muted)] font-sans">
+        <span>
+          {isLocked
+            ? (isEs
+                ? 'Base previa bloqueada — edita tus datos crudos abajo cada día para ver la evolución (Δ) en tiempo real.'
+                : 'Prior week locked — edit raw indicator data below each day to watch live Δ momentum shifts.')
+            : (isEs
+                ? 'Haz clic en "Bloquear Sem. Previa" al cierre de la semana para comparar cambios diarios la semana siguiente.'
+                : 'Click "Lock Prior Week" at week-end to freeze baseline bars and track daily changes all next week.')}
+        </span>
+        <span className="font-mono text-[var(--accent)] uppercase tabular-nums shrink-0">Scale: &plusmn;{maxScore}</span>
       </div>
     </div>
   );

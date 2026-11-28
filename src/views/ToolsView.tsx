@@ -136,17 +136,32 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       const saved = localStorage.getItem('forex_dashboard_data_v3');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') return parsed;
+        const req = ["USD", "EUR", "GBP", "JPY", "AUD", "NZD", "CAD", "CHF"];
+        if (parsed && typeof parsed === 'object' && req.every(c => Array.isArray(parsed[c]))) {
+          return parsed;
+        }
       }
     } catch {}
     return DEFAULT_CURRENCY_INDICATORS;
   });
-  const [previousValuationTotals, setPreviousValuationTotals] = useState<Record<string, number> | null>(() => {
+  const [previousValuationLock, setPreviousValuationLock] = useState<{
+    totals: Record<string, number>;
+    lockedAt: string;
+  } | null>(() => {
     try {
       const saved = localStorage.getItem('forex_dashboard_prev_totals_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') return parsed;
+        if (parsed && typeof parsed === 'object') {
+          if (parsed.totals && typeof parsed.totals === 'object') {
+            return {
+              totals: parsed.totals,
+              lockedAt: typeof parsed.lockedAt === 'string' ? parsed.lockedAt : new Date().toISOString().slice(0, 10),
+            };
+          }
+          // Backwards compatibility with plain Record<string, number>
+          return { totals: parsed, lockedAt: new Date().toISOString().slice(0, 10) };
+        }
       }
     } catch {}
     return null;
@@ -160,6 +175,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
   const [isValPasteModalOpen, setIsValPasteModalOpen] = useState<boolean>(false);
   const [valRawPasteText, setValRawPasteText] = useState<string>('');
   const [editingCell, setEditingCell] = useState<{ key: string; raw: string } | null>(null);
+  const cancelEditRef = useRef<boolean>(false);
   const [uploadModal, setUploadModal] = useState<{
     isOpen: boolean;
     type: 'success' | 'error';
@@ -692,7 +708,10 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           });
         }
       });
-      const jsonStr = JSON.stringify(cleanData, null, 2);
+      const exportPayload = previousValuationLock
+        ? { data: cleanData, previousValuationLock }
+        : cleanData;
+      const jsonStr = JSON.stringify(exportPayload, null, 2);
       const fileName = `kairos_macro_valuation_data_${new Date().toISOString().split('T')[0]}.json`;
       const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8;" });
 
@@ -782,18 +801,27 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           try {
             localStorage.setItem('forex_dashboard_data_v3', JSON.stringify(sanitized));
           } catch {}
+          if (parsed?.previousValuationLock?.totals && typeof parsed.previousValuationLock.totals === 'object') {
+            const restoredLock = {
+              totals: parsed.previousValuationLock.totals,
+              lockedAt: parsed.previousValuationLock.lockedAt || new Date().toISOString().slice(0, 10),
+            };
+            setPreviousValuationLock(restoredLock);
+            try {
+              localStorage.setItem('forex_dashboard_prev_totals_v1', JSON.stringify(restoredLock));
+            } catch {}
+          }
           alert(language === 'es' ? "¡Copia de seguridad de valoración importada con éxito!" : "Macro Valuation Data Imported Successfully.");
         } else {
           alert(language === 'es' ? "Formato de archivo JSON inválido. Debe contener las 8 divisas G10." : "Invalid JSON data file format. Must contain valid G10 currency arrays.");
         }
       } catch (err) {
         alert(language === 'es' ? "Formato de archivo JSON inválido." : "Invalid JSON data file format.");
-      } finally {
-        if (fileInputRef.current) fileInputRef.current.value = '';
-        e.target.value = '';
       }
     };
     fileReader.readAsText(file, "UTF-8");
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    e.target.value = '';
   };
 
   const handleResetData = () => {
@@ -807,8 +835,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         name: ind.name,
         date: today,
         time: ind.time || "08:30:00",
-        previous: 0,
-        forecast: 0,
+        previous: null,
+        forecast: null,
         actual: null,
         type: ind.type,
         weight: formatWeight(ind.weight),
@@ -1154,7 +1182,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       january: '01', february: '02', march: '03', april: '04',
       may: '05', june: '06', july: '07', august: '08',
       september: '09', october: '10', november: '11', december: '12',
-      jan: '01', feb: '02', mar: '03', abr: '04', jun: '06',
+      jan: '01', feb: '02', mar: '03', apr: '04', jun: '06',
       jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12'
     };
     const enMatch = cleanLower.match(/([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?[\s,]+(\d{4})/);
@@ -1269,6 +1297,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       return parseFloat(num.toFixed(1));
     }
 
+    // Westpac Consumer Sentiment percentage release (must run before generic isExplicitPercent check)
+    if (evLower.includes('westpac') && isExplicitPercent) {
+      return parseFloat((83.5 * (1 + num / 100)).toFixed(1));
+    }
+
     // Percentage types stored as decimals (CPI, GDP, Retail Sales, Card Transactions)
     const percentTypes = ["CPI", "PCT_GROWTH", "CARD_TRANS", "GBP_RETAIL"];
     if (percentTypes.includes(typeUpper) || isExplicitPercent) {
@@ -1288,9 +1321,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     }
 
     // Surveys & Confidence Indices (CONFIDENCE, INDEX_SMALL, SURVEY_5, ANZ_BIZ)
-    if (evLower.includes('westpac') && isExplicitPercent) {
-      num = parseFloat((83.5 * (1 + num / 100)).toFixed(1));
-    }
     return parseFloat(num.toFixed(2));
   };
 
@@ -2660,16 +2690,31 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               <div className="pt-1">
                 <ValuationRankingChart
                   totals={currencyTotals}
-                  previousTotals={previousValuationTotals}
-                  onSnapshotWeek={() => {
-                    const snap = { ...currencyTotals };
-                    setPreviousValuationTotals(snap);
+                  previousTotals={previousValuationLock?.totals ?? null}
+                  lockedAt={previousValuationLock?.lockedAt ?? null}
+                  language={language}
+                  onLockPriorWeek={() => {
+                    if (previousValuationLock) {
+                      const msg = language === 'es'
+                        ? '¿Reemplazar la semana previa bloqueada con las puntuaciones actuales como nueva base semanal?'
+                        : 'Replace the locked Prior Week baseline with the current scores for a new week?';
+                      if (!window.confirm(msg)) return;
+                    }
+                    const lock = {
+                      totals: { ...currencyTotals },
+                      lockedAt: new Date().toISOString().slice(0, 10),
+                    };
+                    setPreviousValuationLock(lock);
                     try {
-                      localStorage.setItem('forex_dashboard_prev_totals_v1', JSON.stringify(snap));
+                      localStorage.setItem('forex_dashboard_prev_totals_v1', JSON.stringify(lock));
                     } catch {}
                   }}
-                  onClearSnapshot={() => {
-                    setPreviousValuationTotals(null);
+                  onUnlockPriorWeek={() => {
+                    const msg = language === 'es'
+                      ? '¿Desbloquear y quitar la comparación de la semana previa?'
+                      : 'Unlock and clear the Prior Week baseline comparison?';
+                    if (!window.confirm(msg)) return;
+                    setPreviousValuationLock(null);
                     try {
                       localStorage.removeItem('forex_dashboard_prev_totals_v1');
                     } catch {}
@@ -2849,9 +2894,17 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                                 <input
                                   type="text"
                                   value={isEditing ? editingCell.raw : displayVal}
-                                  onFocus={() => setEditingCell({ key: cellKey, raw: displayVal })}
+                                  onFocus={() => {
+                                    cancelEditRef.current = false;
+                                    setEditingCell({ key: cellKey, raw: displayVal });
+                                  }}
                                   onChange={(e) => setEditingCell({ key: cellKey, raw: e.target.value })}
                                   onBlur={() => {
+                                    if (cancelEditRef.current) {
+                                      cancelEditRef.current = false;
+                                      setEditingCell(null);
+                                      return;
+                                    }
                                     if (editingCell && editingCell.key === cellKey) {
                                       updateIndicatorValue(curr, idx, field, editingCell.raw);
                                       setEditingCell(null);
@@ -2861,6 +2914,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                                     if (e.key === 'Enter') {
                                       e.currentTarget.blur();
                                     } else if (e.key === 'Escape') {
+                                      cancelEditRef.current = true;
                                       setEditingCell(null);
                                       e.currentTarget.blur();
                                     }
