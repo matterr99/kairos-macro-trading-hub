@@ -285,7 +285,7 @@ export const DEFAULT_CURRENCY_INDICATORS: Record<string, MacroIndicator[]> = {
     { name: "Unemployment Rate", date: "2026-08-07", time: "08:30:00", previous: 0.064, forecast: 0.064, actual: 0.064, type: "UNEMP_RATE", weight: "1.0" },
     { name: "Avg Hourly Wages YoY", date: "2026-08-07", time: "08:30:00", previous: 0.036, forecast: 0.035, actual: 0.037, type: "PCT_GROWTH", weight: "1.0" },
     { name: "Retail Sales MoM", date: "2026-08-21", time: "08:30:00", previous: -0.008, forecast: 0.004, actual: 0.003, type: "PCT_GROWTH", weight: "1.0" },
-    { name: "Monthly GDP MoM", date: "2026-07-31", time: "08:30:00", previous: 0.003, forecast: 0.002, actual: 0.002, type: "PCT_GROWTH", weight: "1.0" },
+    { name: "Monthly GDP MoM", date: "2026-07-31", time: "08:30:00", previous: 0.003, forecast: 0.002, actual: 0.002, type: "PCT_GROWTH", weight: "0.5" },
     { name: "Trade Balance", date: "2026-08-05", time: "08:30:00", previous: 0.6, forecast: 0.8, actual: 1.1, type: "TRADE_BAL", weight: "1.0" },
     { name: "CFIB / BoC Business Outlook", date: "2026-08-06", time: "10:00:00", previous: 55.4, forecast: 56.0, actual: 55.9, type: "CONFIDENCE", weight: "1.0" },
     { name: "S&P Mfg PMI", date: "2026-08-04", time: "09:30:00", previous: 47.8, forecast: 48.5, actual: 48.1, type: "PMI", weight: "0.5" },

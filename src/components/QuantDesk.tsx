@@ -153,7 +153,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   let hasGeopolitics = false;
   let hasMajorCatalyst = false;
 
-  const isMajorType = (t: string) => ['CB Press', 'Central Bank', 'Geopolitics', 'Inflation', 'Employment'].includes(t);
+  const isMajorType = (t: string) => ['CB Press', 'Central Bank', 'Geopolitics', 'Fiscal / Bond Yields', 'Inflation', 'Employment'].includes(t);
 
   baseEvents.forEach(evt => {
     if (evt.type === 'Geopolitics' && evt.bias !== 'none') hasGeopolitics = true;
@@ -232,6 +232,20 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       isEs
         ? '⚠️ Veto VIX / Riesgo (Clase 49): Sentimiento de riesgo (P4) en contra — NO vender refugios (JPY/CHF) ni comprar riesgo (AUD/GBP) en picos del VIX.'
         : '⚠️ Risk / VIX Veto (Class 49): Risk Sentiment (P4) opposes — do NOT short havens (JPY/CHF) or buy risk (AUD/GBP) into VIX spikes.'
+    );
+  }
+  if (riskOpposes && sellingCcy === 'AUD') {
+    pairAlerts.push(
+      isEs
+        ? '⚠️ Veto Risk-On AUD (Clase 52): P4 (VIX/Materias Primas) en contra — evitar cortos swing en AUD si S&P 500 y materias primas suben con fuerza.'
+        : '⚠️ AUD Risk-On Veto (Class 52): P4 (VIX/Commodities) opposes — avoid swing-shorting AUD while equities & broad commodities surge.'
+    );
+  }
+  if (new Date().getDay() === 5) {
+    pairAlerts.push(
+      isEs
+        ? '⚠️ Regla de Viernes (Clases 46, 53): Evitar decisiones mayores los viernes (cierre semanal / reequilibrio de carteras a fin de mes).'
+        : '⚠️ Friday Caution (Classes 46, 53): Avoid major new trade decisions on Fridays (weekly close / month-end portfolio rebalancing).'
     );
   }
   if (cbOpposes) {
@@ -764,8 +778,9 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                                 <option value="Jobless Claims">{isEs ? 'Peticiones Desempleo (4-sem)' : 'Jobless Claims (4-wk)'}</option>
                                 <option value="Average Earnings">{isEs ? 'Salarios / Ingresos' : 'Average Earnings / Wages'}</option>
                               </optgroup>
-                              <optgroup label={isEs ? "Geopolítica" : "Risk & Geopolitics"} className="bg-[var(--bg)]">
+                              <optgroup label={isEs ? "Geopolítica y Deuda" : "Risk, Geopolitics & Debt"} className="bg-[var(--bg)]">
                                 <option value="Geopolitics">{isEs ? 'Geopolítica / Guerra / Aranceles' : 'Geopolitics / War Risk'}</option>
+                                <option value="Fiscal / Bond Yields">{isEs ? 'Deuda Soberana / Bonos / Fiscal' : 'Sovereign Debt / Bond Yields / Fiscal'}</option>
                               </optgroup>
                             </select>
 
@@ -857,8 +872,9 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                                 <option value="Jobless Claims">{isEs ? 'Peticiones Desempleo (4-sem)' : 'Jobless Claims (4-wk)'}</option>
                                 <option value="Average Earnings">{isEs ? 'Salarios / Ingresos' : 'Average Earnings / Wages'}</option>
                               </optgroup>
-                              <optgroup label={isEs ? "Geopolítica" : "Risk & Geopolitics"} className="bg-[var(--bg)]">
+                              <optgroup label={isEs ? "Geopolítica y Deuda" : "Risk, Geopolitics & Debt"} className="bg-[var(--bg)]">
                                 <option value="Geopolitics">{isEs ? 'Geopolítica / Guerra / Aranceles' : 'Geopolitics / War Risk'}</option>
+                                <option value="Fiscal / Bond Yields">{isEs ? 'Deuda Soberana / Bonos / Fiscal' : 'Sovereign Debt / Bond Yields / Fiscal'}</option>
                               </optgroup>
                             </select>
 
@@ -1257,7 +1273,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       {
                         id: 'standard_principal' as const,
                         title: isEs ? 'Modelo Estándar Principal' : 'Standard Principal Model',
-                        desc: isEs ? 'Zonas 4H/1D + 15m/30m (≥3 toques + cierre) · RR ≥ 1:2' : '4H/1D Zones + 15m/30m (≥3 touches + close) · RR ≥ 1:2'
+                        desc: isEs ? 'Zonas 4H/1D (1H en tendencia fuerte no-CHF) + 15m/30m (≥3 toques) · Rangos direccionales solo a favor · RR ≥ 1:2' : '4H/1D Zones (1H on strong non-CHF trends) + 15m/30m (≥3 touches) · Directional ranges in bias only · RR ≥ 1:2'
                       },
                       {
                         id: 'standard_secondary' as const,

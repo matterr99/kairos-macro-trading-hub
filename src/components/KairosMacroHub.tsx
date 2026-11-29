@@ -150,6 +150,7 @@ const WHITELIST: Record<string, string[]> = {
   UNIVERSAL: [
     'interest rate decision', 'monetary policy statement', 'rate statement', 'fomc statement',
     'press conference', 'meeting minutes', 'summary of opinions', 'economic projections',
+    'summary of economic projections', 'jackson hole', 'autumn budget', 'spring statement',
     'dot plot', 'monetary policy assessment', 'monetary policy report',
     'cash rate', 'overnight rate', 'policy rate', 'bank rate', 'loan prime rate',
     'tasas de interes', 'politica monetaria', 'actas', 'rueda de prensa',
@@ -221,13 +222,13 @@ function isWhitelisted(ccy: string, eventName: string): boolean {
     'car registration', 'car registrations', 'auto sales', 'matriculaciones',
     'housing starts', 'building approvals', 'building consents',
     'home sales', 'halifax', 'nationwide', 'nahb', 'construction pmi',
-    // Fiscal, Positioning & Lagging Secondary Releases
-    'budget', 'public sector net borrowing', 'current account', 'tic net', 'foreign securities',
+    // Fiscal, Positioning & Lagging Secondary Releases (UK Autumn Budget / Spring Statement kept per Class 54)
+    'budget balance', 'federal budget', 'treasury budget', 'public sector net borrowing', 'current account', 'tic net', 'foreign securities',
     'cftc', 'speculative net', 'factory orders', 'machine orders', 'wholesale sales',
     'manufacturing sales', 'business inventories', 'capacity utilization',
     'redbook', 'consumer credit',
-    // Redundant Final Revisions & NFP Sub-Lines (4-week Jobless Claims & Continuing Claims KEPT per Class 15)
-    'final',
+    // Redundant Final Revisions & NFP Sub-Lines (4-week Jobless Claims & Continuing Claims KEPT per Class 15; Participation Rate blocked per Class 52)
+    'final', 'participation rate', 'tasa de participacion',
     'private nonfarm payrolls', 'manufacturing payrolls', 'government payrolls',
     // Minor Regional Surveys & Calendar Non-Events
     'fed regional', 'dallas fed', 'richmond fed', 'kansas city fed', 'chicago fed',
@@ -253,7 +254,7 @@ function isWhitelisted(ccy: string, eventName: string): boolean {
       return ecbVips.some(name => lower.includes(name));
     }
     if (ccy === 'GBP') {
-      const boeVips = ['bailey', 'pill', 'mann', 'dhingra', 'greene', 'taylor', 'governor', 'mpc member'];
+      const boeVips = ['bailey', 'pill', 'mann', 'dhingra', 'greene', 'taylor', 'ramsden', 'governor', 'mpc member'];
       return boeVips.some(name => lower.includes(name));
     }
     if (ccy === 'CAD') return lower.includes('macklem') || lower.includes('rogers') || lower.includes('governor');
@@ -2024,6 +2025,13 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
                     isEs
                       ? `⚠️ Veto VIX Risk-Off (${vixScore}): NO vender divisas refugio (${d.weak}) en picos de aversión al riesgo.`
                       : `⚠️ Risk-Off VIX Veto (${vixScore}): Do NOT short safe-haven (${d.weak}) during Risk-Off spikes.`
+                  );
+                }
+                if (d.weak === 'AUD' && vixScore >= 2) {
+                  riskAlerts.push(
+                    isEs
+                      ? `⚠️ Veto Risk-On AUD (Clase 52 · VIX +${vixScore}): Apetito por riesgo / materias primas al alza — evitar cortos swing en AUD.`
+                      : `⚠️ AUD Risk-On Veto (Class 52 · VIX +${vixScore}): Falling VIX / booming commodities — avoid swing-shorting AUD.`
                   );
                 }
                 const tierBadge =

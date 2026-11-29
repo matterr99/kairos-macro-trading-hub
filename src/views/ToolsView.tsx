@@ -1069,11 +1069,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               (clean === "cpi (mom)" || clean.startsWith("cpi (mom)") || clean.includes("eurozone cpi (mom)") || clean.includes("hicp (mom)"))) return i;
         }
         if (iname === "hcob mfg pmi") {
-          if (!isOtherCountry && !clean.includes("german") &&
+          if (!isOtherCountry && !clean.includes("german") && !clean.includes("final") &&
               (clean.includes("eurozone manufacturing") || (clean.includes("hcob eurozone") && clean.includes("manufacturing")) || (clean.includes("manufacturing pmi") && isEurozoneWide))) return i;
         }
         if (iname === "hcob services pmi") {
-          if (!isOtherCountry && !clean.includes("german") &&
+          if (!isOtherCountry && !clean.includes("german") && !clean.includes("final") &&
               (clean.includes("eurozone services") || (clean.includes("hcob eurozone") && clean.includes("services")) || (clean.includes("services pmi") && isEurozoneWide))) return i;
         }
         if (iname === "unemployment rate") {
@@ -1107,8 +1107,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       if (targetCurr === "GBP") {
         if (iname === "cpi mom" && !clean.includes("core") && !clean.includes("yoy") && (clean === "cpi (mom)" || clean.startsWith("cpi (mom)"))) return i;
         if (iname.includes("avg earnings") && (clean.includes("average earnings") || clean.includes("ingresos medios")) && !clean.includes("incl")) return i;
-        if (iname === "s&p mfg pmi" && clean.includes("manufacturing pmi")) return i;
-        if (iname === "s&p services pmi" && clean.includes("services pmi")) return i;
+        if (iname === "s&p mfg pmi" && clean.includes("manufacturing pmi") && !clean.includes("final")) return i;
+        if (iname === "s&p services pmi" && clean.includes("services pmi") && !clean.includes("final")) return i;
         if (iname === "unemployment rate" && (clean === "unemployment rate" || clean.startsWith("unemployment rate ("))) return i;
         if (iname.includes("claimant count") && clean.includes("claimant count")) return i;
         if (iname === "retail sales mom" && !clean.includes("core") && !clean.includes("ex") && !clean.includes("yoy") && (clean === "retail sales (mom)" || clean.startsWith("retail sales (mom)"))) return i;
@@ -1901,19 +1901,31 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           if (!candidates || candidates.length === 0 || !list[slotIdx]) continue;
 
           let chosenCandidate: CandidateRelease | null = null;
+          // Class 55: For CAD CPI slot on the same release date, prefer BoC Core (Trimmed/Median/Common) over tax-distorted Headline CPI
+          const getCandidatePriority = (c: CandidateRelease): number => {
+            if (curr === 'CAD' && list[slotIdx]?.name?.toLowerCase().includes('boc core')) {
+              const ev = (c.eventName || '').toLowerCase();
+              if (ev.includes('trimmed') || ev.includes('median') || ev.includes('common')) return 2;
+              if (ev.includes('core')) return 1;
+              return 0;
+            }
+            return 0;
+          };
+          const sortCandidates = (arr: CandidateRelease[]) =>
+            arr.sort((a, b) => a.date.localeCompare(b.date) || getCandidatePriority(a) - getCandidatePriority(b));
 
           if (!isBaselineMode) {
             const releasedCandidates = candidates.filter(c => c.hasActual && c.actual !== null && !isNaN(c.actual));
             if (releasedCandidates.length === 0) continue;
-            releasedCandidates.sort((a, b) => a.date.localeCompare(b.date));
+            sortCandidates(releasedCandidates);
             chosenCandidate = releasedCandidates[releasedCandidates.length - 1];
           } else {
             const releasedCandidates = candidates.filter(c => c.hasActual && c.actual !== null && !isNaN(c.actual));
             if (releasedCandidates.length > 0) {
-              releasedCandidates.sort((a, b) => a.date.localeCompare(b.date));
+              sortCandidates(releasedCandidates);
               chosenCandidate = releasedCandidates[releasedCandidates.length - 1];
             } else {
-              candidates.sort((a, b) => a.date.localeCompare(b.date));
+              sortCandidates(candidates);
               chosenCandidate = candidates[candidates.length - 1];
             }
           }
