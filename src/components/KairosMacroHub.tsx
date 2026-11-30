@@ -233,7 +233,7 @@ function isWhitelisted(ccy: string, eventName: string): boolean {
     // Redundant Final Revisions & Sub-Lines (4-week Jobless Claims & Continuing Claims KEPT per Class 15; Participation Rate blocked per Class 52)
     'final', 'participation rate', 'tasa de participacion',
     'composite pmi', 'pmi compuesto', 'unadjusted', 'n s a',
-    'full employment', 'full time employment', 'part time employment',
+    'full employment change', 'full time employment', 'part time employment',
     'u6', 'underemployment', 'youth unemployment', 'large retailers',
     'michigan current conditions', 'michigan consumer expectations',
     'export price', 'import price',
@@ -318,7 +318,7 @@ function getCategorySentimentTitle(ccy: string, eventName: string, isEs: boolean
   if (norm.includes('trade balance') || norm.includes('goods trade') || norm.includes('exports') || norm.includes('imports') || norm.includes('balanza comercial') || norm.includes('exportaciones') || norm.includes('importaciones')) {
     return isEs ? `Balanza Comercial y Cuenta Corriente (${ccy})` : `Trade Balance & Current Account (${ccy})`;
   }
-  if (norm.includes('rate') || norm.includes('tasa') || norm.includes('central bank') || norm.includes('banco central') || norm.includes('interest') || norm.includes('interes') || norm.includes('policy') || norm.includes('politica') || norm.includes('speaks') || norm.includes('speech') || norm.includes('testimony') || norm.includes('discurso') || norm.includes('minutes') || norm.includes('actas') || norm.includes('dot plot') || norm.includes('lpr')) {
+  if (norm.includes('rate') || norm.includes('tasa') || norm.includes('tipos') || norm.includes('central bank') || norm.includes('banco central') || norm.includes('interest') || norm.includes('interes') || norm.includes('policy') || norm.includes('politica') || norm.includes('speaks') || norm.includes('speech') || norm.includes('testimony') || norm.includes('discurso') || norm.includes('minutes') || norm.includes('actas') || norm.includes('deliberations') || norm.includes('summary of opinions') || norm.includes('outlook report') || norm.includes('mpc') || norm.includes('jackson hole') || norm.includes('dot plot') || norm.includes('lpr')) {
     return isEs ? `Decisión de Tasas y Política (${ccy})` : `Rate Decision & Policy (${ccy})`;
   }
   if (norm.includes('confidence') || norm.includes('confianza') || norm.includes('sentiment') || norm.includes('sentimiento') || norm.includes('optimism') || norm.includes('optimismo') || norm.includes('barometer') || norm.includes('barometro')) {
