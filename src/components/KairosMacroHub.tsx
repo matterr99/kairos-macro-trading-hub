@@ -69,33 +69,35 @@ const CORE_INDICATOR_RULES: Array<{
   { id: 'USD_GDP', ccy: 'USD', match: ['gdp', 'atlanta fed gdpnow', 'gdpnow', 'pib'], avoid: ['final'] },
   { id: 'USD_EIA_OIL', ccy: 'USD', match: ['crude oil inventories', 'eia crude oil', 'inventarios de petroleo crudo'], avoid: ['cushing', 'gasoline', 'distillate'] },
 
-  // EUR - Single Mandate Inflation (CPI/PPI/Wages) + Leading Activity (HCOB PMIs, IFO, ZEW) + German/EZ Trade
-  { id: 'EUR_HCOB_MFG', ccy: 'EUR', match: ['hcob euro zone manufacturing pmi', 'german manufacturing pmi', 'french manufacturing pmi', 'pmi manufacturero de la zona euro'], avoid: ['services', 'composite', 'construction', 'final', 'italy', 'spain'] },
-  { id: 'EUR_HCOB_SERV', ccy: 'EUR', match: ['hcob euro zone services pmi', 'german services pmi', 'french services pmi', 'pmi servicios de la zona euro'], avoid: ['mfg', 'manufacturing', 'composite', 'construction', 'final', 'italy', 'spain'] },
-  { id: 'EUR_CPI', ccy: 'EUR', match: ['cpi', 'hicp', 'ipc'], avoid: ['tokyo', 'italian', 'italy', 'spanish', 'spain', 'final'] },
-  { id: 'EUR_PPI', ccy: 'EUR', match: ['ppi', 'producer price', 'ipp'], avoid: ['final'] },
+  // EUR - Single Mandate Inflation (CPI/PPI/Wages) + Leading Activity (HCOB PMIs, IFO, ZEW, Ind. Prod.) + German/EZ Trade
+  { id: 'EUR_HCOB_MFG', ccy: 'EUR', match: ['hcob euro zone manufacturing pmi', 'german manufacturing pmi', 'pmi manufacturero de la zona euro'], avoid: ['services', 'composite', 'construction', 'final', 'italy', 'spain', 'france', 'french'] },
+  { id: 'EUR_HCOB_SERV', ccy: 'EUR', match: ['hcob euro zone services pmi', 'german services pmi', 'pmi servicios de la zona euro'], avoid: ['mfg', 'manufacturing', 'composite', 'construction', 'final', 'italy', 'spain', 'france', 'french'] },
+  { id: 'EUR_CPI', ccy: 'EUR', match: ['cpi', 'hicp', 'ipc'], avoid: ['tokyo', 'italian', 'italy', 'spanish', 'spain', 'french', 'france', 'final'] },
+  { id: 'EUR_PPI', ccy: 'EUR', match: ['ppi', 'producer price', 'ipp'], avoid: ['final', 'french', 'france', 'italy', 'spain'] },
   { id: 'EUR_IFO', ccy: 'EUR', match: ['german ifo business climate', 'ifo business climate', 'indice ifo de confianza empresarial'], avoid: [] },
   { id: 'EUR_ZEW', ccy: 'EUR', match: ['zew economic sentiment', 'sentimiento economico zew'], avoid: [] },
-  { id: 'EUR_TRADE', ccy: 'EUR', match: ['german trade balance', 'germany trade balance', 'euro zone trade balance', 'eurozone trade balance', 'balanza comercial'], avoid: ['italy', 'italian', 'spain', 'spanish'] },
-  { id: 'EUR_RETAIL', ccy: 'EUR', match: ['euro zone retail sales', 'eurozone retail sales', 'ventas minoristas de la zona euro'], avoid: ['italy', 'spain', 'final'] },
-  { id: 'EUR_GDP', ccy: 'EUR', match: ['euro zone gdp', 'eurozone gdp', 'german gdp', 'pib de la zona euro'], avoid: ['final'] },
+  { id: 'EUR_IND_PROD', ccy: 'EUR', match: ['euro zone industrial production', 'eurozone industrial production', 'german industrial production', 'industrial production', 'produccion industrial'], avoid: ['italy', 'italian', 'spain', 'spanish', 'french', 'france', 'final'] },
+  { id: 'EUR_TRADE', ccy: 'EUR', match: ['german trade balance', 'germany trade balance', 'euro zone trade balance', 'eurozone trade balance', 'balanza comercial'], avoid: ['italy', 'italian', 'spain', 'spanish', 'french', 'france'] },
+  { id: 'EUR_RETAIL', ccy: 'EUR', match: ['euro zone retail sales', 'eurozone retail sales', 'ventas minoristas de la zona euro'], avoid: ['italy', 'spain', 'french', 'france', 'final'] },
+  { id: 'EUR_GDP', ccy: 'EUR', match: ['euro zone gdp', 'eurozone gdp', 'german gdp', 'pib de la zona euro'], avoid: ['final', 'french', 'france', 'italy', 'spain'] },
 
-  // GBP - Driver #1 Wages (Average Earnings) + CPI + Services PMI + Monthly GDP + UK Trade Balance
+  // GBP - Driver #1 Wages (Average Earnings) + CPI + Services PMI + Monthly GDP + UK Trade Balance + Productivity
   { id: 'GBP_EARNINGS', ccy: 'GBP', match: ['average earnings', 'ingresos medios'], avoid: [] },
   { id: 'GBP_CPI', ccy: 'GBP', match: ['cpi', 'uk cpi', 'ipc'], avoid: [] },
   { id: 'GBP_SP_SERV', ccy: 'GBP', match: ['uk services pmi', 'services pmi', 'pmi del sector servicios de gran bretana'], avoid: ['mfg', 'manufacturing', 'composite', 'construction', 'final'] },
   { id: 'GBP_SP_MFG', ccy: 'GBP', match: ['uk manufacturing pmi', 'manufacturing pmi', 'pmi del sector manufacturero de gran bretana'], avoid: ['services', 'composite', 'construction', 'final'] },
   { id: 'GBP_UNEMP', ccy: 'GBP', match: ['unemployment rate', 'claimant count change', 'tasa de desempleo'], avoid: [] },
+  { id: 'GBP_PROD', ccy: 'GBP', match: ['labour productivity', 'labor productivity', 'productividad laboral'], avoid: [] },
   { id: 'GBP_TRADE', ccy: 'GBP', match: ['trade balance', 'goods trade balance', 'balanza comercial'], avoid: [] },
   { id: 'GBP_RETAIL', ccy: 'GBP', match: ['retail sales', 'ventas minoristas'], avoid: [] },
   { id: 'GBP_GDP', ccy: 'GBP', match: ['monthly gdp', 'gdp', 'pib mensual', 'pib'], avoid: ['final'] },
 
-  // JPY - Tokyo CPI + National CPI + Tankan + Cash Earnings + Household Spending + Trade Balance
+  // JPY - Tokyo CPI + National/BoJ Core CPI + Tankan + Cash Earnings + Household Spending/Retail + Trade Balance
   { id: 'JPY_TOKYO_CPI', ccy: 'JPY', match: ['tokyo cpi', 'tokyo core cpi', 'ipc de tokio'], avoid: [] },
-  { id: 'JPY_NAT_CPI', ccy: 'JPY', match: ['national cpi', 'national core cpi', 'ipc nacional'], avoid: [] },
+  { id: 'JPY_NAT_CPI', ccy: 'JPY', match: ['national cpi', 'national core cpi', 'boj core cpi', 'boj cpi', 'ipc nacional'], avoid: [] },
   { id: 'JPY_TANKAN', ccy: 'JPY', match: ['tankan', 'indice tankan'], avoid: [] },
   { id: 'JPY_EARNINGS', ccy: 'JPY', match: ['labor cash earnings', 'cash earnings', 'ingresos salariales en efectivo'], avoid: [] },
-  { id: 'JPY_SPENDING', ccy: 'JPY', match: ['household spending', 'overall household spending', 'gasto de los hogares'], avoid: [] },
+  { id: 'JPY_SPENDING', ccy: 'JPY', match: ['household spending', 'overall household spending', 'gasto de los hogares', 'retail sales', 'ventas minoristas'], avoid: ['large'] },
   { id: 'JPY_TRADE', ccy: 'JPY', match: ['trade balance', 'adjusted trade balance', 'balanza comercial'], avoid: [] },
   { id: 'JPY_JIBUN_MFG', ccy: 'JPY', match: ['jibun bank japan manufacturing', 'jibun bank manufacturing', 'pmi del sector manufacturero de japon'], avoid: ['services', 'composite', 'final'] },
   { id: 'JPY_JIBUN_SERV', ccy: 'JPY', match: ['jibun bank japan services', 'jibun bank services', 'pmi del sector servicios de japon'], avoid: ['mfg', 'manufacturing', 'composite', 'final'] },
@@ -120,6 +122,7 @@ const CORE_INDICATOR_RULES: Array<{
   { id: 'NZD_EMP', ccy: 'NZD', match: ['unemployment rate', 'employment change', 'tasa de desempleo', 'variacion del empleo'], avoid: [] },
   { id: 'NZD_ANZ_BIZ', ccy: 'NZD', match: ['anz business confidence', 'confianza empresarial de anz'], avoid: [] },
   { id: 'NZD_BUSNZ', ccy: 'NZD', match: ['businessnz manufacturing pmi', 'businessnz performance of services', 'pmi manufacturero de businessnz'], avoid: [] },
+  { id: 'NZD_CARD', ccy: 'NZD', match: ['electronic card', 'card transactions', 'card retail'], avoid: [] },
   { id: 'NZD_TRADE_GDP', ccy: 'NZD', match: ['trade balance', 'gdp', 'balanza comercial', 'pib'], avoid: [] },
 
   // CAD - Headline CPI + BoC Core (Median, Trimmed, Common) + Employment + Ivey PMI + Trade + GDP
@@ -157,14 +160,14 @@ const WHITELIST: Record<string, string[]> = {
     'manufacturing pmi', 'services pmi', 'non-manufacturing pmi',
     'pmi manufacturero', 'pmi de servicios', 'pmi no manufacturero'
   ],
-  USD: ['ism', 'cpi', 'pce', 'ppi', 'unemployment rate', 'unemployment', 'nfp', 'nonfarm payrolls', 'non-farm payrolls', 'adp', 'average hourly earnings', 'employment cost index', 'eci', 'jobless claims', 'continuing jobless', 'jolts', 'retail sales', 'building permits', 'permisos de construccion', 'trade balance', 'gdp', 'gdpnow', 'atlanta fed', 'cb consumer confidence', 'michigan', 'u-mich', 'nfib', 'philly fed', 'empire state', 'durable goods', 'crude oil inventories', 'eia crude oil', 'ipc', 'tasa de desempleo', 'balanza comercial'],
+  USD: ['ism', 'cpi', 'pce', 'ppi', 'unemployment rate', 'unemployment', 'nfp', 'nonfarm payrolls', 'non-farm payrolls', 'adp', 'average hourly earnings', 'employment cost index', 'eci', 'jobless claims', 'continuing jobless', 'jolts', 'retail sales', 'building permits', 'permisos de construccion', 'trade balance', 'gdp', 'gdpnow', 'atlanta fed', 'cb consumer confidence', 'michigan', 'u-mich', 'crude oil inventories', 'eia crude oil', 'ipc', 'tasa de desempleo', 'balanza comercial'],
   CAD: ['ivey', 'cpi', 'median cpi', 'trimmed cpi', 'common cpi', 'ppi', 'ippi', 'unemployment rate', 'unemployment', 'net employment change', 'employment change', 'average hourly wages', 'hourly wages', 'retail sales', 'trade balance', 'monthly gdp', 'gdp', 'boc business outlook', 'cfib', 'cb consumer survey', 'ipc', 'tasa de desempleo', 'desempleo', 'empleo', 'ventas minoristas', 'balanza comercial', 'pib'],
-  EUR: ['hcob', 'cpi', 'hicp', 'ppi', 'negotiated wages', 'unemployment', 'germany unemp', 'retail sales', 'trade balance', 'gdp', 'ifo', 'zew', 'consumer confidence', 'gfk', 'ipc', 'tasa de desempleo', 'desempleo', 'ventas minoristas', 'balanza comercial', 'pib'],
+  EUR: ['hcob', 'cpi', 'hicp', 'ppi', 'negotiated wages', 'unemployment', 'germany unemp', 'retail sales', 'industrial production', 'produccion industrial', 'trade balance', 'gdp', 'ifo', 'zew', 'consumer confidence', 'gfk', 'ipc', 'tasa de desempleo', 'desempleo', 'ventas minoristas', 'balanza comercial', 'pib'],
   CHF: ['procure', 'svme', 'cpi', 'ppi', 'unemp', 'unemployment', 'retail sales', 'trade balance', 'gdp', 'kof', 'seco', 'consumer sentiment', 'ipc', 'tasa de desempleo', 'desempleo', 'ventas minoristas', 'balanza comercial', 'pib'],
-  GBP: ['cpi', 'rpi', 'ppi', 'average earnings', 'unemployment rate', 'unemployment', 'claimant count', 'retail sales', 'trade balance', 'goods trade balance', 'monthly gdp', 'gdp', 'gfk', 'cbi', 'ipc', 'tasa de desempleo', 'desempleo', 'ventas minoristas', 'balanza comercial', 'pib'],
-  JPY: ['jibun', 'tokyo cpi', 'national cpi', 'ppi', 'cgpi', 'unemployment rate', 'unemployment', 'cash earnings', 'household spending', 'retail sales', 'trade balance', 'exports', 'imports', 'gdp', 'jcer', 'tankan', 'consumer survey', 'ipc', 'tasa de desempleo', 'desempleo', 'ventas minoristas', 'balanza comercial', 'pib'],
-  AUD: ['judo', 'cpi', 'trimmed mean', 'weighted mean', 'monthly cpi indicator', 'ppi', 'wage price index', 'wpi', 'unemployment rate', 'unemployment', 'employment change', 'household spending', 'retail sales', 'trade balance', 'exports', 'imports', 'gdp', 'westpac', 'nab', 'aig', 'ipc', 'tasa de desempleo', 'desempleo', 'empleo', 'ventas minoristas', 'balanza comercial', 'pib'],
-  NZD: ['busnz', 'psi', 'cpi', 'food prices', 'ppi', 'unemployment rate', 'unemployment', 'mei jobs', 'filled jobs', 'retail sales', 'trade balance', 'gdp', 'anz', 'gdt', 'ipc', 'tasa de desempleo', 'desempleo', 'balanza comercial', 'pib'],
+  GBP: ['cpi', 'ppi', 'average earnings', 'unemployment rate', 'unemployment', 'claimant count', 'labour productivity', 'labor productivity', 'retail sales', 'trade balance', 'goods trade balance', 'monthly gdp', 'gdp', 'gfk', 'ipc', 'tasa de desempleo', 'desempleo', 'ventas minoristas', 'balanza comercial', 'pib'],
+  JPY: ['jibun', 'tokyo cpi', 'national cpi', 'boj core cpi', 'boj cpi', 'ppi', 'cgpi', 'unemployment rate', 'unemployment', 'cash earnings', 'household spending', 'retail sales', 'trade balance', 'gdp', 'jcer', 'tankan', 'consumer survey', 'ipc', 'tasa de desempleo', 'desempleo', 'ventas minoristas', 'balanza comercial', 'pib'],
+  AUD: ['judo', 'cpi', 'trimmed mean', 'weighted mean', 'monthly cpi indicator', 'ppi', 'wage price index', 'wpi', 'unemployment rate', 'unemployment', 'employment change', 'household spending', 'retail sales', 'trade balance', 'gdp', 'westpac', 'nab', 'ipc', 'tasa de desempleo', 'desempleo', 'empleo', 'ventas minoristas', 'balanza comercial', 'pib'],
+  NZD: ['busnz', 'psi', 'cpi', 'food prices', 'ppi', 'unemployment rate', 'unemployment', 'mei jobs', 'filled jobs', 'electronic card', 'card transactions', 'card retail', 'retail sales', 'trade balance', 'gdp', 'anz', 'gdt', 'ipc', 'tasa de desempleo', 'desempleo', 'balanza comercial', 'pib'],
   CNH: ['lpr', 'cpi', 'ppi', 'gdp', 'caixin', 'manufacturing pmi', 'industrial production', 'retail sales', 'trade balance', 'exports', 'imports', 'tsf', 'total social financing', 'new yuan loans', 'aggregate financing', 'ipc', 'balanza comercial', 'pib']
 };
 
@@ -227,8 +230,13 @@ function isWhitelisted(ccy: string, eventName: string): boolean {
     'cftc', 'speculative net', 'factory orders', 'machine orders', 'wholesale sales',
     'manufacturing sales', 'business inventories', 'capacity utilization',
     'redbook', 'consumer credit',
-    // Redundant Final Revisions & NFP Sub-Lines (4-week Jobless Claims & Continuing Claims KEPT per Class 15; Participation Rate blocked per Class 52)
+    // Redundant Final Revisions & Sub-Lines (4-week Jobless Claims & Continuing Claims KEPT per Class 15; Participation Rate blocked per Class 52)
     'final', 'participation rate', 'tasa de participacion',
+    'composite pmi', 'pmi compuesto', 'unadjusted', 'n s a',
+    'full employment', 'full time employment', 'part time employment',
+    'u6', 'underemployment', 'youth unemployment', 'large retailers',
+    'michigan current conditions', 'michigan consumer expectations',
+    'export price', 'import price',
     'private nonfarm payrolls', 'manufacturing payrolls', 'government payrolls',
     // Minor Regional Surveys & Calendar Non-Events
     'fed regional', 'dallas fed', 'richmond fed', 'kansas city fed', 'chicago fed',
@@ -236,9 +244,9 @@ function isWhitelisted(ccy: string, eventName: string): boolean {
   ];
   if (blacklist.some(term => lower.includes(normalizeText(term)))) return false;
 
-  // EUR Regional Noise Filter (Keep Eurozone aggregate & Germany; block peripheral prints)
+  // EUR Regional Noise Filter (Keep Eurozone aggregate & Germany; block peripheral & French secondary prints)
   if (ccy === 'EUR') {
-    const regionalNoise = ['italy', 'italian', 'spain', 'spanish', 'belgium', 'austria', 'greece', 'portugal', 'dutch', 'netherlands'];
+    const regionalNoise = ['italy', 'italian', 'spain', 'spanish', 'france', 'french', 'francia', 'belgium', 'austria', 'greece', 'portugal', 'dutch', 'netherlands'];
     const isAllowedSpeech = lower.includes('lagarde') || lower.includes('schnabel') || lower.includes('lane') || lower.includes('nagel') || lower.includes('villeroy') || lower.includes('knot') || lower.includes('panetta') || lower.includes('escriva') || lower.includes('de cos');
     const isCoreMacro = lower.includes('euro zone') || lower.includes('eurozone') || lower.includes('german') || lower.includes('germany') || lower.includes('ifo') || lower.includes('zew');
     if (regionalNoise.some(term => lower.includes(term)) && !isAllowedSpeech && !isCoreMacro) {
