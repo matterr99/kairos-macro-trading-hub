@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Sun, Moon, Menu, X, ArrowRight } from 'lucide-react';
+import { Sun, Moon, Menu, X, ArrowRight, Cloud, CloudOff, RefreshCw } from 'lucide-react';
 import { NavigationTab, ToolSubTab, Language, Theme } from '../types';
 import { TRANSLATIONS } from '../locales/translations';
+import { CloudSyncStatus } from '../utils/cloudSync';
 
 interface HeaderProps {
   currentTab: NavigationTab;
@@ -10,6 +11,8 @@ interface HeaderProps {
   onToggleLanguage: () => void;
   theme: Theme;
   onToggleTheme: () => void;
+  cloudSyncStatus?: CloudSyncStatus;
+  onOpenCloudSync?: () => void;
 }
 
 const CLOCK_ZONES = [
@@ -34,7 +37,9 @@ export function Header({
   language,
   onToggleLanguage,
   theme,
-  onToggleTheme
+  onToggleTheme,
+  cloudSyncStatus = 'unconfigured',
+  onOpenCloudSync
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [clocks, setClocks] = useState<{
@@ -216,6 +221,44 @@ export function Header({
               </>
             )}
           </div>
+
+          {/* Cloud Sync Cell */}
+          {onOpenCloudSync && (() => {
+            const dotClass =
+              cloudSyncStatus === 'synced'
+                ? 'bg-[#10B981]'
+                : cloudSyncStatus === 'syncing'
+                ? 'bg-[#3B82F6] animate-pulse'
+                : cloudSyncStatus === 'conflict'
+                ? 'bg-[#F59E0B]'
+                : cloudSyncStatus === 'error'
+                ? 'bg-[#EF4444]'
+                : isLight
+                ? 'bg-[#8A94A6]'
+                : 'bg-[#5B6577]';
+            return (
+              <button
+                onClick={onOpenCloudSync}
+                className={`px-3 sm:px-3.5 h-full flex items-center justify-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                  isLight
+                    ? 'text-[#5B6577] hover:text-[#0B0E11] hover:bg-slate-900/[0.04]'
+                    : 'text-[#8A94A6] hover:text-[#F0F3F6] hover:bg-white/[0.04]'
+                }`}
+                title={language === 'es' ? 'Sincronización Multi-Dispositivo' : 'Cross-Device Cloud Sync'}
+                aria-label="Cross-device cloud sync"
+              >
+                {cloudSyncStatus === 'syncing' ? (
+                  <RefreshCw size={14} className="animate-spin text-[#3B82F6]" />
+                ) : cloudSyncStatus === 'error' ? (
+                  <CloudOff size={14} className="text-[#EF4444]" />
+                ) : (
+                  <Cloud size={14} />
+                )}
+                <span className="hidden sm:inline">SYNC</span>
+                <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} aria-hidden="true" />
+              </button>
+            );
+          })()}
 
           {/* Theme Toggle Cell */}
           <button

@@ -33,6 +33,7 @@ import { KairosMacroHub } from '../components/KairosMacroHub';
 import { QuantDesk } from '../components/QuantDesk';
 import { ValuationRankingChart } from '../components/ValuationRankingChart';
 import { CurrencyIndicatorChart } from '../components/CurrencyIndicatorChart';
+import { CentralBankTerminal } from '../components/CentralBankTerminal';
 import { SectionDivider } from '../components/SectionDivider';
 import { ToolGrid } from '../components/ToolGrid';
 import { ToolHeader } from '../components/ToolHeader';
@@ -72,11 +73,11 @@ interface ToolsViewProps {
 }
 
 export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'en' }: ToolsViewProps) {
-  const [activeTab, setActiveTab] = useState<ToolSubTab>(initialSubTab === 'central-banks' ? 'all' : initialSubTab);
+  const [activeTab, setActiveTab] = useState<ToolSubTab>(initialSubTab);
 
   // Keep activeTab in sync when parent Header/Footer navigates to a different sub-tab
   useEffect(() => {
-    if (initialSubTab && initialSubTab !== 'central-banks') {
+    if (initialSubTab) {
       setActiveTab(initialSubTab);
     }
   }, [initialSubTab]);
@@ -84,10 +85,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
   const t = TRANSLATIONS[language];
 
   const handleTabSwitch = (tab: ToolSubTab) => {
-    if (tab === 'central-banks') {
-      window.open('https://central-bank-tool.onrender.com/', '_blank');
-      return;
-    }
     setActiveTab(tab);
     onSubTabChange?.(tab);
   };
@@ -2480,29 +2477,23 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     e.target.value = '';
   };
 
-  // Keep latest spreadsheet drop handlers in refs to avoid stale closures in window listener
+  // Keep latest spreadsheet drop handler in ref to avoid stale closures in window listener
   const currencyDropHandlerRef = useRef(processCurrencySpreadsheet);
-  const bankDropHandlerRef = useRef(processBankSpreadsheet);
   currencyDropHandlerRef.current = processCurrencySpreadsheet;
-  bankDropHandlerRef.current = processBankSpreadsheet;
 
   // Drag and drop file loading for active tool views
   useEffect(() => {
     const handleDragOver = (e: DragEvent) => {
-      if (activeTab === 'currency-strength' || activeTab === 'central-banks') {
+      if (activeTab === 'currency-strength') {
         e.preventDefault();
       }
     };
     const handleDrop = (e: DragEvent) => {
-      if (activeTab === 'currency-strength' || activeTab === 'central-banks') {
+      if (activeTab === 'currency-strength') {
         e.preventDefault();
         const file = e.dataTransfer?.files?.[0];
         if (!file) return;
-        if (activeTab === 'currency-strength') {
-          currencyDropHandlerRef.current(file);
-        } else if (activeTab === 'central-banks') {
-          bankDropHandlerRef.current(file);
-        }
+        currencyDropHandlerRef.current(file);
       }
     };
     window.addEventListener('dragover', handleDragOver);
@@ -2575,7 +2566,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               { id: 'calendar-filter', label: t.tools.subTabs.calendarFilter },
               { id: 'currency-strength', label: t.tools.subTabs.currencyStrength },
               { id: 'calculator', label: t.tools.subTabs.calculator },
-              { id: 'central-banks', label: t.tools.subTabs.centralBanks, isExternal: true, href: 'https://central-bank-tool.onrender.com/' },
+              { id: 'central-banks', label: t.tools.subTabs.centralBanks },
               { id: 'consensus', label: t.tools.subTabs.consensus },
             ].map((tab) => (
               (tab as any).isExternal ? (
@@ -3258,6 +3249,14 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       )}
 
 
+
+      {/* SUB-VIEW: CENTRAL BANK TERMINAL */}
+      {activeTab === 'central-banks' && (
+        <div className="w-full space-y-0">
+          <SectionDivider label={language === 'es' ? '// DIVISIÓN 04 • TERMINAL DE BANCOS CENTRALES G10' : '// DIVISION 04 • G10 CENTRAL BANK TERMINAL'} />
+          <CentralBankTerminal language={language} onReturnToHub={() => handleTabSwitch('all')} />
+        </div>
+      )}
 
       {/* SUB-VIEW: CONSENSUS ENGINE */}
       {activeTab === 'consensus' && (

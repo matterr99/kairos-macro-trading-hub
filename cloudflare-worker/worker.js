@@ -1,0 +1,596 @@
+/**
+ * Kairos Global Research — Unified Cloudflare Worker
+ *
+ * Provides:
+ *  - GET  /health                    -> Worker, KV, Sync Token & FRED API readiness
+ *  - GET  /api/rates                 -> Keyless BIS official G10 policy rates + optional FRED overlay
+ *  - GET  /api/fred?series_id=...    -> Allowlisted FRED series proxy (descending, 60m cache)
+ *  - GET  /api/weekly-calendar       -> ForexFactory weekly calendar feed normalized for Kairos
+ *  - GET  /api/state                 -> Pull synced Kairos workspace snapshot from KV (auth required)
+ *  - PUT  /api/state                 -> Push Kairos workspace snapshot to KV with conflict check (auth required)
+ */
+
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://matterr99.github.io',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+];
+
+const ALLOWED_FRED_SERIES = new Set([
+  'DFEDTARU',
+  'DFF',
+  'FEDFUNDS',
+  'ECBDFR',
+  'IRSTCB01EZM156N',
+  'IRSTCB01GBM156N',
+  'IUDSOIA',
+  'IRSTCB01AUM156N',
+  'IRSTCB01CAM156N',
+  'IRSTCB01NZM156N',
+  'IRSTCB01JPM156N',
+  'INTDSRJPM193N',
+  'IRSTCB01CHM156N',
+]);
+
+const BIS_TO_BANK = {
+  US: 'FED',
+  XM: 'ECB',
+  GB: 'BOE',
+  AU: 'RBA',
+  CA: 'BOC',
+  NZ: 'RBNZ',
+  JP: 'BOJ',
+  CH: 'SNB',
+};
+
+const FRED_PRIMARY_BY_BANK = {
+  FED: 'DFEDTARU',
+  ECB: 'ECBDFR',
+  BOE: 'IRSTCB01GBM156N',
+  RBA: 'IRSTCB01AUM156N',
+  BOC: 'IRSTCB01CAM156N',
+  RBNZ: 'IRSTCB01NZM156N',
+  BOJ: 'IRSTCB01JPM156N',
+  SNB: 'IRSTCB01CHM156N',
+};
+
+const ALLOWED_SYNC_KEYS = new Set([
+  'kairos_macro_engine_state_v16',
+  'forex_dashboard_data_v3',
+  'forex_dashboard_prev_totals_v1',
+  'kairos_sentiment_definer_data',
+  'kairos_cb_implied_overrides_v1',
+]);
+
+const KV_STATE_KEY = 'kairos_workspace_state_v1';
+const MAX_STATE_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
+const CACHE_TTL_RATES_MS = 60 * 60 * 1000; // 60 minutes
+const CACHE_TTL_CALENDAR_MS = 15 * 60 * 1000; // 15 minutes
+
+// Per-isolate memory cache + safe Cache API fallback
+const memCache = new Map();
+
+function getMemCache(key) {
+  const hit = memCache.get(key);
+  if (!hit) return null;
+  if (Date.now() > hit.expiresAt) {
+    memCache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+
+function setMemCache(key, value, ttlMs) {
+  memCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+}
+
+async function getHybridCache(cacheKeyUrl) {
+  const mem = getMemCache(cacheKeyUrl);
+  if (mem) return mem;
+
+  try {
+    if (typeof caches !== 'undefined' && caches.default) {
+      const match = await caches.default.match(new Request(cacheKeyUrl));
+      if (match) {
+        const data = await match.json();
+        return data;
+      }
+    }
+  } catch {
+    // Cache API unavailable in non-custom-domain or test contexts
+  }
+  return null;
+}
+
+async function setHybridCache(cacheKeyUrl, data, ttlMs, ctx) {
+  setMemCache(cacheKeyUrl, data, ttlMs);
+  try {
+    if (typeof caches !== 'undefined' && caches.default) {
+      const ttlSec = Math.max(1, Math.floor(ttlMs / 1000));
+      const cacheRes = new Response(JSON.stringify(data), {
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': `public, max-age=${ttlSec}`,
+        },
+      });
+      const putPromise = caches.default.put(new Request(cacheKeyUrl), cacheRes);
+      if (ctx && typeof ctx.waitUntil === 'function') {
+        ctx.waitUntil(putPromise);
+      } else {
+        await putPromise;
+      }
+    }
+  } catch {
+    // Safe no-op if caches.default is unavailable
+  }
+}
+
+function getAllowedOrigins(env) {
+  const extra = String((env && env.ALLOWED_ORIGINS) || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return new Set([...DEFAULT_ALLOWED_ORIGINS, ...extra]);
+}
+
+function buildCorsHeaders(origin, allowedOrigins) {
+  const headers = {
+    'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Kairos-Sync-Token',
+  };
+  if (origin && allowedOrigins.has(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Vary'] = 'Origin';
+  }
+  return headers;
+}
+
+function jsonResponse(body, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...extraHeaders,
+    },
+  });
+}
+
+function constantTimeEqual(a, b) {
+  const encoder = new TextEncoder();
+  const bytesA = encoder.encode(String(a || ''));
+  const bytesB = encoder.encode(String(b || ''));
+  const maxLen = Math.max(bytesA.length, bytesB.length);
+  let diff = bytesA.length ^ bytesB.length;
+  for (let i = 0; i < maxLen; i++) {
+    const byteA = i < bytesA.length ? bytesA[i] : 0;
+    const byteB = i < bytesB.length ? bytesB[i] : 0;
+    diff |= byteA ^ byteB;
+  }
+  return diff === 0;
+}
+
+function checkSyncAuth(request, env) {
+  const expected = env && env.SYNC_TOKEN ? String(env.SYNC_TOKEN) : '';
+  if (!expected) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'SYNC_TOKEN secret is not configured on Cloudflare Worker.',
+    };
+  }
+  const provided = request.headers.get('X-Kairos-Sync-Token') || '';
+  if (!provided || !constantTimeEqual(provided, expected)) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Invalid or missing X-Kairos-Sync-Token.',
+    };
+  }
+  return { ok: true };
+}
+
+async function fetchFredSeries(seriesId, env, ctx) {
+  const apiKey = env && env.FRED_API_KEY ? String(env.FRED_API_KEY) : '';
+  if (!apiKey) {
+    const err = new Error('FRED_API_KEY secret is not configured on Cloudflare Worker.');
+    err.status = 503;
+    throw err;
+  }
+
+  const cacheKey = `https://kairos-cache.internal/fred/${encodeURIComponent(seriesId)}`;
+  const cached = await getHybridCache(cacheKey);
+  if (cached) return cached;
+
+  const url =
+    `https://api.stlouisfed.org/fred/series/observations` +
+    `?series_id=${encodeURIComponent(seriesId)}` +
+    `&api_key=${encodeURIComponent(apiKey)}` +
+    `&file_type=json&sort_order=desc&limit=10`;
+
+  const resp = await fetch(url, { headers: { Accept: 'application/json' } });
+  const data = await resp.json();
+  if (!resp.ok || data.error_message) {
+    const err = new Error(data.error_message || `FRED HTTP ${resp.status}`);
+    err.status = 502;
+    throw err;
+  }
+
+  await setHybridCache(cacheKey, data, CACHE_TTL_RATES_MS, ctx);
+  return data;
+}
+
+async function fetchBisPolicyRates(ctx) {
+  const cacheKey = 'https://kairos-cache.internal/bis/ws_cbpol';
+  const cached = await getHybridCache(cacheKey);
+  if (cached) return cached;
+
+  const url =
+    'https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/M.US+XM+GB+AU+CA+NZ+JP+CH?lastNObservations=2&format=sdmx-json';
+  const resp = await fetch(url, { headers: { Accept: 'application/json' } });
+  if (!resp.ok) {
+    throw new Error(`BIS API HTTP ${resp.status}`);
+  }
+  const json = await resp.json();
+  const payload = json.data || json;
+  const dataSet = payload.dataSets && payload.dataSets[0];
+  const structure = payload.structure || (json.meta && json.meta.structure);
+  if (!dataSet || !dataSet.series || !structure) {
+    throw new Error('Unexpected BIS SDMX-JSON structure');
+  }
+
+  const seriesDims = (structure.dimensions && structure.dimensions.series) || [];
+  const obsDims = (structure.dimensions && structure.dimensions.observation) || [];
+  const refAreaDimIdx = seriesDims.findIndex((d) => d.id === 'REF_AREA');
+  const timeValues = (obsDims[0] && obsDims[0].values) || [];
+
+  const rates = {};
+  for (const [seriesKey, seriesObj] of Object.entries(dataSet.series)) {
+    const keyParts = seriesKey.split(':').map((n) => parseInt(n, 10));
+    const areaValIdx = refAreaDimIdx >= 0 ? keyParts[refAreaDimIdx] : -1;
+    const areaCode =
+      areaValIdx >= 0 &&
+      seriesDims[refAreaDimIdx] &&
+      seriesDims[refAreaDimIdx].values &&
+      seriesDims[refAreaDimIdx].values[areaValIdx] &&
+      seriesDims[refAreaDimIdx].values[areaValIdx].id;
+    const bankCode = areaCode ? BIS_TO_BANK[areaCode] : null;
+    if (!bankCode || !seriesObj.observations) continue;
+
+    const entries = Object.entries(seriesObj.observations)
+      .map(([obsIdxStr, obsArr]) => {
+        const obsIdx = parseInt(obsIdxStr, 10);
+        const dateLabel = (timeValues[obsIdx] && (timeValues[obsIdx].id || timeValues[obsIdx].name)) || '';
+        const val = Array.isArray(obsArr) ? Number(obsArr[0]) : Number(obsArr);
+        return { date: dateLabel, value: val };
+      })
+      .filter((item) => item.date && Number.isFinite(item.value))
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    if (entries.length > 0) {
+      rates[bankCode] = {
+        rate: Number(entries[0].value.toFixed(4)),
+        previousRate: entries[1] ? Number(entries[1].value.toFixed(4)) : null,
+        date: entries[0].date,
+        previousDate: entries[1] ? entries[1].date : null,
+        source: 'BIS_WS_CBPOL',
+      };
+    }
+  }
+
+  await setHybridCache(cacheKey, rates, CACHE_TTL_RATES_MS, ctx);
+  return rates;
+}
+
+async function handleRates(env, ctx) {
+  const cacheKey = 'https://kairos-cache.internal/rates/combined';
+  const cached = await getHybridCache(cacheKey);
+  if (cached) return { status: 200, body: cached };
+
+  const rates = {};
+
+  try {
+    const bisRates = await fetchBisPolicyRates(ctx);
+    Object.assign(rates, bisRates);
+  } catch (err) {
+    console.warn('BIS fetch failed:', err && err.message ? err.message : err);
+  }
+
+  if (env && env.FRED_API_KEY) {
+    await Promise.all(
+      Object.entries(FRED_PRIMARY_BY_BANK).map(async ([bankCode, seriesId]) => {
+        try {
+          const fred = await fetchFredSeries(seriesId, env, ctx);
+          const valid = (fred.observations || [])
+            .filter((o) => o.value && o.value !== '.' && Number.isFinite(Number(o.value)))
+            .sort((a, b) => b.date.localeCompare(a.date));
+          if (valid.length > 0) {
+            const fredDate = valid[0].date;
+            const existingDate = (rates[bankCode] && rates[bankCode].date) || '';
+            if (!rates[bankCode] || fredDate >= existingDate) {
+              rates[bankCode] = {
+                rate: Number(parseFloat(valid[0].value).toFixed(4)),
+                previousRate: valid[1] ? Number(parseFloat(valid[1].value).toFixed(4)) : null,
+                date: fredDate,
+                previousDate: valid[1] ? valid[1].date : null,
+                source: `FRED:${seriesId}`,
+              };
+            }
+          }
+        } catch (err) {
+          console.warn(`FRED overlay skipped for ${bankCode}:`, err && err.message ? err.message : err);
+        }
+      })
+    );
+  }
+
+  if (Object.keys(rates).length === 0) {
+    return { status: 502, body: { error: 'Unable to retrieve G10 rates from BIS or FRED.' } };
+  }
+
+  const payload = {
+    rates,
+    updatedAt: new Date().toISOString(),
+  };
+  await setHybridCache(cacheKey, payload, CACHE_TTL_RATES_MS, ctx);
+  return { status: 200, body: payload };
+}
+
+async function handleWeeklyCalendar(weekParam, ctx) {
+  const week = weekParam === 'next' ? 'next' : 'this';
+  const cacheKey = `https://kairos-cache.internal/weekly-calendar/${week}`;
+  const cached = await getHybridCache(cacheKey);
+  if (cached) return { status: 200, body: cached };
+
+  const feedUrl =
+    week === 'next'
+      ? 'https://nfs.faireconomy.media/ff_calendar_nextweek.json'
+      : 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
+
+  const upstream = await fetch(feedUrl, {
+    headers: {
+      'User-Agent': 'KairosMacroHub/3.0',
+      Accept: 'application/json',
+    },
+  });
+
+  if (!upstream.ok) {
+    return {
+      status: upstream.status >= 400 ? upstream.status : 502,
+      body: { error: `Upstream calendar feed returned HTTP ${upstream.status}` },
+    };
+  }
+
+  const rawItems = await upstream.json();
+  const headers = ['Date', 'Time', 'Cur.', 'Event', 'Imp.', 'Actual', 'Forecast', 'Previous'];
+  const rows = [headers];
+
+  for (const item of rawItems || []) {
+    const iso = String((item && item.date) || '');
+    let dateStr = '';
+    let timeStr = '';
+    if (iso.includes('T')) {
+      const parts = iso.split('T');
+      dateStr = parts[0];
+      timeStr = (parts[1] || '').slice(0, 5);
+    } else {
+      dateStr = iso.slice(0, 10);
+      timeStr = '00:00';
+    }
+
+    const rawCcy = String((item && item.country) || '').toUpperCase().trim();
+    const ccy = rawCcy === 'CNY' ? 'CNH' : rawCcy;
+    const impact = String((item && item.impact) || '');
+    const eventTitle = String((item && item.title) || '').trim();
+    const actual = String((item && item.actual) ?? '').trim();
+    const forecast = String((item && item.forecast) ?? '').trim();
+    const previous = String((item && item.previous) ?? '').trim();
+
+    if (!eventTitle || !ccy) continue;
+    rows.push([dateStr, timeStr, ccy, eventTitle, impact, actual, forecast, previous]);
+  }
+
+  const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
+  const csv = rows.map((r) => r.map(esc).join(',')).join('\n');
+  const payload = {
+    week,
+    count: rows.length - 1,
+    fetchedAt: new Date().toISOString(),
+    rows,
+    csv,
+  };
+
+  await setHybridCache(cacheKey, payload, CACHE_TTL_CALENDAR_MS, ctx);
+  return { status: 200, body: payload };
+}
+
+async function handleGetState(env) {
+  if (!env || !env.KAIROS_STATE) {
+    return { status: 503, body: { error: 'KAIROS_STATE KV namespace is not bound.' } };
+  }
+  const raw = await env.KAIROS_STATE.get(KV_STATE_KEY);
+  if (!raw) {
+    return { status: 200, body: { exists: false, snapshot: null } };
+  }
+  try {
+    const snapshot = JSON.parse(raw);
+    return { status: 200, body: { exists: true, snapshot } };
+  } catch {
+    return { status: 200, body: { exists: false, snapshot: null } };
+  }
+}
+
+async function handlePutState(request, env) {
+  if (!env || !env.KAIROS_STATE) {
+    return { status: 503, body: { error: 'KAIROS_STATE KV namespace is not bound.' } };
+  }
+
+  const rawText = await request.text();
+  const byteLen = new TextEncoder().encode(rawText).length;
+  if (byteLen > MAX_STATE_BODY_BYTES) {
+    return { status: 413, body: { error: 'Payload exceeds 2 MB limit.' } };
+  }
+
+  let body;
+  try {
+    body = rawText ? JSON.parse(rawText) : null;
+  } catch {
+    return { status: 400, body: { error: 'Invalid JSON payload.' } };
+  }
+
+  if (!body || typeof body !== 'object' || !body.keys || typeof body.keys !== 'object' || Array.isArray(body.keys)) {
+    return { status: 400, body: { error: 'Payload must contain a valid "keys" object.' } };
+  }
+
+  const sanitizedKeys = {};
+  for (const [k, v] of Object.entries(body.keys)) {
+    if (!ALLOWED_SYNC_KEYS.has(k)) continue;
+    if (v === null) {
+      sanitizedKeys[k] = null;
+    } else if (typeof v === 'string') {
+      sanitizedKeys[k] = v;
+    } else {
+      return { status: 400, body: { error: `Invalid value type for key "${k}". Expected string or null.` } };
+    }
+  }
+
+  let existingSnapshot = null;
+  const existingRaw = await env.KAIROS_STATE.get(KV_STATE_KEY);
+  if (existingRaw) {
+    try {
+      existingSnapshot = JSON.parse(existingRaw);
+    } catch {
+      existingSnapshot = null;
+    }
+  }
+
+  const force = Boolean(body.force);
+  const baseUpdatedAt = typeof body.baseUpdatedAt === 'number' ? body.baseUpdatedAt : 0;
+
+  if (
+    !force &&
+    existingSnapshot &&
+    typeof existingSnapshot.updatedAt === 'number' &&
+    existingSnapshot.updatedAt > baseUpdatedAt
+  ) {
+    return {
+      status: 409,
+      body: {
+        error: 'Cloud has newer data than this device.',
+        conflict: true,
+        snapshot: existingSnapshot,
+      },
+    };
+  }
+
+  const nextSnapshot = {
+    updatedAt: Date.now(),
+    deviceId: typeof body.deviceId === 'string' && body.deviceId.trim() ? body.deviceId.trim().slice(0, 64) : 'unknown',
+    keys: sanitizedKeys,
+  };
+
+  await env.KAIROS_STATE.put(KV_STATE_KEY, JSON.stringify(nextSnapshot));
+  return { status: 200, body: { ok: true, snapshot: nextSnapshot } };
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const allowedOrigins = getAllowedOrigins(env);
+    const origin = request.headers.get('Origin');
+    const corsHeaders = buildCorsHeaders(origin, allowedOrigins);
+
+    if (origin && !allowedOrigins.has(origin)) {
+      return jsonResponse({ error: 'Origin not allowed by CORS policy.' }, 403);
+    }
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders });
+    }
+
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    if (request.method === 'GET' && path === '/health') {
+      return jsonResponse(
+        {
+          ok: true,
+          hasFredKey: Boolean(env && env.FRED_API_KEY),
+          hasSyncToken: Boolean(env && env.SYNC_TOKEN),
+          hasKv: Boolean(env && env.KAIROS_STATE),
+          timestamp: new Date().toISOString(),
+        },
+        200,
+        { ...corsHeaders, 'Cache-Control': 'no-store' }
+      );
+    }
+
+    if (request.method === 'GET' && path === '/api/fred') {
+      const seriesId = String(url.searchParams.get('series_id') || '').trim();
+      if (!ALLOWED_FRED_SERIES.has(seriesId)) {
+        return jsonResponse(
+          { error: `Series "${seriesId}" is not in the G10 allowlist.` },
+          403,
+          corsHeaders
+        );
+      }
+      try {
+        const data = await fetchFredSeries(seriesId, env, ctx);
+        return jsonResponse(data, 200, corsHeaders);
+      } catch (err) {
+        const status = err && err.status ? err.status : 502;
+        return jsonResponse({ error: (err && err.message) || 'FRED proxy error' }, status, corsHeaders);
+      }
+    }
+
+    if (request.method === 'GET' && path === '/api/rates') {
+      try {
+        const res = await handleRates(env, ctx);
+        return jsonResponse(res.body, res.status, corsHeaders);
+      } catch (err) {
+        return jsonResponse({ error: (err && err.message) || 'Rates proxy error' }, 502, corsHeaders);
+      }
+    }
+
+    if (request.method === 'GET' && path === '/api/weekly-calendar') {
+      try {
+        const res = await handleWeeklyCalendar(url.searchParams.get('week'), ctx);
+        return jsonResponse(res.body, res.status, corsHeaders);
+      } catch (err) {
+        return jsonResponse(
+          { error: (err && err.message) || 'Failed to fetch weekly calendar feed' },
+          502,
+          corsHeaders
+        );
+      }
+    }
+
+    if (path === '/api/state') {
+      const auth = checkSyncAuth(request, env);
+      if (!auth.ok) {
+        return jsonResponse({ error: auth.error }, auth.status, {
+          ...corsHeaders,
+          'Cache-Control': 'no-store',
+        });
+      }
+
+      if (request.method === 'GET') {
+        const res = await handleGetState(env);
+        return jsonResponse(res.body, res.status, {
+          ...corsHeaders,
+          'Cache-Control': 'no-store',
+        });
+      }
+
+      if (request.method === 'PUT') {
+        const res = await handlePutState(request, env);
+        return jsonResponse(res.body, res.status, {
+          ...corsHeaders,
+          'Cache-Control': 'no-store',
+        });
+      }
+
+      return jsonResponse({ error: 'Method not allowed' }, 405, corsHeaders);
+    }
+
+    return jsonResponse({ error: 'Not found' }, 404, corsHeaders);
+  },
+};

@@ -128,15 +128,12 @@ export function Footer({ onSelectTab, language = 'en', theme = 'dark' }: FooterP
                 </button>
               </li>
               <li>
-                <a
-                  href="https://central-bank-tool.onrender.com/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`${linkClass} inline-flex items-center gap-1`}
+                <button
+                  onClick={() => { onSelectTab('tools', 'central-banks'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                  className={linkClass}
                 >
-                  <span>{language === 'es' ? 'Terminal Bancos Centrales' : 'Central Bank Terminal'}</span>
-                  <ArrowRight size={11} className="-rotate-45" />
-                </a>
+                  {language === 'es' ? 'Terminal Bancos Centrales' : 'Central Bank Terminal'}
+                </button>
               </li>
             </ul>
           </div>

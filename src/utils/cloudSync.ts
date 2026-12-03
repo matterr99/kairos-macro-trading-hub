@@ -1,0 +1,471 @@
+export const SYNCED_STORAGE_KEYS = [
+  'kairos_macro_engine_state_v16',
+  'forex_dashboard_data_v3',
+  'forex_dashboard_prev_totals_v1',
+  'kairos_sentiment_definer_data',
+  'kairos_cb_implied_overrides_v1',
+] as const;
+
+export type SyncedStorageKey = (typeof SYNCED_STORAGE_KEYS)[number];
+const SYNCED_KEY_SET = new Set<string>(SYNCED_STORAGE_KEYS);
+
+const CONFIG_KEYS = {
+  workerUrl: 'kairos_cloud_worker_url',
+  syncToken: 'kairos_cloud_sync_token',
+  lastSyncedAt: 'kairos_cloud_last_synced_at',
+  deviceId: 'kairos_cloud_device_id',
+  autoSync: 'kairos_cloud_auto_sync',
+} as const;
+
+export const DEFAULT_WORKER_URL = 'https://kairos-macro-sync.gabotennis98.workers.dev';
+const DEFAULT_FALLBACK_API_BASE = DEFAULT_WORKER_URL;
+const SYNC_TIMEOUT_MS = 15000;
+
+export type CloudSyncStatus =
+  | 'unconfigured'
+  | 'idle'
+  | 'syncing'
+  | 'synced'
+  | 'conflict'
+  | 'error';
+
+export interface CloudSyncConfig {
+  workerUrl: string;
+  syncToken: string;
+  lastSyncedAt: number | null;
+  deviceId: string;
+  autoSync: boolean;
+}
+
+export interface CloudStateSnapshot {
+  updatedAt: number;
+  deviceId: string;
+  keys: Record<string, string | null>;
+}
+
+export interface WorkerHealthResult {
+  ok: boolean;
+  hasFredKey: boolean;
+  hasSyncToken: boolean;
+  hasKv: boolean;
+  timestamp?: string;
+}
+
+export interface PullStateResult {
+  exists: boolean;
+  snapshot: CloudStateSnapshot | null;
+}
+
+export interface PushStateResult {
+  ok: boolean;
+  conflict?: boolean;
+  snapshot: CloudStateSnapshot;
+}
+
+export interface SyncedToolStatusItem {
+  id: 'calendar' | 'valuation' | 'quantDesk' | 'centralBanks';
+  hasData: boolean;
+  detail: string;
+}
+
+// Capture unpatched native Storage methods once at module load
+const nativeGetItem =
+  typeof Storage !== 'undefined' ? Storage.prototype.getItem : null;
+const nativeSetItem =
+  typeof Storage !== 'undefined' ? Storage.prototype.setItem : null;
+const nativeRemoveItem =
+  typeof Storage !== 'undefined' ? Storage.prototype.removeItem : null;
+
+let isApplyingRemote = false;
+let lastKnownFingerprint = '';
+
+function safeNativeGet(key: string): string | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage || !nativeGetItem) return null;
+    return nativeGetItem.call(window.localStorage, key);
+  } catch {
+    return null;
+  }
+}
+
+function safeNativeSet(key: string, value: string): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage || !nativeSetItem) return;
+    nativeSetItem.call(window.localStorage, key, value);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function safeNativeRemove(key: string): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage || !nativeRemoveItem) return;
+    nativeRemoveItem.call(window.localStorage, key);
+  } catch {
+    // ignore
+  }
+}
+
+export function normalizeWorkerUrl(rawUrl: string): string {
+  const trimmed = String(rawUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    const isHttps = parsed.protocol === 'https:';
+    const isLocalHttp =
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+    if (!isHttps && !isLocalHttp) return '';
+    return `${parsed.origin}${parsed.pathname === '/' ? '' : parsed.pathname}`.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+function getOrCreateDeviceId(): string {
+  const existing = safeNativeGet(CONFIG_KEYS.deviceId);
+  if (existing && existing.trim()) return existing.trim();
+  const generated = `dev_${Math.random().toString(36).slice(2, 10)}`;
+  safeNativeSet(CONFIG_KEYS.deviceId, generated);
+  return generated;
+}
+
+export function getCloudSyncConfig(): CloudSyncConfig {
+  const workerUrl = normalizeWorkerUrl(safeNativeGet(CONFIG_KEYS.workerUrl) || '');
+  const syncToken = (safeNativeGet(CONFIG_KEYS.syncToken) || '').trim();
+  const lastRaw = safeNativeGet(CONFIG_KEYS.lastSyncedAt);
+  const lastParsed = lastRaw ? Number(lastRaw) : NaN;
+  const lastSyncedAt = Number.isFinite(lastParsed) && lastParsed > 0 ? lastParsed : null;
+  const autoRaw = safeNativeGet(CONFIG_KEYS.autoSync);
+  const autoSync = autoRaw === null ? true : autoRaw !== 'false';
+  const deviceId = getOrCreateDeviceId();
+
+  return {
+    workerUrl,
+    syncToken,
+    lastSyncedAt,
+    deviceId,
+    autoSync,
+  };
+}
+
+export function saveCloudSyncConfig(
+  patch: Partial<Pick<CloudSyncConfig, 'workerUrl' | 'syncToken' | 'lastSyncedAt' | 'autoSync'>>
+): CloudSyncConfig {
+  if (patch.workerUrl !== undefined) {
+    const norm = normalizeWorkerUrl(patch.workerUrl);
+    if (norm) safeNativeSet(CONFIG_KEYS.workerUrl, norm);
+    else safeNativeRemove(CONFIG_KEYS.workerUrl);
+  }
+  if (patch.syncToken !== undefined) {
+    const tok = patch.syncToken.trim();
+    if (tok) safeNativeSet(CONFIG_KEYS.syncToken, tok);
+    else safeNativeRemove(CONFIG_KEYS.syncToken);
+  }
+  if (patch.lastSyncedAt !== undefined) {
+    if (patch.lastSyncedAt === null) safeNativeRemove(CONFIG_KEYS.lastSyncedAt);
+    else safeNativeSet(CONFIG_KEYS.lastSyncedAt, String(patch.lastSyncedAt));
+  }
+  if (patch.autoSync !== undefined) {
+    safeNativeSet(CONFIG_KEYS.autoSync, patch.autoSync ? 'true' : 'false');
+  }
+  return getCloudSyncConfig();
+}
+
+export function clearCloudSyncConfig(): CloudSyncConfig {
+  safeNativeRemove(CONFIG_KEYS.workerUrl);
+  safeNativeRemove(CONFIG_KEYS.syncToken);
+  safeNativeRemove(CONFIG_KEYS.lastSyncedAt);
+  safeNativeRemove(CONFIG_KEYS.autoSync);
+  return getCloudSyncConfig();
+}
+
+export function getApiBaseUrl(): string {
+  const cfg = getCloudSyncConfig();
+  if (cfg.workerUrl) return cfg.workerUrl;
+  const envBase =
+    typeof import.meta !== 'undefined' &&
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_KAIROS_API_BASE;
+  return normalizeWorkerUrl(envBase || '') || DEFAULT_FALLBACK_API_BASE;
+}
+
+export function readLocalSnapshot(): Record<string, string | null> {
+  const keys: Record<string, string | null> = {};
+  for (const key of SYNCED_STORAGE_KEYS) {
+    keys[key] = safeNativeGet(key);
+  }
+  return keys;
+}
+
+export function computeSnapshotFingerprint(keys: Record<string, string | null>): string {
+  const ordered: Record<string, string | null> = {};
+  for (const k of SYNCED_STORAGE_KEYS) {
+    ordered[k] = keys[k] ?? null;
+  }
+  return JSON.stringify(ordered);
+}
+
+export function hasLocalSyncedData(keys: Record<string, string | null> = readLocalSnapshot()): boolean {
+  return SYNCED_STORAGE_KEYS.some((k) => {
+    const val = keys[k];
+    return typeof val === 'string' && val.trim().length > 0;
+  });
+}
+
+export function applyRemoteSnapshot(remoteKeys: Record<string, string | null>): boolean {
+  const beforeFp = computeSnapshotFingerprint(readLocalSnapshot());
+  isApplyingRemote = true;
+  try {
+    for (const key of SYNCED_STORAGE_KEYS) {
+      if (!Object.prototype.hasOwnProperty.call(remoteKeys, key)) continue;
+      const nextVal = remoteKeys[key];
+      if (nextVal === null) {
+        safeNativeRemove(key);
+      } else if (typeof nextVal === 'string') {
+        safeNativeSet(key, nextVal);
+      }
+    }
+    const afterFp = computeSnapshotFingerprint(readLocalSnapshot());
+    lastKnownFingerprint = afterFp;
+    return beforeFp !== afterFp;
+  } finally {
+    isApplyingRemote = false;
+  }
+}
+
+export function getLastKnownFingerprint(): string {
+  if (!lastKnownFingerprint) {
+    lastKnownFingerprint = computeSnapshotFingerprint(readLocalSnapshot());
+  }
+  return lastKnownFingerprint;
+}
+
+export function setLastKnownFingerprint(fp: string): void {
+  lastKnownFingerprint = fp;
+}
+
+async function fetchSyncJson<T>(url: string, init: RequestInit = {}): Promise<{ status: number; data: T }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SYNC_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    let parsed: unknown = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      parsed = null;
+    }
+
+    if (!res.ok && res.status !== 409) {
+      const msg =
+        parsed && typeof parsed === 'object' && 'error' in parsed && typeof (parsed as { error?: unknown }).error === 'string'
+          ? (parsed as { error: string }).error
+          : `HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    if (parsed === null) {
+      throw new Error('Invalid JSON response from sync server');
+    }
+    return { status: res.status, data: parsed as T };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function checkWorkerHealth(workerUrl: string): Promise<WorkerHealthResult> {
+  const base = normalizeWorkerUrl(workerUrl);
+  if (!base) {
+    throw new Error('Enter a valid https:// Cloudflare Worker URL.');
+  }
+  const { data } = await fetchSyncJson<WorkerHealthResult>(`${base}/health`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  return data;
+}
+
+export async function pullCloudState(
+  config: Pick<CloudSyncConfig, 'workerUrl' | 'syncToken'>
+): Promise<PullStateResult> {
+  const base = normalizeWorkerUrl(config.workerUrl);
+  if (!base || !config.syncToken) {
+    throw new Error('Worker URL and Sync Key are required.');
+  }
+  const { data } = await fetchSyncJson<PullStateResult>(`${base}/api/state`, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      'X-Kairos-Sync-Token': config.syncToken,
+    },
+  });
+  return data;
+}
+
+export async function pushCloudState(
+  config: Pick<CloudSyncConfig, 'workerUrl' | 'syncToken' | 'deviceId' | 'lastSyncedAt'>,
+  opts: { force?: boolean; baseUpdatedAt?: number } = {}
+): Promise<PushStateResult> {
+  const base = normalizeWorkerUrl(config.workerUrl);
+  if (!base || !config.syncToken) {
+    throw new Error('Worker URL and Sync Key are required.');
+  }
+  const keys = readLocalSnapshot();
+  const payload = {
+    deviceId: config.deviceId,
+    baseUpdatedAt: opts.baseUpdatedAt ?? config.lastSyncedAt ?? 0,
+    force: Boolean(opts.force),
+    keys,
+  };
+
+  const { status, data } = await fetchSyncJson<PushStateResult>(`${base}/api/state`, {
+    method: 'PUT',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'X-Kairos-Sync-Token': config.syncToken,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (status === 409 || data.conflict) {
+    return {
+      ok: false,
+      conflict: true,
+      snapshot: data.snapshot,
+    };
+  }
+
+  lastKnownFingerprint = computeSnapshotFingerprint(keys);
+  return data;
+}
+
+/**
+ * Intercepts localStorage writes on the 5 synced Kairos keys without double-wrapping.
+ * Only notifies when not applying a remote snapshot and the serialized value actually changed.
+ */
+export function installLocalStorageSyncBridge(onLocalMutation: () => void): () => void {
+  if (
+    typeof window === 'undefined' ||
+    typeof Storage === 'undefined' ||
+    !nativeSetItem ||
+    !nativeRemoveItem ||
+    !nativeGetItem
+  ) {
+    return () => {};
+  }
+
+  let active = true;
+
+  Storage.prototype.setItem = function patchedSetItem(key: string, value: string) {
+    const isLocal = this === window.localStorage;
+    const prev = isLocal && SYNCED_KEY_SET.has(key) ? nativeGetItem.call(this, key) : null;
+    nativeSetItem.call(this, key, value);
+    if (active && isLocal && !isApplyingRemote && SYNCED_KEY_SET.has(key)) {
+      const next = String(value);
+      if (prev !== next) {
+        onLocalMutation();
+      }
+    }
+  };
+
+  Storage.prototype.removeItem = function patchedRemoveItem(key: string) {
+    const isLocal = this === window.localStorage;
+    const prev = isLocal && SYNCED_KEY_SET.has(key) ? nativeGetItem.call(this, key) : null;
+    nativeRemoveItem.call(this, key);
+    if (active && isLocal && !isApplyingRemote && SYNCED_KEY_SET.has(key)) {
+      if (prev !== null) {
+        onLocalMutation();
+      }
+    }
+  };
+
+  return () => {
+    active = false;
+    Storage.prototype.setItem = nativeSetItem;
+    Storage.prototype.removeItem = nativeRemoveItem;
+  };
+}
+
+export function getSyncedAppSummary(): SyncedToolStatusItem[] {
+  const calRaw = safeNativeGet('kairos_macro_engine_state_v16');
+  let calHasData = false;
+  let calDays = 0;
+  if (calRaw) {
+    try {
+      const cal = JSON.parse(calRaw);
+      calDays = cal?.daysData ? Object.keys(cal.daysData).length : 0;
+      const hasTotals =
+        cal?.matrixTotals && Object.values(cal.matrixTotals).some((v) => Number(v) !== 0);
+      const hasNotes = cal?.dailyNotes && Object.keys(cal.dailyNotes).length > 0;
+      calHasData = calDays > 0 || Boolean(hasTotals) || Boolean(hasNotes);
+    } catch {
+      calHasData = false;
+    }
+  }
+
+  const valRaw = safeNativeGet('forex_dashboard_data_v3');
+  const lockRaw = safeNativeGet('forex_dashboard_prev_totals_v1');
+  let valHasData = Boolean(valRaw || lockRaw);
+  let hasLock = Boolean(lockRaw);
+  if (valRaw) {
+    try {
+      const val = JSON.parse(valRaw);
+      valHasData = val && typeof val === 'object' && Object.keys(val).length > 0;
+    } catch {
+      valHasData = false;
+    }
+  }
+
+  const qdRaw = safeNativeGet('kairos_sentiment_definer_data');
+  let qdHasData = false;
+  let qdPair = '';
+  if (qdRaw) {
+    try {
+      const qd = JSON.parse(qdRaw);
+      qdHasData = Boolean(qd && typeof qd === 'object');
+      if (qd?.baseCurrency && qd?.quoteCurrency) {
+        qdPair = `${qd.baseCurrency}/${qd.quoteCurrency}`;
+      }
+    } catch {
+      qdHasData = false;
+    }
+  }
+
+  const cbRaw = safeNativeGet('kairos_cb_implied_overrides_v1');
+  let cbCount = 0;
+  if (cbRaw) {
+    try {
+      const cb = JSON.parse(cbRaw);
+      cbCount = cb && typeof cb === 'object' ? Object.keys(cb).length : 0;
+    } catch {
+      cbCount = 0;
+    }
+  }
+
+  return [
+    {
+      id: 'calendar',
+      hasData: calHasData,
+      detail: calHasData ? `${calDays}d` : 'empty',
+    },
+    {
+      id: 'valuation',
+      hasData: valHasData,
+      detail: hasLock ? 'locked' : valHasData ? 'active' : 'empty',
+    },
+    {
+      id: 'quantDesk',
+      hasData: qdHasData,
+      detail: qdPair || (qdHasData ? 'active' : 'empty'),
+    },
+    {
+      id: 'centralBanks',
+      hasData: cbCount > 0,
+      detail: cbCount > 0 ? `${cbCount} OIS` : 'default',
+    },
+  ];
+}

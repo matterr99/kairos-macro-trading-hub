@@ -1,3 +1,5 @@
+import { getCloudSyncConfig } from './cloudSync';
+
 /**
  * Automated Weekly Economic Calendar Sync & Raw Investing.com Paste Parser
  * Eliminates manual Gemini CSV conversion for both the Calendar Filter and Valuation Tool.
@@ -38,16 +40,8 @@ export function downloadRowsAsCsv(rows: string[][], filename = 'kairos_calendar_
   }, 1000);
 }
 
-/**
- * Fetches this week's (or next week's) live G10 + China economic calendar
- * via the local Vite proxy (/api/weekly-calendar).
- */
-export async function fetchWeeklyCalendar(week: 'this' | 'next' = 'this'): Promise<WeeklyCalendarSyncResult> {
-  const res = await fetch(`/api/weekly-calendar?week=${week}`);
+async function parseCalendarJsonResponse(res: Response): Promise<WeeklyCalendarSyncResult> {
   if (!res.ok) {
-    if (res.status === 404) {
-      throw new Error('Auto-Sync is only available on the local dev server (./start.sh). Use "Paste" or CSV upload on static hosting.');
-    }
     let msg = `HTTP ${res.status}`;
     try {
       const errJson = await res.json();
@@ -57,13 +51,49 @@ export async function fetchWeeklyCalendar(week: 'this' | 'next' = 'this'): Promi
   }
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
-    throw new Error('Auto-Sync is only available on the local dev server (./start.sh). Use "Paste" or CSV upload on static hosting.');
+    throw new Error('Non-JSON calendar response');
   }
   const data = (await res.json()) as WeeklyCalendarSyncResult;
   if (!data || !Array.isArray(data.rows) || data.rows.length <= 1) {
     throw new Error('Weekly calendar feed returned no events.');
   }
   return data;
+}
+
+/**
+ * Fetches this week's (or next week's) live G10 + China economic calendar
+ * via the configured Cloudflare Worker (/api/weekly-calendar) with local Vite dev proxy fallback.
+ */
+export async function fetchWeeklyCalendar(week: 'this' | 'next' = 'this'): Promise<WeeklyCalendarSyncResult> {
+  const { workerUrl } = getCloudSyncConfig();
+  let workerError: string | null = null;
+
+  if (workerUrl) {
+    try {
+      const workerRes = await fetch(`${workerUrl}/api/weekly-calendar?week=${week}`);
+      return await parseCalendarJsonResponse(workerRes);
+    } catch (err) {
+      workerError = err instanceof Error ? err.message : 'Worker calendar fetch failed';
+    }
+  }
+
+  try {
+    const localRes = await fetch(`/api/weekly-calendar?week=${week}`);
+    return await parseCalendarJsonResponse(localRes);
+  } catch (err) {
+    if (workerError) {
+      throw new Error(
+        `Calendar Auto-Sync rate-limited or unavailable (${workerError}). Use "Paste", CSV upload, or local ./start.sh.`
+      );
+    }
+    const localMsg = err instanceof Error ? err.message : 'Auto-Sync unavailable';
+    if (localMsg === 'HTTP 404' || localMsg === 'Non-JSON calendar response') {
+      throw new Error(
+        'Auto-Sync requires the local dev server (./start.sh) or a Cloudflare Worker URL in Cloud Sync. You can also use "Paste" or CSV upload.'
+      );
+    }
+    throw new Error(localMsg);
+  }
 }
 
 const KNOWN_CUR_CODES = new Set([

@@ -1,0 +1,15 @@
+{
+  "name": "kairos-central-bank-proxy",
+  "version": "2.0.0",
+  "description": "Hardened CORS-restricted BIS + FRED proxy for Kairos Global Research G10 Central Bank Terminal",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

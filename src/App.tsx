@@ -13,11 +13,19 @@ import { ResearchView } from './views/ResearchView';
 import { AcademyView } from './views/AcademyView';
 import { ToolsView } from './views/ToolsView';
 import { ArticleReaderModal } from './views/ArticleReaderModal';
+import { CloudSyncModal } from './components/CloudSyncModal';
+import { useCloudSync } from './hooks/useCloudSync';
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState<NavigationTab>('console');
   const [toolsSubTab, setToolsSubTab] = useState<ToolSubTab>('all');
   const [selectedArticle, setSelectedArticle] = useState<ResearchArticle | null>(null);
+  const [syncRevision, setSyncRevision] = useState<number>(0);
+  const [isSyncModalOpen, setIsSyncModalOpen] = useState<boolean>(false);
+
+  const cloudSync = useCloudSync({
+    onRemoteApplied: () => setSyncRevision((r) => r + 1),
+  });
   
   const [language, setLanguage] = useState<Language>(() => {
     try {
@@ -71,10 +79,6 @@ export default function App() {
   };
 
   const handleTabChange = (tab: NavigationTab, subTab?: ToolSubTab) => {
-    if (subTab === 'central-banks') {
-      window.open('https://central-bank-tool.onrender.com/', '_blank');
-      return;
-    }
     setCurrentTab(tab);
     if (subTab) {
       setToolsSubTab(subTab);
@@ -94,6 +98,8 @@ export default function App() {
         onToggleLanguage={toggleLanguage}
         theme={theme}
         onToggleTheme={toggleTheme}
+        cloudSyncStatus={cloudSync.status}
+        onOpenCloudSync={() => setIsSyncModalOpen(true)}
       />
       {/* 2. CURRENCIES VALUATION TICKER TAPE BAR */}
       <div className="print:hidden">
@@ -122,6 +128,7 @@ export default function App() {
 
         {currentTab === 'tools' && (
           <ToolsView
+            key={syncRevision}
             initialSubTab={toolsSubTab}
             onSubTabChange={(sub) => setToolsSubTab(sub)}
             language={language}
@@ -142,6 +149,14 @@ export default function App() {
           language={language}
         />
       )}
+
+      {/* 6. CLOUD SYNC MODAL */}
+      <CloudSyncModal
+        isOpen={isSyncModalOpen}
+        onClose={() => setIsSyncModalOpen(false)}
+        language={language}
+        cloudSync={cloudSync}
+      />
     </div>
   );
 }

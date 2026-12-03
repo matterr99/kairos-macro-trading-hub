@@ -1,0 +1,19 @@
+name = "kairos-macro-sync"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# Create a KV namespace in Cloudflare Dashboard or via:
+#   npx wrangler kv namespace create KAIROS_STATE
+# Then uncomment below and paste your namespace id:
+#
+# [[kv_namespaces]]
+# binding = "KAIROS_STATE"
+# id = "YOUR_KV_NAMESPACE_ID"
+
+# Optional extra origins (comma-separated) beyond https://matterr99.github.io and localhost:5173
+# [vars]
+# ALLOWED_ORIGINS = ""
+
+# Set secrets securely (never commit keys to this file):
+#   npx wrangler secret put SYNC_TOKEN
+#   npx wrangler secret put FRED_API_KEY

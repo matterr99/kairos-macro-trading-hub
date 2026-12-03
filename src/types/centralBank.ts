@@ -48,9 +48,11 @@ export interface CentralBankSeriesConfig {
   currency: string;
   seriesId: string;
   secondarySeriesId?: string;
+  bisCountryCode?: string;
   fallbackRate: number;
   fallbackPreviousRate: number;
   nextMeeting: string;
+  meetings: string[];
   step: number;
   impliedOffset: number;
 }
@@ -70,15 +72,22 @@ export interface CentralBankRateData {
   step: number;
   impliedRate: number;
   prob: number;
+  moveProb: number;
+  holdProb: number;
+  displayProb: number;
   outcome: 'HIKE' | 'CUT' | 'HOLD';
+  moveDirection: 'HIKE' | 'CUT' | 'HOLD';
   policyTone: PolicyTone;
   trajectory: number[];
   isLive: boolean;
+  dataSource: 'render-api' | 'fred-proxy' | 'fallback';
+  isCustomImplied?: boolean;
   error?: string;
 }
 
 export interface CentralBankTerminalProps {
   language?: Language;
   onSelectBank?: (code: string) => void;
+  onReturnToHub?: () => void;
   className?: string;
 }

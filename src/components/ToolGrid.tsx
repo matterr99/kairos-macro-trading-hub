@@ -67,8 +67,7 @@ export function getToolCatalog(language: Language): ToolEntry[] {
       badge: 'G10 Central Banks',
       title: t.hubCard5Title,
       desc: t.hubCard5Desc,
-      cta: es ? 'Abrir Terminal' : 'Open Terminal',
-      external: true
+      cta: es ? 'Abrir Terminal' : 'Open Terminal'
     }
   ];
 }
