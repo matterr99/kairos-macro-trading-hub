@@ -1,4 +1,46 @@
-import { CentralBankSeriesConfig, PolicyTone } from '../types/centralBank';
+import {
+  CentralBankSeriesConfig,
+  HistoricalRatePoint,
+  PolicyStance,
+} from '../types/centralBank';
+
+export const BANK_CHART_COLORS: Record<string, string> = {
+  FED: '#3B82F6',
+  ECB: '#EC4899',
+  BOJ: '#EAB308',
+  BOE: '#EF4444',
+  BOC: '#94A3B8',
+  RBA: '#10B981',
+  RBNZ: '#06B6D4',
+  SNB: '#A855F7',
+};
+
+const SHORT_MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+const BASE_24M_MONTHS = [
+  '2024-12',
+  '2025-01', '2025-02', '2025-03', '2025-04', '2025-05', '2025-06',
+  '2025-07', '2025-08', '2025-09', '2025-10', '2025-11', '2025-12',
+  '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06',
+  '2026-07', '2026-08', '2026-09', '2026-10', '2026-11',
+];
+
+function buildStepMonths(
+  changes: Array<{ date: string; rate: number }>
+): Array<{ date: string; rate: number }> {
+  let active = changes[0]?.rate ?? 0;
+  let idx = 0;
+  return BASE_24M_MONTHS.map((m) => {
+    while (idx < changes.length && changes[idx].date <= m) {
+      active = changes[idx].rate;
+      idx++;
+    }
+    return { date: m, rate: active };
+  });
+}
 
 /**
  * Returns the next upcoming ISO meeting timestamp >= now,
@@ -110,264 +152,411 @@ export const G10_CENTRAL_BANK_CONFIGS: CentralBankSeriesConfig[] = [
     code: 'FED',
     name: 'Federal Reserve (FED)',
     currency: 'USD',
-    seriesId: 'DFEDTARU', // Federal Funds Target Range - Upper Limit
+    seriesId: 'DFEDTARU',
     secondarySeriesId: 'DFF',
     bisCountryCode: 'US',
-    fallbackRate: 3.75,
-    fallbackPreviousRate: 4.00,
+    fallbackRate: 4.00,
+    fallbackPreviousRate: 3.75,
+    fallbackHistory: buildStepMonths([
+      { date: '2024-12', rate: 4.50 },
+      { date: '2025-09', rate: 4.25 },
+      { date: '2025-11', rate: 4.00 },
+      { date: '2026-03', rate: 3.75 },
+      { date: '2026-10', rate: 4.00 },
+    ]),
     meetings: FED_MEETINGS,
     nextMeeting: getNextMeetingDate(FED_MEETINGS, '2026-12-09T14:00:00'),
     step: 0.25,
-    impliedOffset: 0,
   },
   {
     code: 'ECB',
     name: 'European Central Bank (ECB)',
     currency: 'EUR',
-    seriesId: 'ECBDFR', // ECB Deposit Facility Rate
+    seriesId: 'ECBDFR',
     secondarySeriesId: 'IRSTCB01EZM156N',
     bisCountryCode: 'XM',
     fallbackRate: 2.50,
     fallbackPreviousRate: 2.50,
+    fallbackHistory: buildStepMonths([
+      { date: '2024-12', rate: 3.00 },
+      { date: '2025-01', rate: 2.75 },
+      { date: '2025-03', rate: 2.50 },
+      { date: '2025-06', rate: 2.25 },
+      { date: '2026-09', rate: 2.50 },
+    ]),
     meetings: ECB_MEETINGS,
     nextMeeting: getNextMeetingDate(ECB_MEETINGS, '2026-12-17T14:15:00'),
     step: 0.25,
-    impliedOffset: 0,
   },
   {
     code: 'BOE',
     name: 'Bank of England (BOE)',
     currency: 'GBP',
-    seriesId: 'IRSTCB01GBM156N', // Official Bank Rate for United Kingdom
+    seriesId: 'IRSTCB01GBM156N',
     secondarySeriesId: 'IUDSOIA',
     bisCountryCode: 'GB',
     fallbackRate: 3.75,
-    fallbackPreviousRate: 4.00,
+    fallbackPreviousRate: 3.75,
+    fallbackHistory: buildStepMonths([
+      { date: '2024-12', rate: 4.75 },
+      { date: '2025-02', rate: 4.50 },
+      { date: '2025-05', rate: 4.25 },
+      { date: '2025-08', rate: 4.00 },
+      { date: '2026-02', rate: 3.75 },
+    ]),
     meetings: BOE_MEETINGS,
     nextMeeting: getNextMeetingDate(BOE_MEETINGS, '2026-12-17T12:00:00'),
     step: 0.25,
-    impliedOffset: 0,
   },
   {
     code: 'RBA',
     name: 'Reserve Bank of Australia (RBA)',
     currency: 'AUD',
-    seriesId: 'IRSTCB01AUM156N', // Cash Rate Target for Australia
+    seriesId: 'IRSTCB01AUM156N',
     bisCountryCode: 'AU',
-    fallbackRate: 4.35,
-    fallbackPreviousRate: 4.35,
+    fallbackRate: 4.60,
+    fallbackPreviousRate: 4.60,
+    fallbackHistory: buildStepMonths([
+      { date: '2024-12', rate: 4.35 },
+      { date: '2025-02', rate: 4.10 },
+      { date: '2025-05', rate: 3.85 },
+      { date: '2026-02', rate: 4.10 },
+      { date: '2026-06', rate: 4.35 },
+      { date: '2026-09', rate: 4.60 },
+    ]),
     meetings: RBA_MEETINGS,
     nextMeeting: getNextMeetingDate(RBA_MEETINGS, '2026-12-08T14:30:00'),
     step: 0.25,
-    impliedOffset: 0,
   },
   {
     code: 'BOC',
     name: 'Bank of Canada (BOC)',
     currency: 'CAD',
-    seriesId: 'IRSTCB01CAM156N', // Target Rate for Canada
+    seriesId: 'IRSTCB01CAM156N',
     bisCountryCode: 'CA',
-    fallbackRate: 2.25,
-    fallbackPreviousRate: 2.50,
+    fallbackRate: 2.50,
+    fallbackPreviousRate: 2.25,
+    fallbackHistory: buildStepMonths([
+      { date: '2024-12', rate: 3.25 },
+      { date: '2025-01', rate: 3.00 },
+      { date: '2025-03', rate: 2.75 },
+      { date: '2025-09', rate: 2.50 },
+      { date: '2026-01', rate: 2.25 },
+      { date: '2026-10', rate: 2.50 },
+    ]),
     meetings: BOC_MEETINGS,
     nextMeeting: getNextMeetingDate(BOC_MEETINGS, '2026-12-09T10:00:00'),
     step: 0.25,
-    impliedOffset: 0,
   },
   {
     code: 'RBNZ',
     name: 'Reserve Bank of NZ (RBNZ)',
     currency: 'NZD',
-    seriesId: 'IRSTCB01NZM156N', // Official Cash Rate for New Zealand
+    seriesId: 'IRSTCB01NZM156N',
     bisCountryCode: 'NZ',
-    fallbackRate: 2.50,
+    fallbackRate: 2.75,
     fallbackPreviousRate: 2.75,
+    fallbackHistory: buildStepMonths([
+      { date: '2024-12', rate: 4.25 },
+      { date: '2025-02', rate: 3.75 },
+      { date: '2025-04', rate: 3.50 },
+      { date: '2025-07', rate: 3.25 },
+      { date: '2025-10', rate: 3.00 },
+      { date: '2026-04', rate: 2.75 },
+    ]),
     meetings: RBNZ_MEETINGS,
     nextMeeting: getNextMeetingDate(RBNZ_MEETINGS, '2027-02-17T14:00:00'),
     step: 0.25,
-    impliedOffset: 0,
   },
   {
     code: 'BOJ',
     name: 'Bank of Japan (BOJ)',
     currency: 'JPY',
-    seriesId: 'IRSTCB01JPM156N', // Policy Rate for Japan
+    seriesId: 'IRSTCB01JPM156N',
     secondarySeriesId: 'INTDSRJPM193N',
     bisCountryCode: 'JP',
-    fallbackRate: 1.00,
-    fallbackPreviousRate: 0.75,
+    fallbackRate: 1.25,
+    fallbackPreviousRate: 1.00,
+    fallbackHistory: buildStepMonths([
+      { date: '2024-12', rate: 0.25 },
+      { date: '2025-01', rate: 0.50 },
+      { date: '2025-10', rate: 0.75 },
+      { date: '2026-03', rate: 1.00 },
+      { date: '2026-10', rate: 1.25 },
+    ]),
     meetings: BOJ_MEETINGS,
     nextMeeting: getNextMeetingDate(BOJ_MEETINGS, '2026-12-18T12:00:00'),
     step: 0.25,
-    impliedOffset: 0,
   },
   {
     code: 'SNB',
     name: 'Swiss National Bank (SNB)',
     currency: 'CHF',
-    seriesId: 'IRSTCB01CHM156N', // Policy Rate for Switzerland
+    seriesId: 'IRSTCB01CHM156N',
     bisCountryCode: 'CH',
     fallbackRate: 0.00,
     fallbackPreviousRate: 0.00,
+    fallbackHistory: buildStepMonths([
+      { date: '2024-12', rate: 0.50 },
+      { date: '2025-03', rate: 0.25 },
+      { date: '2025-06', rate: 0.00 },
+    ]),
     meetings: SNB_MEETINGS,
     nextMeeting: getNextMeetingDate(SNB_MEETINGS, '2026-12-10T09:30:00'),
     step: 0.25,
-    impliedOffset: 0,
   },
 ];
 
-export interface RateMetrics {
-  deltaBps: number;
-  moveProb: number;
-  holdProb: number;
-  displayProb: number;
-  outcome: 'HIKE' | 'CUT' | 'HOLD';
-  moveDirection: 'HIKE' | 'CUT' | 'HOLD';
+export function formatMeetingDateShort(isoOrDate: string): string {
+  const datePart = String(isoOrDate || '').split('T')[0];
+  const m = datePart.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return isoOrDate;
+  const monthIdx = Math.max(0, Math.min(11, parseInt(m[2], 10) - 1));
+  return `${SHORT_MONTHS[monthIdx]} ${m[3]}, ${m[1]}`;
+}
+
+export function parseHistoryTimestamp(dateStr: string): number {
+  const clean = String(dateStr || '').trim();
+  const full = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (full) {
+    return Date.UTC(Number(full[1]), Number(full[2]) - 1, Number(full[3]));
+  }
+  const month = clean.match(/^(\d{4})-(\d{2})/);
+  if (month) {
+    return Date.UTC(Number(month[1]), Number(month[2]) - 1, 15);
+  }
+  const parsed = Date.parse(clean);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function formatHistoryMonthLabel(dateStr: string): string {
+  const clean = String(dateStr || '').trim();
+  const full = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (full) {
+    const idx = Math.max(0, Math.min(11, Number(full[2]) - 1));
+    return `${SHORT_MONTHS[idx]} ${full[3]}, ${full[1]}`;
+  }
+  const month = clean.match(/^(\d{4})-(\d{2})/);
+  if (month) {
+    const idx = Math.max(0, Math.min(11, Number(month[2]) - 1));
+    return `${SHORT_MONTHS[idx]} ${month[1]}`;
+  }
+  return clean || '--';
 }
 
 /**
- * Computes consistent forward delta, move vs. hold probabilities, and projected meeting outcome.
+ * Returns sorted upcoming meeting ISO strings (>= referenceMs), capped at maxCount.
  */
-export function calculateRateMetrics(
-  latestRate: number,
-  impliedRate: number,
-  step: number = 0.25
-): RateMetrics {
-  const deltaBps = Number(((impliedRate - latestRate) * 100).toFixed(1));
-  const stepBps = Math.max(1, step * 100);
-  const moveProb = Math.min(100, Math.max(0, Math.round((Math.abs(deltaBps) / stepBps) * 100)));
-  const holdProb = 100 - moveProb;
-  const outcome: 'HIKE' | 'CUT' | 'HOLD' =
-    deltaBps > stepBps * 0.5 ? 'HIKE' : deltaBps < -stepBps * 0.5 ? 'CUT' : 'HOLD';
-  const moveDirection: 'HIKE' | 'CUT' | 'HOLD' =
-    deltaBps > 0 ? 'HIKE' : deltaBps < 0 ? 'CUT' : 'HOLD';
-  const displayProb = outcome === 'HOLD' ? holdProb : moveProb;
+export function getUpcomingMeetings(
+  meetings: string[],
+  maxCount: number = 9,
+  referenceMs: number = Date.now()
+): string[] {
+  const sorted = [...meetings]
+    .filter((d) => !Number.isNaN(new Date(d).getTime()))
+    .sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
+
+  const upcoming = sorted.filter((d) => new Date(d).getTime() >= referenceMs);
+  if (upcoming.length > 0) {
+    return upcoming.slice(0, maxCount);
+  }
+  return sorted.length > 0 ? [sorted[sorted.length - 1]] : [];
+}
+
+/**
+ * Normalizes remote 24M history or anchors fallback history with the latest live spot rate.
+ */
+export function normalizeBankHistory(params: {
+  remoteHistory?: Array<{ date: string; rate: number }>;
+  fallbackHistory: Array<{ date: string; rate: number }>;
+  latestRate: number;
+  latestDate: string;
+}): { history: HistoricalRatePoint[]; hasLiveHistory: boolean } {
+  const { remoteHistory, fallbackHistory, latestRate, latestDate } = params;
+
+  const cleanSeries = (raw: Array<{ date: string; rate: number }>): HistoricalRatePoint[] => {
+    const byMonth = new Map<string, HistoricalRatePoint>();
+    const sorted = [...raw]
+      .filter((item) => item && item.date && typeof item.rate === 'number' && Number.isFinite(item.rate))
+      .map((item) => ({
+        date: String(item.date).trim(),
+        timestamp: parseHistoryTimestamp(item.date),
+        label: formatHistoryMonthLabel(item.date),
+        rate: Number(item.rate.toFixed(4)),
+      }))
+      .filter((item) => item.timestamp > 0)
+      .sort((a, b) => a.timestamp - b.timestamp);
+
+    for (const pt of sorted) {
+      byMonth.set(pt.date.slice(0, 7), pt);
+    }
+    return Array.from(byMonth.values()).sort((a, b) => a.timestamp - b.timestamp);
+  };
+
+  const cleanedRemote = Array.isArray(remoteHistory) ? cleanSeries(remoteHistory) : [];
+  const hasLiveHistory = cleanedRemote.length >= 3;
+  const base = hasLiveHistory ? cleanedRemote : cleanSeries(fallbackHistory);
+
+  // Anchor final observation with live spot latestRate/latestDate
+  const safeLatestRate = Number(latestRate.toFixed(4));
+  const safeLatestDate = latestDate || (base[base.length - 1]?.date ?? '2026-11');
+  const latestMonth = safeLatestDate.slice(0, 7);
+  const latestTs = parseHistoryTimestamp(safeLatestDate);
+
+  const anchored = [...base];
+  const last = anchored[anchored.length - 1];
+  const newPoint: HistoricalRatePoint = {
+    date: safeLatestDate,
+    timestamp: latestTs > 0 ? latestTs : Date.now(),
+    label: formatHistoryMonthLabel(safeLatestDate),
+    rate: safeLatestRate,
+  };
+
+  if (!last) {
+    anchored.push(newPoint);
+  } else if (last.date.slice(0, 7) === latestMonth) {
+    anchored[anchored.length - 1] = newPoint;
+  } else if (newPoint.timestamp >= last.timestamp) {
+    anchored.push(newPoint);
+  }
 
   return {
-    deltaBps,
-    moveProb,
-    holdProb,
-    displayProb,
-    outcome,
-    moveDirection,
+    history: anchored.slice(-24),
+    hasLiveHistory,
   };
 }
 
 /**
- * Dynamic Policy Tone Classification Engine
- * Evaluates the policy stance by evaluating:
- * 1. MoM / prior observation delta (most recent vs prior observation)
- * 2. Forward market implied delta (market pricing vs current rate)
- * 3. Meeting outcome projection (Hike, Cut, Hold)
+ * Slices historical observations to 6M, 12M, or 24M window while keeping >= 2 points.
  */
-export function calculatePolicyTone(
+export function sliceHistoryByMonths(
+  history: HistoricalRatePoint[],
+  months: 6 | 12 | 24
+): HistoricalRatePoint[] {
+  if (!history || history.length <= 2) return history || [];
+  const sliceCount = months + 1; // N months span includes start anchor + N observations
+  if (history.length <= sliceCount) return history;
+  return history.slice(history.length - sliceCount);
+}
+
+/**
+ * Computes 3M, 12M, and full-window cycle deltas in basis points.
+ */
+export function computeHistoryDeltas(history: HistoricalRatePoint[]): {
+  delta3mBps: number;
+  delta12mBps: number;
+  delta24mBps: number;
+} {
+  if (!history || history.length < 2) {
+    return { delta3mBps: 0, delta12mBps: 0, delta24mBps: 0 };
+  }
+  const last = history[history.length - 1];
+  const ref3m = history[Math.max(0, history.length - 1 - 3)];
+  const ref12m = history[Math.max(0, history.length - 1 - 12)];
+  const ref24m = history[0];
+
+  return {
+    delta3mBps: Number(((last.rate - ref3m.rate) * 100).toFixed(1)),
+    delta12mBps: Number(((last.rate - ref12m.rate) * 100).toFixed(1)),
+    delta24mBps: Number(((last.rate - ref24m.rate) * 100).toFixed(1)),
+  };
+}
+
+/**
+ * Evaluates a bank's historical policy rate at targetMs using step-constant or linear interpolation.
+ */
+export function interpolateHistoricalRate(
+  history: HistoricalRatePoint[],
+  targetMs: number,
+  stepped: boolean
+): number {
+  if (!history || history.length === 0) return 0;
+  if (targetMs <= history[0].timestamp) return history[0].rate;
+  const last = history[history.length - 1];
+  if (targetMs >= last.timestamp) return last.rate;
+
+  if (stepped) {
+    let activeRate = history[0].rate;
+    for (const pt of history) {
+      if (pt.timestamp <= targetMs) {
+        activeRate = pt.rate;
+      } else {
+        break;
+      }
+    }
+    return activeRate;
+  }
+
+  for (let i = 0; i < history.length - 1; i++) {
+    const a = history[i];
+    const b = history[i + 1];
+    if (targetMs >= a.timestamp && targetMs <= b.timestamp) {
+      const span = b.timestamp - a.timestamp;
+      if (span <= 0) return b.rate;
+      const t = (targetMs - a.timestamp) / span;
+      return Number((a.rate + t * (b.rate - a.rate)).toFixed(4));
+    }
+  }
+
+  return last.rate;
+}
+
+/**
+ * Data-driven Policy Stance Engine using realized rate trajectory (MoM, 3M, 12M & level).
+ */
+export function calculateCyclePolicyStance(
   latestRate: number,
-  previousRate: number | null,
-  impliedRate: number,
-  outcome: 'HIKE' | 'CUT' | 'HOLD'
-): PolicyTone {
-  const momDeltaBps =
-    previousRate !== null ? Number(((latestRate - previousRate) * 100).toFixed(1)) : 0;
-  const forwardDeltaBps = Number(((impliedRate - latestRate) * 100).toFixed(1));
-
-  // Aggressive tightening or full hike priced >= 25 bps
-  if (momDeltaBps >= 20 || forwardDeltaBps >= 25) {
+  momDeltaBps: number,
+  delta3mBps: number,
+  delta12mBps: number
+): PolicyStance {
+  if (momDeltaBps > 5 || delta3mBps >= 20 || delta12mBps >= 50) {
     return {
-      type: 'STRONGLY_HAWKISH',
-      label: 'Strongly Hawkish',
-      badgeClass: 'text-[#10B981] bg-[#10B981]/10 border-[#10B981]/30',
-      score: 3,
-      description:
-        'Active monetary tightening phase with aggressive rate hikes and upward revision to terminal rates.',
-    };
-  }
-
-  // Aggressive easing or full cut priced <= -25 bps
-  if (momDeltaBps <= -20 || forwardDeltaBps <= -25) {
-    return {
-      type: 'STRONGLY_DOVISH',
-      label: 'Strongly Dovish',
-      badgeClass: 'text-[#EF4444] bg-[#EF4444]/10 border-[#EF4444]/30',
-      score: -3,
-      description:
-        'Rapid monetary stimulus and emergency rate cuts to combat disinflation or recessionary pressure.',
-    };
-  }
-
-  // Moderate hike priced or recent hike without dovish reversal
-  if ((outcome === 'HIKE' && forwardDeltaBps >= 10) || (momDeltaBps > 5 && forwardDeltaBps >= 0)) {
-    return {
-      type: 'HAWKISH',
-      label: 'Hawkish Bias',
+      type: 'HIKING_CYCLE',
+      label: 'Hiking Cycle',
       badgeClass: 'text-[#10B981] bg-[#10B981]/10 border-[#10B981]/30',
       score: 2,
-      description:
-        'Restrictive posture. Policy rate elevated relative to neutral with tightening lean.',
+      description: 'Active tightening regime driven by recent policy rate increases.',
     };
   }
 
-  // Moderate cut priced or recent cut without hawkish reversal
-  if ((outcome === 'CUT' && forwardDeltaBps <= -10) || (momDeltaBps < -5 && forwardDeltaBps <= 0)) {
+  if (momDeltaBps < -5 || delta3mBps <= -20) {
     return {
-      type: 'DOVISH',
-      label: 'Dovish Pivot',
+      type: 'CUTTING_CYCLE',
+      label: 'Cutting Cycle',
       badgeClass: 'text-[#EF4444] bg-[#EF4444]/10 border-[#EF4444]/30',
       score: -2,
-      description:
-        'Active easing trajectory; policy rates decreasing to support sovereign growth conditions.',
+      description: 'Active easing phase with recent policy rate reductions.',
     };
   }
 
-  // Hold with hawkish forward skew
-  if (outcome === 'HOLD' && forwardDeltaBps > 5) {
+  if (delta12mBps <= -25) {
     return {
-      type: 'HAWKISH_HOLD',
-      label: 'Hawkish Hold',
-      badgeClass: 'text-[#3B82F6] bg-[#3B82F6]/10 border-[#3B82F6]/30',
-      score: 1,
-      description:
-        'Rates held steady at higher levels; communication stresses higher-for-longer regime.',
-    };
-  }
-
-  // Hold with dovish forward easing
-  if (outcome === 'HOLD' && forwardDeltaBps < -5) {
-    return {
-      type: 'DOVISH_HOLD',
-      label: 'Dovish Hold',
+      type: 'EASING_PAUSE',
+      label: 'Easing Pause',
       badgeClass: 'text-[#F59E0B] bg-[#F59E0B]/10 border-[#F59E0B]/30',
       score: -1,
-      description:
-        'Rates paused with guidance opening the door to imminent easing cycles.',
+      description: 'Net rate cuts over the past 12 months with current policy on hold.',
     };
   }
 
-  // Neutral hold / balanced data-dependent (including mixed prior-vs-forward signals)
+  if (latestRate >= 3.5) {
+    return {
+      type: 'RESTRICTIVE_HOLD',
+      label: 'Restrictive Hold',
+      badgeClass: 'text-[#3B82F6] bg-[#3B82F6]/10 border-[#3B82F6]/30',
+      score: 1,
+      description: 'Elevated benchmark rate maintained in restrictive territory.',
+    };
+  }
+
   return {
-    type: 'NEUTRAL',
-    label: 'Data-Dependent',
+    type: 'ON_HOLD',
+    label: 'On Hold',
     badgeClass: 'text-[var(--ink-secondary)] bg-[var(--surface-2)] border-[var(--line-strong)]',
     score: 0,
-    description:
-      'Balanced risks between growth and inflation; decision driven by high-frequency economic surprises.',
+    description: 'Neutral steady policy posture awaiting fresh inflation and labor prints.',
   };
-}
-
-/**
- * Calculates a 5-point implied path trajectory curve
- */
-export function calculateTrajectoryCurve(
-  currentRate: number,
-  impliedRate: number,
-  _step: number = 0.25
-): number[] {
-  const delta = impliedRate - currentRate;
-  const p0 = currentRate;
-  const p1 = impliedRate;
-  const p2 = Number((p1 + delta * 0.75).toFixed(2));
-  const p3 = Number((p2 + delta * 0.5).toFixed(2));
-  const p4 = Number((p3 + delta * 0.2).toFixed(2));
-  return [Number(p0.toFixed(2)), Number(p1.toFixed(2)), p2, p3, p4];
 }
 
 /**

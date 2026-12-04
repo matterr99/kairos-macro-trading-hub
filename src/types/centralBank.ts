@@ -25,20 +25,18 @@ export interface FredObservationsResponse {
   error_message?: string;
 }
 
-export type PolicyToneType =
-  | 'STRONGLY_HAWKISH'
-  | 'HAWKISH'
-  | 'HAWKISH_HOLD'
-  | 'NEUTRAL'
-  | 'DOVISH_HOLD'
-  | 'DOVISH'
-  | 'STRONGLY_DOVISH';
+export type PolicyStanceType =
+  | 'HIKING_CYCLE'
+  | 'RESTRICTIVE_HOLD'
+  | 'ON_HOLD'
+  | 'EASING_PAUSE'
+  | 'CUTTING_CYCLE';
 
-export interface PolicyTone {
-  type: PolicyToneType;
+export interface PolicyStance {
+  type: PolicyStanceType;
   label: string;
   badgeClass: string;
-  score: number; // Institutional weight: -3 to +3
+  score: number; // Institutional weight: -2 to +2
   description: string;
 }
 
@@ -51,10 +49,17 @@ export interface CentralBankSeriesConfig {
   bisCountryCode?: string;
   fallbackRate: number;
   fallbackPreviousRate: number;
+  fallbackHistory: Array<{ date: string; rate: number }>;
   nextMeeting: string;
   meetings: string[];
   step: number;
-  impliedOffset: number;
+}
+
+export interface HistoricalRatePoint {
+  date: string; // 'YYYY-MM' or 'YYYY-MM-DD'
+  timestamp: number;
+  label: string;
+  rate: number;
 }
 
 export interface CentralBankRateData {
@@ -67,21 +72,17 @@ export interface CentralBankRateData {
   latestDate: string;
   previousDate: string | null;
   momDeltaBps: number;
-  forwardDeltaBps: number;
+  delta3mBps: number;
+  delta12mBps: number;
+  delta24mBps: number;
   nextMeeting: string;
+  meetings: string[];
   step: number;
-  impliedRate: number;
-  prob: number;
-  moveProb: number;
-  holdProb: number;
-  displayProb: number;
-  outcome: 'HIKE' | 'CUT' | 'HOLD';
-  moveDirection: 'HIKE' | 'CUT' | 'HOLD';
-  policyTone: PolicyTone;
-  trajectory: number[];
+  history: HistoricalRatePoint[];
+  hasLiveHistory: boolean;
+  policyStance: PolicyStance;
   isLive: boolean;
   dataSource: 'render-api' | 'fred-proxy' | 'fallback';
-  isCustomImplied?: boolean;
   error?: string;
 }
 

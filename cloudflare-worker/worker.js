@@ -233,12 +233,12 @@ async function fetchFredSeries(seriesId, env, ctx) {
 }
 
 async function fetchBisPolicyRates(ctx) {
-  const cacheKey = 'https://kairos-cache.internal/bis/ws_cbpol';
+  const cacheKey = 'https://kairos-cache.internal/bis/ws_cbpol_24m';
   const cached = await getHybridCache(cacheKey);
   if (cached) return cached;
 
   const url =
-    'https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/M.US+XM+GB+AU+CA+NZ+JP+CH?lastNObservations=2&format=sdmx-json';
+    'https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/M.US+XM+GB+AU+CA+NZ+JP+CH?lastNObservations=24&format=sdmx-json';
   const resp = await fetch(url, { headers: { Accept: 'application/json' } });
   if (!resp.ok) {
     throw new Error(`BIS API HTTP ${resp.status}`);
@@ -286,6 +286,10 @@ async function fetchBisPolicyRates(ctx) {
         date: entries[0].date,
         previousDate: entries[1] ? entries[1].date : null,
         source: 'BIS_WS_CBPOL',
+        history: [...entries].reverse().map((e) => ({
+          date: e.date,
+          rate: Number(e.value.toFixed(4)),
+        })),
       };
     }
   }
@@ -295,7 +299,7 @@ async function fetchBisPolicyRates(ctx) {
 }
 
 async function handleRates(env, ctx) {
-  const cacheKey = 'https://kairos-cache.internal/rates/combined';
+  const cacheKey = 'https://kairos-cache.internal/rates/combined_24m';
   const cached = await getHybridCache(cacheKey);
   if (cached) return { status: 200, body: cached };
 
@@ -318,14 +322,50 @@ async function handleRates(env, ctx) {
             .sort((a, b) => b.date.localeCompare(a.date));
           if (valid.length > 0) {
             const fredDate = valid[0].date;
-            const existingDate = (rates[bankCode] && rates[bankCode].date) || '';
-            if (!rates[bankCode] || fredDate >= existingDate) {
+            const fredRate = Number(parseFloat(valid[0].value).toFixed(4));
+            const existing = rates[bankCode];
+            const existingDate = (existing && existing.date) || '';
+            const existingHistory =
+              existing && Array.isArray(existing.history) ? [...existing.history] : [];
+
+            if (!existing || fredDate >= existingDate) {
+              let nextHistory;
+              if (existingHistory.length > 0) {
+                nextHistory = [...existingHistory];
+                const monthKey = fredDate.slice(0, 7);
+                const lastIdx = nextHistory.length - 1;
+                if (nextHistory[lastIdx] && String(nextHistory[lastIdx].date).slice(0, 7) === monthKey) {
+                  nextHistory[lastIdx] = { date: fredDate, rate: fredRate };
+                } else {
+                  nextHistory.push({ date: fredDate, rate: fredRate });
+                  if (nextHistory.length > 24) {
+                    nextHistory = nextHistory.slice(nextHistory.length - 24);
+                  }
+                }
+              } else {
+                nextHistory = [...valid].reverse().map((o) => ({
+                  date: o.date,
+                  rate: Number(parseFloat(o.value).toFixed(4)),
+                }));
+              }
+
               rates[bankCode] = {
-                rate: Number(parseFloat(valid[0].value).toFixed(4)),
-                previousRate: valid[1] ? Number(parseFloat(valid[1].value).toFixed(4)) : null,
+                rate: fredRate,
+                previousRate:
+                  valid[1] !== undefined
+                    ? Number(parseFloat(valid[1].value).toFixed(4))
+                    : existing && existing.previousRate !== undefined
+                    ? existing.previousRate
+                    : null,
                 date: fredDate,
-                previousDate: valid[1] ? valid[1].date : null,
+                previousDate:
+                  valid[1] !== undefined
+                    ? valid[1].date
+                    : existing && existing.previousDate !== undefined
+                    ? existing.previousDate
+                    : null,
                 source: `FRED:${seriesId}`,
+                history: nextHistory,
               };
             }
           }

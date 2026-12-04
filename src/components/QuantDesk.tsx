@@ -345,27 +345,21 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       );
     }
 
-    // 2. Central Bank Rates & Overrides (Pillar 5)
+    // 2. Central Bank Live Rates (Pillar 5)
     try {
-      const ovRaw = localStorage.getItem('kairos_cb_implied_overrides_v1');
-      const overrides = ovRaw ? JSON.parse(ovRaw) : {};
       const liveRaw = sessionStorage.getItem(CB_LIVE_RATES_CACHE_KEY);
       const liveRates = liveRaw ? JSON.parse(liveRaw) : {};
       const baseCfg = G10_CENTRAL_BANK_CONFIGS.find((c) => c.currency === baseCurrency);
       const quoteCfg = G10_CENTRAL_BANK_CONFIGS.find((c) => c.currency === quoteCurrency);
       if (baseCfg && quoteCfg) {
-        const baseSpot =
+        const baseEff =
           typeof liveRates?.[baseCfg.code] === 'number'
             ? liveRates[baseCfg.code]
             : baseCfg.fallbackRate;
-        const quoteSpot =
+        const quoteEff =
           typeof liveRates?.[quoteCfg.code] === 'number'
             ? liveRates[quoteCfg.code]
             : quoteCfg.fallbackRate;
-        const baseEff =
-          typeof overrides?.[baseCfg.code] === 'number' ? overrides[baseCfg.code] : baseSpot;
-        const quoteEff =
-          typeof overrides?.[quoteCfg.code] === 'number' ? overrides[quoteCfg.code] : quoteSpot;
         const p5Next: 'buy' | 'sell' | 'neutral' =
           baseEff > quoteEff + 0.1 ? 'buy' : quoteEff > baseEff + 0.1 ? 'sell' : 'neutral';
         setPillars((prev) => ({ ...prev, p5: p5Next }));

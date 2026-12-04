@@ -3,7 +3,6 @@ export const SYNCED_STORAGE_KEYS = [
   'forex_dashboard_data_v3',
   'forex_dashboard_prev_totals_v1',
   'kairos_sentiment_definer_data',
-  'kairos_cb_implied_overrides_v1',
   'kairos_risk_calc_prefs_v1',
   'kairos_consensus_evals_v1',
 ] as const;
@@ -65,7 +64,7 @@ export interface PushStateResult {
 }
 
 export interface SyncedToolStatusItem {
-  id: 'calendar' | 'valuation' | 'quantDesk' | 'centralBanks' | 'consensus' | 'riskCalculator';
+  id: 'calendar' | 'valuation' | 'quantDesk' | 'consensus' | 'riskCalculator';
   hasData: boolean;
   detail: string;
 }
@@ -261,8 +260,6 @@ function hasMeaningfulValue(key: SyncedStorageKey, raw: string | null): boolean 
             nonDefaultPair
         );
       }
-      case 'kairos_cb_implied_overrides_v1':
-        return Object.keys(parsed).length > 0;
       case 'kairos_consensus_evals_v1':
         return Object.values(parsed).some((v) => v === 'green' || v === 'red');
       case 'kairos_risk_calc_prefs_v1':
@@ -502,17 +499,6 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
     }
   }
 
-  const cbRaw = safeNativeGet('kairos_cb_implied_overrides_v1');
-  let cbCount = 0;
-  if (cbRaw) {
-    try {
-      const cb = JSON.parse(cbRaw);
-      cbCount = cb && typeof cb === 'object' ? Object.keys(cb).length : 0;
-    } catch {
-      cbCount = 0;
-    }
-  }
-
   const consRaw = safeNativeGet('kairos_consensus_evals_v1');
   let consCount = 0;
   if (consRaw) {
@@ -557,11 +543,6 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
       id: 'quantDesk',
       hasData: qdHasData,
       detail: qdPair || (qdHasData ? 'active' : 'empty'),
-    },
-    {
-      id: 'centralBanks',
-      hasData: cbCount > 0,
-      detail: cbCount > 0 ? `${cbCount} OIS` : 'default',
     },
     {
       id: 'consensus',

@@ -2,17 +2,22 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { CentralBankRateData, FredObservationsResponse } from '../types/centralBank';
 import {
   G10_CENTRAL_BANK_CONFIGS,
-  calculatePolicyTone,
-  calculateRateMetrics,
-  calculateTrajectoryCurve,
+  calculateCyclePolicyStance,
+  computeHistoryDeltas,
   getNextMeetingDate,
+  getUpcomingMeetings,
+  normalizeBankHistory,
 } from '../utils/centralBankUtils';
 import { getApiBaseUrl } from '../utils/cloudSync';
 
 export const RENDER_PROXY_BASE = 'https://central-bank-tool.onrender.com';
 export const CB_LIVE_RATES_CACHE_KEY = 'kairos_cb_live_rates_cache_v1';
-const OVERRIDES_STORAGE_KEY = 'kairos_cb_implied_overrides_v1';
 const REQUEST_TIMEOUT_MS = 25000;
+
+interface RemoteBankHistoryItem {
+  date: string;
+  rate: number;
+}
 
 interface RemoteBankRatePayload {
   rate: number;
@@ -20,7 +25,7 @@ interface RemoteBankRatePayload {
   date?: string;
   previousDate?: string | null;
   source?: string;
-  impliedRate?: number;
+  history?: RemoteBankHistoryItem[];
 }
 
 interface RenderRatesApiResponse {
@@ -34,7 +39,7 @@ interface RawLiveBankState {
   previousRate: number | null;
   latestDate: string;
   previousDate: string | null;
-  apiImpliedRate?: number;
+  history?: RemoteBankHistoryItem[];
   isLive: boolean;
   dataSource: 'render-api' | 'fred-proxy' | 'fallback';
   error?: string;
@@ -48,30 +53,8 @@ interface UseCentralBankRatesResult {
   refetch: () => Promise<void>;
   isLiveConnected: boolean;
   liveCount: number;
+  hasLiveHistory: boolean;
   lastUpdated: Date | null;
-  setImpliedOverride: (code: string, rate: number | null) => void;
-  resetImpliedOverrides: () => void;
-  hasCustomImplied: boolean;
-}
-
-function loadSavedOverrides(): Record<string, number> {
-  try {
-    const raw = localStorage.getItem(OVERRIDES_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') {
-      const cleaned: Record<string, number> = {};
-      for (const [k, v] of Object.entries(parsed)) {
-        if (typeof v === 'number' && Number.isFinite(v)) {
-          cleaned[k] = v;
-        }
-      }
-      return cleaned;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return {};
 }
 
 async function fetchJsonWithTimeout<T>(url: string, parentSignal?: AbortSignal): Promise<T> {
@@ -102,7 +85,10 @@ async function fetchJsonWithTimeout<T>(url: string, parentSignal?: AbortSignal):
 
     if (!res.ok) {
       const errMsg =
-        parsed && typeof parsed === 'object' && 'error' in parsed && typeof (parsed as { error?: unknown }).error === 'string'
+        parsed &&
+        typeof parsed === 'object' &&
+        'error' in parsed &&
+        typeof (parsed as { error?: unknown }).error === 'string'
           ? (parsed as { error: string }).error
           : `HTTP ${res.status}`;
       throw new Error(errMsg);
@@ -129,6 +115,7 @@ async function fetchFredSeries(
   previousRate: number | null;
   latestDate: string;
   previousDate: string | null;
+  history: RemoteBankHistoryItem[];
 } | null> {
   const payload = await fetchJsonWithTimeout<FredObservationsResponse & { error?: string }>(
     `${apiBase}/api/fred?series_id=${encodeURIComponent(seriesId)}`,
@@ -153,46 +140,19 @@ async function fetchFredSeries(
     previousRate,
     latestDate: valid[0].date,
     previousDate: valid.length > 1 ? valid[1].date : null,
+    history: [...valid].reverse().map((o) => ({
+      date: o.date,
+      rate: Number(parseFloat(o.value).toFixed(4)),
+    })),
   };
 }
 
 export function useCentralBankRates(): UseCentralBankRatesResult {
   const [rawMap, setRawMap] = useState<Record<string, RawLiveBankState>>({});
-  const [impliedOverrides, setImpliedOverrides] = useState<Record<string, number>>(() => loadSavedOverrides());
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isError, setIsError] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-
-  const setImpliedOverride = useCallback((code: string, rate: number | null) => {
-    setImpliedOverrides((prev) => {
-      const next = { ...prev };
-      if (rate === null || !Number.isFinite(rate)) {
-        delete next[code];
-      } else {
-        next[code] = Number(rate.toFixed(4));
-      }
-      try {
-        if (Object.keys(next).length === 0) {
-          localStorage.removeItem(OVERRIDES_STORAGE_KEY);
-        } else {
-          localStorage.setItem(OVERRIDES_STORAGE_KEY, JSON.stringify(next));
-        }
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-  }, []);
-
-  const resetImpliedOverrides = useCallback(() => {
-    setImpliedOverrides({});
-    try {
-      localStorage.removeItem(OVERRIDES_STORAGE_KEY);
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
 
   const syncFromProxy = useCallback(async (signal?: AbortSignal) => {
     setIsLoading(true);
@@ -202,7 +162,7 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
     const apiBase = getApiBaseUrl();
 
     try {
-      // 1. Prefer unified /api/rates (BIS + optional FRED overlay)
+      // 1. Prefer unified /api/rates (24M BIS + optional FRED overlay)
       try {
         const ratesPayload = await fetchJsonWithTimeout<RenderRatesApiResponse>(
           `${apiBase}/api/rates`,
@@ -225,10 +185,7 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
                     : config.fallbackPreviousRate,
                 latestDate: remote.date || new Date().toISOString().split('T')[0],
                 previousDate: remote.previousDate || null,
-                apiImpliedRate:
-                  typeof remote.impliedRate === 'number' && Number.isFinite(remote.impliedRate)
-                    ? remote.impliedRate
-                    : undefined,
+                history: Array.isArray(remote.history) ? remote.history : undefined,
                 isLive: true,
                 dataSource: 'render-api',
               };
@@ -255,7 +212,7 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
         if (ratesErr instanceof DOMException && ratesErr.name === 'AbortError') {
           throw ratesErr;
         }
-        // /api/rates unavailable (404 or not yet deployed); fall back to /api/fred per bank
+        // Fall back to /api/fred per bank
       }
 
       // 2. Fallback: query /api/fred?series_id=... for each G10 bank
@@ -275,6 +232,7 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
                 previousRate: obs.previousRate,
                 latestDate: obs.latestDate,
                 previousDate: obs.previousDate,
+                history: obs.history,
                 isLive: true,
                 dataSource: 'fred-proxy',
               };
@@ -335,29 +293,34 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
 
   const data = useMemo(() => {
     const result: Record<string, CentralBankRateData> = {};
+    const referenceMs = Date.now();
 
     for (const config of G10_CENTRAL_BANK_CONFIGS) {
       const live = rawMap[config.code];
       const latestRate = live ? live.latestRate : config.fallbackRate;
       const previousRate = live ? live.previousRate : config.fallbackPreviousRate;
-      const latestDate = live ? live.latestDate : '2026-10-01';
-      const previousDate = live ? live.previousDate : '2026-09-01';
+      const latestDate = live ? live.latestDate : '2026-11';
+      const previousDate = live ? live.previousDate : '2026-10';
 
-      const customImplied = impliedOverrides[config.code];
-      const isCustomImplied = typeof customImplied === 'number' && Number.isFinite(customImplied);
-      const baseImplied =
-        live?.apiImpliedRate !== undefined
-          ? live.apiImpliedRate
-          : Number((latestRate + config.impliedOffset).toFixed(2));
-      const impliedRate = isCustomImplied ? Number(customImplied.toFixed(2)) : baseImplied;
+      const { history, hasLiveHistory } = normalizeBankHistory({
+        remoteHistory: live?.history,
+        fallbackHistory: config.fallbackHistory,
+        latestRate,
+        latestDate,
+      });
 
-      const step = config.step;
-      const metrics = calculateRateMetrics(latestRate, impliedRate, step);
-      const tone = calculatePolicyTone(latestRate, previousRate, impliedRate, metrics.outcome);
-      const trajectory = calculateTrajectoryCurve(latestRate, impliedRate, step);
-      const nextMeeting = getNextMeetingDate(config.meetings, config.nextMeeting);
       const momDeltaBps =
         previousRate !== null ? Number(((latestRate - previousRate) * 100).toFixed(1)) : 0;
+      const { delta3mBps, delta12mBps, delta24mBps } = computeHistoryDeltas(history);
+      const policyStance = calculateCyclePolicyStance(
+        latestRate,
+        momDeltaBps,
+        delta3mBps,
+        delta12mBps
+      );
+
+      const upcomingMeetings = getUpcomingMeetings(config.meetings, 9, referenceMs);
+      const nextMeeting = getNextMeetingDate(config.meetings, config.nextMeeting);
 
       result[config.code] = {
         code: config.code,
@@ -369,30 +332,31 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
         latestDate,
         previousDate,
         momDeltaBps,
-        forwardDeltaBps: metrics.deltaBps,
+        delta3mBps,
+        delta12mBps,
+        delta24mBps,
         nextMeeting,
-        step,
-        impliedRate,
-        prob: metrics.displayProb,
-        moveProb: metrics.moveProb,
-        holdProb: metrics.holdProb,
-        displayProb: metrics.displayProb,
-        outcome: metrics.outcome,
-        moveDirection: metrics.moveDirection,
-        policyTone: tone,
-        trajectory,
+        meetings: upcomingMeetings,
+        step: config.step,
+        history,
+        hasLiveHistory,
+        policyStance,
         isLive: Boolean(live?.isLive),
         dataSource: live ? live.dataSource : 'fallback',
-        isCustomImplied,
         error: live?.error,
       };
     }
 
     return result;
-  }, [rawMap, impliedOverrides]);
+  }, [rawMap]);
 
   const liveCount = useMemo(
     () => Object.values(data).filter((b) => b.isLive).length,
+    [data]
+  );
+
+  const hasLiveHistory = useMemo(
+    () => Object.values(data).some((b) => b.hasLiveHistory),
     [data]
   );
 
@@ -404,9 +368,7 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
     refetch,
     isLiveConnected: liveCount > 0,
     liveCount,
+    hasLiveHistory,
     lastUpdated,
-    setImpliedOverride,
-    resetImpliedOverrides,
-    hasCustomImplied: Object.keys(impliedOverrides).length > 0,
   };
 }
