@@ -1,10 +1,17 @@
-import React, { useState, useEffect } from 'react';
-import { FileText, Download, Upload, RotateCcw } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { FileText, Download, Upload, RotateCcw, Sparkles, BookOpen } from 'lucide-react';
 import { Language } from '../types';
 import { ToolHeader } from './ToolHeader';
+import { ToolGuide } from './ToolGuide';
+import { G10_CENTRAL_BANK_CONFIGS } from '../utils/centralBankUtils';
+import { readStoredValuationTotals } from '../utils/valuationScoring';
+import { CB_LIVE_RATES_CACHE_KEY } from '../hooks/useCentralBankRates';
+import { INTERMARKET_CACHE_KEY } from '../hooks/useIntermarketData';
+import { JOURNAL_DRAFT_SESSION_KEY } from './TradeJournal';
 
 interface QuantDeskProps {
   onReturnToHub: () => void;
+  onLogToJournal?: () => void;
   language?: Language;
 }
 
@@ -24,8 +31,9 @@ interface PillarsState {
 
 const G10_CURRENCIES = ['EUR', 'USD', 'GBP', 'AUD', 'NZD', 'CAD', 'CHF', 'JPY'];
 
-export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
+export function QuantDesk({ onReturnToHub, onLogToJournal, language = 'en' }: QuantDeskProps) {
   const isEs = language === 'es';
+  const [autoFillNotice, setAutoFillNotice] = useState<string | null>(null);
 
   const [baseCurrency, setBaseCurrency] = useState<string>('EUR');
   const [quoteCurrency, setQuoteCurrency] = useState<string>('AUD');
@@ -67,12 +75,14 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     controlZone: false
   });
   const [hasHydrated, setHasHydrated] = useState<boolean>(false);
+  const hasPersistedDataRef = useRef<boolean>(false);
 
   // Load from localStorage on mount
   useEffect(() => {
     try {
       const saved = localStorage.getItem('kairos_sentiment_definer_data');
       if (saved) {
+        hasPersistedDataRef.current = true;
         const data = JSON.parse(saved);
         if (data.baseCurrency) setBaseCurrency(data.baseCurrency);
         if (data.quoteCurrency) setQuoteCurrency(data.quoteCurrency);
@@ -120,9 +130,34 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     }
   }, []);
 
-  // Save to localStorage whenever state changes (only after initial hydration)
+  // Save to localStorage whenever state changes (only after initial hydration and non-default edits)
   useEffect(() => {
     if (!hasHydrated) return;
+    const isDefaultState =
+      baseCurrency === 'EUR' &&
+      quoteCurrency === 'AUD' &&
+      !noteCB &&
+      !noteGeo &&
+      !p4Vix &&
+      !p4Oil &&
+      !p4Gold &&
+      !p4Notes &&
+      !p5Notes &&
+      executionModel === 'standard_principal' &&
+      accountMode === 'challenge' &&
+      Object.values(preTradeChecks).every((v) => !v) &&
+      pillars.p2 === 'neutral' &&
+      pillars.p3 === 'neutral' &&
+      pillars.p4 === 'neutral' &&
+      pillars.p5 === 'neutral' &&
+      baseEvents.every((e) => e.type === 'none' && e.bias === 'none' && !e.note) &&
+      quoteEvents.every((e) => e.type === 'none' && e.bias === 'none' && !e.note);
+
+    if (!hasPersistedDataRef.current && isDefaultState) {
+      return;
+    }
+    hasPersistedDataRef.current = true;
+
     const data = {
       baseCurrency,
       quoteCurrency,
@@ -295,6 +330,115 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     setPillars(prev => ({ ...prev, [pKey]: val }));
   };
 
+  const handleAutoFillFromHub = () => {
+    const filled: string[] = [];
+
+    // 1. Valuation Tool (Pillar 3) — computed dynamically from saved indicators
+    const totals = readStoredValuationTotals();
+    if (Object.keys(totals).length > 0) {
+      const baseScore = totals[baseCurrency] ?? 0;
+      const quoteScore = totals[quoteCurrency] ?? 0;
+      const diff = baseScore - quoteScore;
+      const p3Next: 'buy' | 'sell' | 'neutral' =
+        diff >= 2 ? 'buy' : diff <= -2 ? 'sell' : 'neutral';
+      setPillars((prev) => ({ ...prev, p3: p3Next }));
+      filled.push(
+        `P3 Val (${baseCurrency} ${baseScore.toFixed(1)} vs ${quoteCurrency} ${quoteScore.toFixed(1)})`
+      );
+    }
+
+    // 2. Central Bank Rates & Overrides (Pillar 5)
+    try {
+      const ovRaw = localStorage.getItem('kairos_cb_implied_overrides_v1');
+      const overrides = ovRaw ? JSON.parse(ovRaw) : {};
+      const liveRaw = sessionStorage.getItem(CB_LIVE_RATES_CACHE_KEY);
+      const liveRates = liveRaw ? JSON.parse(liveRaw) : {};
+      const baseCfg = G10_CENTRAL_BANK_CONFIGS.find((c) => c.currency === baseCurrency);
+      const quoteCfg = G10_CENTRAL_BANK_CONFIGS.find((c) => c.currency === quoteCurrency);
+      if (baseCfg && quoteCfg) {
+        const baseSpot =
+          typeof liveRates?.[baseCfg.code] === 'number'
+            ? liveRates[baseCfg.code]
+            : baseCfg.fallbackRate;
+        const quoteSpot =
+          typeof liveRates?.[quoteCfg.code] === 'number'
+            ? liveRates[quoteCfg.code]
+            : quoteCfg.fallbackRate;
+        const baseEff =
+          typeof overrides?.[baseCfg.code] === 'number' ? overrides[baseCfg.code] : baseSpot;
+        const quoteEff =
+          typeof overrides?.[quoteCfg.code] === 'number' ? overrides[quoteCfg.code] : quoteSpot;
+        const p5Next: 'buy' | 'sell' | 'neutral' =
+          baseEff > quoteEff + 0.1 ? 'buy' : quoteEff > baseEff + 0.1 ? 'sell' : 'neutral';
+        setPillars((prev) => ({ ...prev, p5: p5Next }));
+        setNoteCB(
+          `${baseCfg.code} ${baseEff.toFixed(2)}% vs ${quoteCfg.code} ${quoteEff.toFixed(2)}%`
+        );
+        filled.push('P5 CB');
+      }
+    } catch {
+      // ignore
+    }
+
+    // 3. Intermarket Cache (Pillar 4 VIX & WTI)
+    try {
+      const imRaw = sessionStorage.getItem(INTERMARKET_CACHE_KEY);
+      if (imRaw) {
+        const im = JSON.parse(imRaw);
+        const vix = im?.series?.VIXCLS?.value;
+        const oil = im?.series?.DCOILWTICO?.value;
+        if (typeof vix === 'number') setP4Vix(vix.toFixed(2));
+        if (typeof oil === 'number') setP4Oil(oil.toFixed(2));
+        if (typeof vix === 'number' || typeof oil === 'number') filled.push('P4 VIX/WTI');
+      }
+    } catch {
+      // ignore
+    }
+
+    const msg =
+      filled.length > 0
+        ? isEs
+          ? `Importado: ${filled.join(' · ')}`
+          : `Auto-filled: ${filled.join(' · ')}`
+        : isEs
+        ? 'No se encontraron datos guardados en Valoración/CB todavía.'
+        : 'No saved Valuation/CB data found yet.';
+    setAutoFillNotice(msg);
+    setTimeout(() => setAutoFillNotice(null), 4000);
+  };
+
+  const handleLogToJournal = () => {
+    const dir: 'BUY' | 'SELL' =
+      step1Direction === 'sell'
+        ? 'SELL'
+        : step1Direction === 'buy'
+        ? 'BUY'
+        : pillars.p5 === 'sell'
+        ? 'SELL'
+        : 'BUY';
+    const mappedModel =
+      executionModel === 'standard_principal'
+        ? 'standard'
+        : executionModel === 'standard_secondary'
+        ? 'secondary'
+        : 'news';
+    const grade = isAPlus ? 'A+' : isApproved ? 'A' : 'B';
+    const draft = {
+      pair: `${baseCurrency}${quoteCurrency}`,
+      direction: dir,
+      model: mappedModel,
+      grade,
+      accountMode: accountMode === 'funded' ? 'step2' : 'step1',
+      notes: [noteCB, p5Notes, p4Notes, noteGeo].filter(Boolean).join(' | ').slice(0, 220),
+    };
+    try {
+      sessionStorage.setItem(JOURNAL_DRAFT_SESSION_KEY, JSON.stringify(draft));
+    } catch {
+      // ignore
+    }
+    onLogToJournal?.();
+  };
+
   const handleSwapCurrencies = () => {
     const invertDir = (val: 'buy' | 'sell' | 'neutral'): 'buy' | 'sell' | 'neutral' =>
       val === 'buy' ? 'sell' : val === 'sell' ? 'buy' : 'neutral';
@@ -314,6 +458,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   // Reset
   const handleReset = () => {
     if (window.confirm(isEs ? '¿Reiniciar todos los datos de la Mesa Cuantitativa?' : 'Reset all Quant Desk sentiment data?')) {
+      hasPersistedDataRef.current = false;
       localStorage.removeItem('kairos_sentiment_definer_data');
       setBaseCurrency('EUR');
       setQuoteCurrency('AUD');
@@ -522,6 +667,34 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
           }
         />
 
+        <ToolGuide
+          language={language}
+          title={isEs ? 'Quant Desk (5 Pilares)' : 'Quant Desk (5 Pillars)'}
+          whatItDoes={
+            isEs
+              ? 'Evalúa cualquier cruce G10 combinando noticias, posicionamiento contrario (SSI), valoración macro, sentimiento de riesgo y bancos centrales para dar un veredicto de APROBADO o NO OPERAR.'
+              : 'Scores any G10 pair across 5 institutional pillars (News, SSI Crowd, Valuation, Risk/VIX, and Central Banks) and enforces contradiction & A+ filters.'
+          }
+          steps={
+            isEs
+              ? [
+                  'Elige el par Base/Cotizada o haz clic en "Auto-Fill desde Valoración y BC".',
+                  'Registra los eventos recientes (P1) y ajusta los pilares restantes (P2–P5).',
+                  'Verifica el Checklist Pre-Trade y pulsa "Registrar en Diario →" antes de ejecutar.',
+                ]
+              : [
+                  'Select your Base/Quote pair and click "Auto-Fill from Valuation & CB".',
+                  'Add recent Tier-1 event catalysts (P1) and confirm SSI & Risk alignment (P2–P4).',
+                  'Complete the 5-point Pre-Trade Gate and click "Log Setup to Journal →".',
+                ]
+          }
+          keyRule={
+            isEs
+              ? 'Regla 3-o-1: exige ≥3 razones claras o 1 catalizador mayor; datos contradictorios o BC en contra = NO OPERAR.'
+              : '3-or-1 Rule: require ≥3 clear reasons or 1 major unpriced catalyst; conflicting pillars or opposing CB = NO TRADE.'
+          }
+        />
+
         {/* 2. MAIN WORKSPACE VIEW */}
         <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
           
@@ -592,6 +765,22 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       {G10_CURRENCIES.map(c => <option key={c} value={c} className="bg-[var(--surface)]">{c}</option>)}
                     </select>
                   </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleAutoFillFromHub}
+                    className="px-3 py-1.5 rounded-[2px] bg-[#3B82F6]/15 hover:bg-[#3B82F6]/25 border border-[#3B82F6]/40 text-[var(--accent)] text-[10px] font-semibold uppercase tracking-wider cursor-pointer inline-flex items-center gap-1.5 transition"
+                  >
+                    <Sparkles size={12} />
+                    <span>
+                      {isEs ? 'Auto-Fill desde Valoración y BC' : 'Auto-Fill from Valuation & CB'}
+                    </span>
+                  </button>
+                  {autoFillNotice && (
+                    <span className="text-[10px] text-[#10B981] font-sans">{autoFillNotice}</span>
+                  )}
                 </div>
               </div>
 
@@ -1408,12 +1597,24 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   : 'Compile active currency sentiment vectors, event catalysts, and dossier notes into an audit-ready print/PDF briefing report.'}
               </p>
             </div>
-            <button 
-              onClick={handlePrint}
-              className="bg-[var(--accent)] hover:bg-[var(--ink)] text-[var(--bg)] px-6 py-2.5 rounded-sm text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 shrink-0 cursor-pointer"
-            >
-              <span>🖨️</span> {isEs ? 'GENERAR REPORTE.PDF →' : 'GENERATE REPORT.PDF →'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {onLogToJournal && (
+                <button
+                  type="button"
+                  onClick={handleLogToJournal}
+                  className="bg-[var(--surface-2)] hover:bg-[var(--surface-hover)] text-[var(--ink)] border border-[var(--line-strong)] px-4 py-2.5 rounded-sm text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer"
+                >
+                  <BookOpen size={14} className="text-[var(--accent)]" />
+                  <span>{isEs ? 'Registrar en Diario →' : 'Log Setup to Journal →'}</span>
+                </button>
+              )}
+              <button 
+                onClick={handlePrint}
+                className="bg-[var(--accent)] hover:bg-[var(--ink)] text-[var(--bg)] px-6 py-2.5 rounded-sm text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer"
+              >
+                <span>🖨️</span> {isEs ? 'GENERAR REPORTE.PDF →' : 'GENERATE REPORT.PDF →'}
+              </button>
+            </div>
           </div>
 
         </main>

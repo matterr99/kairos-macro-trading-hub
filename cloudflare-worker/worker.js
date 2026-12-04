@@ -4,6 +4,8 @@
  * Provides:
  *  - GET  /health                    -> Worker, KV, Sync Token & FRED API readiness
  *  - GET  /api/rates                 -> Keyless BIS official G10 policy rates + optional FRED overlay
+ *  - GET  /api/fx-rates              -> Live USD FX conversion rates (Frankfurter)
+ *  - GET  /api/intermarket           -> Live 6-series FRED yields, VIX, WTI & Broad USD
  *  - GET  /api/fred?series_id=...    -> Allowlisted FRED series proxy (descending, 60m cache)
  *  - GET  /api/weekly-calendar       -> ForexFactory weekly calendar feed normalized for Kairos
  *  - GET  /api/state                 -> Pull synced Kairos workspace snapshot from KV (auth required)
@@ -30,7 +32,16 @@ const ALLOWED_FRED_SERIES = new Set([
   'IRSTCB01JPM156N',
   'INTDSRJPM193N',
   'IRSTCB01CHM156N',
+  // Intermarket & Bond Yields
+  'DGS2',
+  'DGS10',
+  'T10Y2Y',
+  'VIXCLS',
+  'DCOILWTICO',
+  'DTWEXBGS',
 ]);
+
+const INTERMARKET_SERIES_IDS = ['DGS2', 'DGS10', 'T10Y2Y', 'VIXCLS', 'DCOILWTICO', 'DTWEXBGS'];
 
 const BIS_TO_BANK = {
   US: 'FED',
@@ -60,6 +71,8 @@ const ALLOWED_SYNC_KEYS = new Set([
   'forex_dashboard_prev_totals_v1',
   'kairos_sentiment_definer_data',
   'kairos_cb_implied_overrides_v1',
+  'kairos_trade_journal_v1',
+  'kairos_consensus_evals_v1',
 ]);
 
 const KV_STATE_KEY = 'kairos_workspace_state_v1';
@@ -335,6 +348,82 @@ async function handleRates(env, ctx) {
   return { status: 200, body: payload };
 }
 
+async function handleFxRates(ctx) {
+  const cacheKey = 'https://kairos-cache.internal/fx-rates/usd';
+  const cached = await getHybridCache(cacheKey);
+  if (cached) return { status: 200, body: cached };
+
+  const resp = await fetch('https://api.frankfurter.dev/v1/latest?from=USD', {
+    headers: { Accept: 'application/json' },
+  });
+  if (!resp.ok) {
+    return { status: 502, body: { error: `Frankfurter FX API HTTP ${resp.status}` } };
+  }
+  const data = await resp.json();
+  if (!data || !data.rates || typeof data.rates !== 'object') {
+    return { status: 502, body: { error: 'Unexpected FX rates response' } };
+  }
+
+  const payload = {
+    base: 'USD',
+    date: data.date || new Date().toISOString().split('T')[0],
+    rates: data.rates,
+    updatedAt: new Date().toISOString(),
+  };
+  await setHybridCache(cacheKey, payload, CACHE_TTL_RATES_MS, ctx);
+  return { status: 200, body: payload };
+}
+
+async function handleIntermarket(env, ctx) {
+  if (!env || !env.FRED_API_KEY) {
+    return {
+      status: 503,
+      body: { error: 'FRED_API_KEY secret is not configured on Cloudflare Worker.' },
+    };
+  }
+
+  const cacheKey = 'https://kairos-cache.internal/intermarket/v1';
+  const cached = await getHybridCache(cacheKey);
+  if (cached) return { status: 200, body: cached };
+
+  const series = {};
+  await Promise.all(
+    INTERMARKET_SERIES_IDS.map(async (seriesId) => {
+      try {
+        const fred = await fetchFredSeries(seriesId, env, ctx);
+        const valid = (fred.observations || [])
+          .filter((o) => o.value && o.value !== '.' && Number.isFinite(Number(o.value)))
+          .sort((a, b) => b.date.localeCompare(a.date));
+
+        if (valid.length > 0) {
+          const value = Number(parseFloat(valid[0].value).toFixed(4));
+          const prev = valid.length > 1 ? Number(parseFloat(valid[1].value).toFixed(4)) : null;
+          const delta = prev !== null ? Number((value - prev).toFixed(4)) : null;
+          series[seriesId] = {
+            value,
+            prev,
+            delta,
+            date: valid[0].date,
+          };
+        }
+      } catch (err) {
+        console.warn(`Intermarket fetch skipped for ${seriesId}:`, err && err.message ? err.message : err);
+      }
+    })
+  );
+
+  if (Object.keys(series).length === 0) {
+    return { status: 502, body: { error: 'Unable to retrieve intermarket data from FRED.' } };
+  }
+
+  const payload = {
+    series,
+    updatedAt: new Date().toISOString(),
+  };
+  await setHybridCache(cacheKey, payload, CACHE_TTL_RATES_MS, ctx);
+  return { status: 200, body: payload };
+}
+
 async function handleWeeklyCalendar(weekParam, ctx) {
   const week = weekParam === 'next' ? 'next' : 'this';
   const cacheKey = `https://kairos-cache.internal/weekly-calendar/${week}`;
@@ -547,6 +636,24 @@ export default {
         return jsonResponse(res.body, res.status, corsHeaders);
       } catch (err) {
         return jsonResponse({ error: (err && err.message) || 'Rates proxy error' }, 502, corsHeaders);
+      }
+    }
+
+    if (request.method === 'GET' && path === '/api/fx-rates') {
+      try {
+        const res = await handleFxRates(ctx);
+        return jsonResponse(res.body, res.status, corsHeaders);
+      } catch (err) {
+        return jsonResponse({ error: (err && err.message) || 'FX rates proxy error' }, 502, corsHeaders);
+      }
+    }
+
+    if (request.method === 'GET' && path === '/api/intermarket') {
+      try {
+        const res = await handleIntermarket(env, ctx);
+        return jsonResponse(res.body, res.status, corsHeaders);
+      } catch (err) {
+        return jsonResponse({ error: (err && err.message) || 'Intermarket proxy error' }, 502, corsHeaders);
       }
     }
 

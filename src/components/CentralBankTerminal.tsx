@@ -23,6 +23,7 @@ import {
   calculateTrajectoryCurve,
 } from '../utils/centralBankUtils';
 import { ToolHeader } from './ToolHeader';
+import { ToolGuide } from './ToolGuide';
 
 type SortColumn = 'nextMeeting' | 'name' | 'rate' | 'implied' | 'deltaBps' | 'prob' | 'tone';
 
@@ -236,6 +237,34 @@ export function CentralBankTerminal({
             : 'Monetary policy expectations, editable OIS/FedWatch implied forwards, and automated institutional tone classification.'
         }
         actions={headerActions}
+      />
+
+      <ToolGuide
+        language={language}
+        title={isEs ? 'Terminal de Bancos Centrales' : 'Central Bank Terminal'}
+        whatItDoes={
+          isEs
+            ? 'Muestra la tasa oficial en vivo de los 8 bancos centrales del G10 y calcula las probabilidades implícitas y el tono de política monetaria.'
+            : 'Tracks live official policy rates across all 8 G10 central banks and calculates implied move probabilities and automated policy tone.'
+        }
+        steps={
+          isEs
+            ? [
+                'Revisa qué bancos están subiendo o recortando tasas y cuánto falta para la próxima decisión.',
+                'Haz clic en cualquier fila para introducir precios de mercado (OIS / CME FedWatch) en Forward Implícito.',
+                'Usa el simulador de estrés para proyectar cómo cambiaría el tono ante +25 o -25 bps.',
+              ]
+            : [
+                'Scan which G10 central banks are tightening, easing, or holding and how many days remain until the next decision.',
+                'Click any bank row to enter live OIS / CME FedWatch pricing under Implied Forward.',
+                'Use the Stress Simulator to test how a ±25 bps shock shifts probabilities and tone.',
+              ]
+        }
+        keyRule={
+          isEs
+            ? 'Los tipos de interés son "El Rey" en Forex: compra la divisa con banco más hawkish frente al banco más dovish.'
+            : 'Interest Rates are King in FX: pair the most hawkish central bank against the most dovish.'
+        }
       />
 
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 font-mono">

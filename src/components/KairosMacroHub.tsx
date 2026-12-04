@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
-import { Printer, Download, Upload, RotateCcw, Pin, Copy, Check, X, AlertTriangle, AlertCircle, CheckCircle2, Info, FileText, RefreshCw, ClipboardPaste } from 'lucide-react';
+import { Printer, Download, Upload, RotateCcw, Pin, Copy, Check, X, AlertTriangle, AlertCircle, CheckCircle2, Info, FileText, RefreshCw, ClipboardPaste, CalendarDays } from 'lucide-react';
 import { Language } from '../types';
 import { normalizeCurrencyCode, isG10Currency } from '../utils/currencyUtils';
 import { fetchWeeklyCalendar, parseRawInvestingPaste, downloadRowsAsCsv } from '../utils/weeklyCalendarSync';
 import { ToolHeader } from './ToolHeader';
+import { ToolGuide } from './ToolGuide';
 import { SpreadsheetDropZone } from './SpreadsheetDropZone';
 
 interface MacroEvent {
@@ -44,6 +45,7 @@ interface MacroHubState {
 
 export interface KairosMacroHubProps {
   onReturnToHub?: () => void;
+  onOpenWeeklyScheme?: () => void;
   language?: Language;
 }
 
@@ -472,6 +474,7 @@ function reconcileCategoryScores(
 
 export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
   onReturnToHub,
+  onOpenWeeklyScheme,
   language = 'en'
 }) => {
   const isEs = language === 'es';
@@ -1767,6 +1770,18 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
               <span>{isEs ? 'Pegar Investing' : 'Paste Investing'}</span>
             </button>
 
+            {onOpenWeeklyScheme && (
+              <button
+                type="button"
+                onClick={onOpenWeeklyScheme}
+                className="flex-1 sm:flex-initial h-9 px-3.5 rounded-[2px] text-[11px] uppercase tracking-[0.08em] bg-[#3B82F6]/15 hover:bg-[#3B82F6]/25 text-[var(--accent)] border border-[#3B82F6]/40 transition cursor-pointer inline-flex items-center justify-center gap-1.5 font-semibold"
+                title={isEs ? 'Ver esquema semanal automático de eventos clave' : 'Open automatic Monday–Friday key events scheme'}
+              >
+                <CalendarDays size={13} />
+                <span>{isEs ? 'Esquema Semanal' : 'Weekly Scheme'}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={exportStateJSON}
@@ -1810,6 +1825,34 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
               <span>{isEs ? 'Exportar PDF' : 'Export PDF'}</span>
             </button>
           </>
+        }
+      />
+
+      <ToolGuide
+        language={language}
+        title={isEs ? 'Filtro de Calendario' : 'Calendar Filter'}
+        whatItDoes={
+          isEs
+            ? 'Filtra el ruido de Investing.com dejando solo los eventos Tier-1 del G10, puntúa cada día por divisa y detecta divergencias.'
+            : 'Strips out Investing.com noise to isolate Tier-1 G10 releases, scores daily macro momentum per currency, and surfaces divergences.'
+        }
+        steps={
+          isEs
+            ? [
+                'Usa "Pegar Investing" o sube tu archivo CSV/XLSX de la semana.',
+                'Asigna la puntuación (+1 / -1) a cada bloque de noticias relevante.',
+                'Haz clic en "Esquema Semanal" arriba para ver tu mapa Lunes–Viernes al instante.',
+              ]
+            : [
+                'Click "Paste Investing" or upload your weekly CSV/XLSX file.',
+                'Score each relevant country release block and track VIX/Oil/Gold intermarkets.',
+                'Click "Weekly Scheme" above to generate your Monday–Friday roadmap automatically.',
+              ]
+        }
+        keyRule={
+          isEs
+            ? 'Al inicio de cada semana nueva, usa "Fijar Semana Previa" antes de sobrescribir con datos nuevos.'
+            : 'At the start of a new week, click "Lock Prior Week" before overwriting with fresh weekly data.'
         }
       />
 

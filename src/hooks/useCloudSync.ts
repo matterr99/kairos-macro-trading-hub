@@ -102,7 +102,8 @@ export function useCloudSync({ onRemoteApplied }: UseCloudSyncOptions = {}): Use
   const smartSync = useCallback(
     async (
       cfg: CloudSyncConfig,
-      isInitialMount = false
+      isInitialMount = false,
+      isFirstPairing = false
     ): Promise<{ ok: boolean; errorMsg?: string }> => {
       if (!cfg.workerUrl || !cfg.syncToken) {
         setStatus('unconfigured');
@@ -123,6 +124,15 @@ export function useCloudSync({ onRemoteApplied }: UseCloudSyncOptions = {}): Use
         if (pulled.exists && pulled.snapshot) {
           const cloudNewer = pulled.snapshot.updatedAt > (cfg.lastSyncedAt ?? 0);
           const cloudFp = computeSnapshotFingerprint(pulled.snapshot.keys);
+
+          if (isFirstPairing && hasLocalSyncedData(localSnap) && localFp !== cloudFp) {
+            const msg =
+              'Both this device and Cloud already have data. Choose Pull Cloud Data or Force Push Local.';
+            setConflictSnapshot(pulled.snapshot);
+            setStatus('conflict');
+            setError(msg);
+            return { ok: false, errorMsg: msg };
+          }
 
           if (cloudNewer && localChangedSinceSync && localFp !== cloudFp) {
             const msg = 'Both this device and Cloud have unsynced changes.';
@@ -277,7 +287,7 @@ export function useCloudSync({ onRemoteApplied }: UseCloudSyncOptions = {}): Use
       configRef.current = saved;
 
       hasInitialSyncedRef.current = false;
-      const res = await smartSync(saved, true);
+      const res = await smartSync(saved, true, true);
       if (res.ok) {
         hasInitialSyncedRef.current = true;
         return true;

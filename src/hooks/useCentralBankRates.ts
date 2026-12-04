@@ -10,6 +10,7 @@ import {
 import { getApiBaseUrl } from '../utils/cloudSync';
 
 export const RENDER_PROXY_BASE = 'https://central-bank-tool.onrender.com';
+export const CB_LIVE_RATES_CACHE_KEY = 'kairos_cb_live_rates_cache_v1';
 const OVERRIDES_STORAGE_KEY = 'kairos_cb_implied_overrides_v1';
 const REQUEST_TIMEOUT_MS = 25000;
 
@@ -237,6 +238,15 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
           if (liveHits > 0) {
             setRawMap(nextRaw);
             setLastUpdated(ratesPayload.updatedAt ? new Date(ratesPayload.updatedAt) : new Date());
+            try {
+              const rateCache: Record<string, number> = {};
+              for (const [k, v] of Object.entries(nextRaw)) {
+                rateCache[k] = v.latestRate;
+              }
+              sessionStorage.setItem(CB_LIVE_RATES_CACHE_KEY, JSON.stringify(rateCache));
+            } catch {
+              // ignore sessionStorage errors
+            }
             setIsLoading(false);
             return;
           }
@@ -282,6 +292,15 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
       if (Object.keys(nextRaw).length > 0) {
         setRawMap(nextRaw);
         setLastUpdated(new Date());
+        try {
+          const rateCache: Record<string, number> = {};
+          for (const [k, v] of Object.entries(nextRaw)) {
+            rateCache[k] = v.latestRate;
+          }
+          sessionStorage.setItem(CB_LIVE_RATES_CACHE_KEY, JSON.stringify(rateCache));
+        } catch {
+          // ignore sessionStorage errors
+        }
         if (firstError) {
           setError(firstError);
         }

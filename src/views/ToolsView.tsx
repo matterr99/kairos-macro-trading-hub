@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
 import {
@@ -21,7 +21,7 @@ import {
   Unlock
 } from 'lucide-react';
 import { fetchWeeklyCalendar, parseRawInvestingPaste, rowsToCsvFile, downloadRowsAsCsv } from '../utils/weeklyCalendarSync';
-import { ToolSubTab, MacroIndicator, Language } from '../types';
+import { ToolSubTab, MacroIndicator, Language, ConsensusEvent } from '../types';
 import {
   CENTRAL_BANKS,
   INITIAL_CONSENSUS_EVENTS,
@@ -34,10 +34,22 @@ import { QuantDesk } from '../components/QuantDesk';
 import { ValuationRankingChart } from '../components/ValuationRankingChart';
 import { CurrencyIndicatorChart } from '../components/CurrencyIndicatorChart';
 import { CentralBankTerminal } from '../components/CentralBankTerminal';
+import { WeeklyEventScheme } from '../components/WeeklyEventScheme';
+import { IntermarketPanel } from '../components/IntermarketPanel';
+import { TradeJournal } from '../components/TradeJournal';
 import { SectionDivider } from '../components/SectionDivider';
 import { ToolGrid } from '../components/ToolGrid';
 import { ToolHeader } from '../components/ToolHeader';
+import { ToolGuide } from '../components/ToolGuide';
 import { SpreadsheetDropZone } from '../components/SpreadsheetDropZone';
+import { getApiBaseUrl } from '../utils/cloudSync';
+import { parseMacroNumber } from '../utils/macroParsing';
+import {
+  formatIndicatorWeight,
+  parseIndicatorWeight,
+  isPlaceholderZeroForecast as sharedIsPlaceholderZeroForecast,
+  evaluateMacroIndicator,
+} from '../utils/valuationScoring';
 import {
   normalizeCurrencyCode,
   isG10Currency,
@@ -125,9 +137,138 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     } catch {}
   }, [ratesData]);
 
-  // Consensus state
-  const [consensusEvents, setConsensusEvents] = useState(INITIAL_CONSENSUS_EVENTS);
+  // Risk Calculator live FX state
+  const [liveFxToUsd, setLiveFxToUsd] = useState<Record<string, number> | null>(null);
+  const [liveFxDate, setLiveFxDate] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeTab !== 'calculator' || liveFxToUsd) return;
+    let cancelled = false;
+    const applyRates = (ratesObj: Record<string, number>, dateStr?: string) => {
+      if (cancelled || !ratesObj || typeof ratesObj !== 'object') return;
+      const converted: Record<string, number> = { USD: 1.0 };
+      for (const c of ['EUR', 'GBP', 'AUD', 'NZD', 'CAD', 'CHF', 'JPY']) {
+        const perUsd = ratesObj[c];
+        if (typeof perUsd === 'number' && perUsd > 0) {
+          converted[c] = 1 / perUsd;
+        }
+      }
+      if (Object.keys(converted).length >= 5) {
+        setLiveFxToUsd(converted);
+        setLiveFxDate(dateStr || new Date().toISOString().split('T')[0]);
+      }
+    };
+
+    (async () => {
+      try {
+        const res = await fetch(`${getApiBaseUrl()}/api/fx-rates`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.rates) {
+            applyRates(data.rates, data.date);
+            return;
+          }
+        }
+      } catch {
+        // fallback below
+      }
+      try {
+        const res = await fetch('https://api.frankfurter.dev/v1/latest?from=USD');
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.rates) applyRates(data.rates, data.date);
+        }
+      } catch {
+        // static fallback remains active
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, liveFxToUsd]);
+
+  // Consensus state (linked to Calendar Filter + persistent manual overrides)
+  const [consensusEvals, setConsensusEvals] = useState<Record<string, 'none' | 'green' | 'red'>>(() => {
+    try {
+      const saved = localStorage.getItem('kairos_consensus_evals_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return {};
+  });
   const [consensusSearch, setConsensusSearch] = useState<string>('');
+  const consensusMountedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (!consensusMountedRef.current) {
+      consensusMountedRef.current = true;
+      return;
+    }
+    try {
+      if (Object.keys(consensusEvals).length === 0) {
+        localStorage.removeItem('kairos_consensus_evals_v1');
+      } else {
+        localStorage.setItem('kairos_consensus_evals_v1', JSON.stringify(consensusEvals));
+      }
+    } catch {}
+  }, [consensusEvals]);
+
+  const { consensusList, isConsensusFromCalendar } = useMemo(() => {
+    const calendarRows: ConsensusEvent[] = [];
+    try {
+      const calRaw = localStorage.getItem('kairos_macro_engine_state_v16');
+      if (calRaw) {
+        const cal = JSON.parse(calRaw);
+        const daysData = (cal && cal.daysData) || {};
+        for (const [dayKey, arr] of Object.entries(daysData)) {
+          if (!Array.isArray(arr)) continue;
+          arr.forEach((ev: { time?: string; ccy?: string; event?: string; actual?: string; forecast?: string; previous?: string }, idx: number) => {
+            const title = String(ev.event || '').trim();
+            const ccy = String(ev.ccy || '').toUpperCase().trim();
+            if (!title || !ccy) return;
+            const id = `cal_${dayKey}_${ccy}_${idx}`;
+            const act = parseMacroNumber(ev.actual);
+            const fcst = parseMacroNumber(ev.forecast);
+            let autoStatus: 'none' | 'green' | 'red' = 'none';
+            if (act !== null && fcst !== null) {
+              const relEps = Math.max(1e-6, Math.abs(fcst) * 1e-6);
+              if (Math.abs(act - fcst) > relEps) {
+                const isInv = /unemployment|desempleo|jobless|claimant|solicitudes/i.test(title);
+                const better = isInv ? act < fcst : act > fcst;
+                autoStatus = better ? 'green' : 'red';
+              }
+            }
+            calendarRows.push({
+              id,
+              time: String(ev.time || '—'),
+              country: ccy,
+              indicator: title,
+              consensus: String(ev.forecast || '—'),
+              range: String(ev.actual ? `Act: ${ev.actual}` : 'Pending'),
+              prior: String(ev.previous || '—'),
+              status: consensusEvals[id] !== undefined ? consensusEvals[id] : autoStatus,
+              dateIso: dayKey,
+              dayLabel: dayKey.split(',')[0] || dayKey,
+            });
+          });
+        }
+      }
+    } catch {}
+
+    if (calendarRows.length > 0) {
+      return { consensusList: calendarRows, isConsensusFromCalendar: true };
+    }
+    return {
+      consensusList: INITIAL_CONSENSUS_EVENTS.map((e) => ({
+        ...e,
+        status: consensusEvals[e.id] !== undefined ? consensusEvals[e.id] : e.status,
+      })),
+      isConsensusFromCalendar: false,
+    };
+  }, [consensusEvals, activeTab]);
 
   // Currency Strength state (v3: Normalized ±20 Weighted Model aligned with Excel & Macro CEF.pdf)
   const [currencyIndicators, setCurrencyIndicators] = useState<Record<string, MacroIndicator[]>>(() => {
@@ -184,9 +325,14 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     currencies?: string[];
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const valuationMountedRef = useRef<boolean>(false);
 
-  // Save currencyIndicators to localStorage
+  // Save currencyIndicators to localStorage (skip initial mount default snapshot)
   useEffect(() => {
+    if (!valuationMountedRef.current) {
+      valuationMountedRef.current = true;
+      return;
+    }
     try {
       localStorage.setItem('forex_dashboard_data_v3', JSON.stringify(currencyIndicators));
     } catch {}
@@ -213,7 +359,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     const pipSize = quoteCurr === 'JPY' ? 0.01 : 0.0001;
     const contractUnits = 100000;
     
-    const rateToUSD: Record<string, number> = {
+    const staticRateToUSD: Record<string, number> = {
       USD: 1.0,
       EUR: 1.0845,
       GBP: 1.2982,
@@ -223,6 +369,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       CHF: 1 / 0.8842,
       JPY: 1 / 154.22
     };
+    const rateToUSD = liveFxToUsd ? { ...staticRateToUSD, ...liveFxToUsd } : staticRateToUSD;
 
     const quoteToUsdRate = rateToUSD[quoteCurr] || 1.0;
     const acctToUsdRate = rateToUSD[calcAcctCurr] || 1.0;
@@ -268,28 +415,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
   };
 
   // Helper to format economic multiplier weights ("2.0" => ±4, "1.0" => ±2, "0.5" => ±1)
-  const formatWeight = (weight: any): string => {
-    if (typeof weight === 'number' && !isNaN(weight) && weight > 0) {
-      if (weight <= 2.5) return weight.toFixed(1);
-      if (weight >= 5.0) return "1.0";
-      if (weight >= 4.0) return "1.0";
-      return "0.5";
-    }
-    const s = String(weight || '').trim().toLowerCase().replace(/x$/, '');
-    if (s === '2.0' || s === '2' || s === '2x') return "2.0";
-    if (s === '1.0' || s === '1' || s === '1x') return "1.0";
-    if (s === '0.5' || s === '.5' || s === '0.5x') return "0.5";
-    if (s === 'high' || s === 'h' || s === '5.0' || s === '5') return "1.0";
-    if (s === 'med' || s === 'medium' || s === 'm' || s === '4.0' || s === '4') return "1.0";
-    if (s === 'low' || s === 'l' || s === '3.0' || s === '3') return "0.5";
-    const num = parseFloat(s);
-    if (!isNaN(num) && num > 0 && num <= 2.5) return num.toFixed(1);
-    return "1.0";
-  };
-
-  const parseWeight = (weight: any): number => {
-    return parseFloat(formatWeight(weight));
-  };
+  const formatWeight = formatIndicatorWeight;
+  const parseWeight = parseIndicatorWeight;
 
   const formatWeightBadge = (weight: any): string => {
     const mult = parseWeight(weight);
@@ -443,133 +570,10 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     return parseFloat(num.toFixed(2));
   };
 
-  // Detects legacy/blank placeholder `forecast: 0` values that should fall back to `previous`
-  const isPlaceholderZeroForecast = (ind: MacroIndicator): boolean => {
-    if (ind.forecast !== 0) return false;
-    const typeUpper = (ind.type || '').toUpperCase();
-    const hasPrev = ind.previous !== null && ind.previous !== undefined && (ind.previous as any) !== '' && !isNaN(ind.previous as any);
-    const prevVal = hasPrev ? (ind.previous as number) : 0;
-
-    // PMI and Unemployment Rate can never legitimately have a 0 forecast
-    if (["PMI", "AUD_SERVICES", "UNEMP_RATE", "EUR_UNEMP_FIXED"].includes(typeUpper)) {
-      return true;
-    }
-    // Index / survey levels far from 0 (e.g., Tankan 22, NAB -14, ANZ Biz 51.9)
-    if (["CONFIDENCE", "INDEX_SMALL", "SURVEY_5", "ANZ_BIZ"].includes(typeUpper)) {
-      return hasPrev && Math.abs(prevVal) >= 5;
-    }
-    // YoY / multi-percent series (e.g., Tokyo CPI 2.7%, AUD WPI 3.2%, CAD Wages YoY 2.3%, GDT 3.0%)
-    // Preserves legitimate 0.0% MoM forecasts when previous is small (< 1.2%)
-    if (["CPI", "PCT_GROWTH", "GBP_RETAIL", "CARD_TRANS"].includes(typeUpper)) {
-      return hasPrev && Math.abs(prevVal) >= 0.012;
-    }
-    // Trade Balance far from 0 (e.g., CHF Trade Balance 1.25B -> 4.09B)
-    if (typeUpper === "TRADE_BAL") {
-      const hasAct = ind.actual !== null && ind.actual !== undefined && !isNaN(ind.actual as any);
-      return hasPrev && Math.abs(prevVal) >= 0.5 && (!hasAct || Math.sign(ind.actual as number) === Math.sign(prevVal));
-    }
-    return false;
-  };
+  const isPlaceholderZeroForecast = sharedIsPlaceholderZeroForecast;
 
   // --- Mathematical Scoring Engine (Weighted ±20 Model: Actual vs. Forecast, Excel =D-C logic) ---
-  const evaluateIndicator = (ind: MacroIndicator): { netChange: number | null; score: number } => {
-    // If actual has not been released yet, prevent score/netChange evaluation
-    if (ind.actual === null || ind.actual === undefined || (ind.actual as any) === '' || isNaN(ind.actual as any)) {
-      return { netChange: null, score: 0 };
-    }
-
-    // Use Forecast as primary benchmark (=Actual - Forecast per USD/EUR/GBP Excel models), fallback to Previous
-    const rawHasForecast = ind.forecast !== null && ind.forecast !== undefined && (ind.forecast as any) !== '' && !isNaN(ind.forecast as any);
-    const hasForecast = rawHasForecast && !isPlaceholderZeroForecast(ind);
-    const hasPrevious = ind.previous !== null && ind.previous !== undefined && (ind.previous as any) !== '' && !isNaN(ind.previous as any);
-    if (!hasForecast && !hasPrevious) {
-      return { netChange: null, score: 0 };
-    }
-    const refVal = hasForecast ? (ind.forecast as number) : (ind.previous as number);
-
-    // Safety protection for index-based surveys (PMI, Consumer Surveys, Confidence indices):
-    // An actual of 0 when reference is a non-zero index level (e.g. 35.4) is an unreleased placeholder.
-    const indexTypes = ["PMI", "AUD_SERVICES", "CONFIDENCE", "INDEX_SMALL", "SURVEY_5", "ANZ_BIZ"];
-    if (indexTypes.includes(ind.type) && ind.actual === 0 && (refVal > 5 || refVal < -5)) {
-      return { netChange: null, score: 0 };
-    }
-
-    const netChange = parseFloat((ind.actual - refVal).toFixed(4));
-    let rawScore = 0;
-    let isCriticalShock = false;
-    switch(ind.type) {
-      case "PMI":
-      case "AUD_SERVICES":
-        // Class 11 & Class 25: < 42 is critical recession red flag; >= 0.8-1.0 is PMI relevance range (Class 46: -0.5 in expansion != negative)
-        if (ind.actual < 42) {
-          rawScore = -2;
-          isCriticalShock = true;
-        } else {
-          if (netChange >= 2.0) rawScore = 2;
-          else if (netChange >= 0.8) rawScore = 1;
-          else if (netChange > -0.8) rawScore = 0;
-          else if (netChange > -2.0) rawScore = -1;
-          else rawScore = -2;
-          // Respect PMI 50 expansion/contraction threshold (Class 11 & Macro CEF.pdf p. 8)
-          if (ind.actual < 50 && rawScore > 1) rawScore = 1;
-          if (ind.actual >= 50 && rawScore < -1 && netChange > -2.5) rawScore = -1;
-        }
-        break;
-      case "CPI":
-      case "PCT_GROWTH":
-      case "GBP_RETAIL":
-      case "CARD_TRANS":
-        if (netChange >= 0.003) rawScore = 2; else if (netChange >= 0.001) rawScore = 1; else if (netChange > -0.001) rawScore = 0; else if (netChange > -0.003) rawScore = -1; else rawScore = -2; break;
-      case "UNEMP_RATE":
-        if (netChange <= -0.002) rawScore = 2; else if (netChange <= -0.001) rawScore = 1; else if (netChange < 0.001) rawScore = 0; else if (netChange < 0.002) rawScore = -1; else rawScore = -2; break;
-      case "EUR_UNEMP_FIXED":
-        // Class 47: Eurozone unemployment inside 6.1%-6.3% is non-news (not an ECB mandate)
-        if (ind.actual >= 0.061 && ind.actual <= 0.063) {
-          rawScore = 0;
-        } else {
-          if (netChange <= -0.002) rawScore = 2; else if (netChange <= -0.001) rawScore = 1; else if (netChange < 0.001) rawScore = 0; else if (netChange < 0.002) rawScore = -1; else rawScore = -2;
-        }
-        break;
-      case "GBP_CLAIMANT":
-      case "GER_UNEMP_CHANGE":
-      case "CHF_UNEMP_CHANGE":
-        if (netChange <= -15.0) rawScore = 2; else if (netChange <= -3.0) rawScore = 1; else if (netChange < 3.0) rawScore = 0; else if (netChange < 15.0) rawScore = -1; else rawScore = -2; break;
-      case "JOBS_K":
-      case "CAD_JOBS":
-        if (netChange >= 40.0) rawScore = 2; else if (netChange >= 10.0) rawScore = 1; else if (netChange > -10.0) rawScore = 0; else if (netChange > -40.0) rawScore = -1; else rawScore = -2; break;
-      case "NFP":
-        // Class 25: USD NFP relevance range >= 20k; <= 0 payrolls is critical shock (-2)
-        if (ind.actual <= 0) {
-          rawScore = -2;
-          isCriticalShock = true;
-        } else {
-          if (netChange >= 50) rawScore = 2; else if (netChange >= 20) rawScore = 1; else if (netChange > -20) rawScore = 0; else if (netChange > -50) rawScore = -1; else rawScore = -2;
-        }
-        break;
-      case "TRADE_BAL":
-        if (netChange >= 0.5) rawScore = 2; else if (netChange >= 0.1) rawScore = 1; else if (netChange > -0.1) rawScore = 0; else if (netChange > -0.5) rawScore = -1; else rawScore = -2; break;
-      case "CONFIDENCE":
-      case "INDEX_SMALL":
-      case "SURVEY_5":
-      case "ANZ_BIZ":
-        if (netChange >= 4.0) rawScore = 2; else if (netChange >= 1.0) rawScore = 1; else if (netChange > -1.0) rawScore = 0; else if (netChange > -4.0) rawScore = -1; else rawScore = -2; break;
-      default: rawScore = netChange > 0 ? 1 : netChange < 0 ? -1 : 0;
-    }
-
-    // Classes 25 & 45: Actual vs. Previous trend guard (if Forecast surprise contradicts macro trend vs. Previous, dampen mixed print)
-    if (!isCriticalShock && rawScore !== 0 && hasForecast && hasPrevious) {
-      const prevDelta = parseFloat((ind.actual - (ind.previous as number)).toFixed(4));
-      const isInverseType = ["UNEMP_RATE", "EUR_UNEMP_FIXED", "GBP_CLAIMANT", "GER_UNEMP_CHANGE", "CHF_UNEMP_CHANGE"].includes(ind.type);
-      const trendSign = isInverseType ? -Math.sign(prevDelta) : Math.sign(prevDelta);
-      if (trendSign !== 0 && trendSign !== Math.sign(rawScore)) {
-        rawScore = rawScore > 0 ? rawScore - 1 : rawScore + 1;
-      }
-    }
-
-    const mult = parseWeight(ind.weight);
-    const weightedScore = parseFloat((rawScore * mult).toFixed(1));
-    return { netChange, score: weightedScore };
-  };
+  const evaluateIndicator = evaluateMacroIndicator;
 
   // Weighted Total (Normalized ±20 scale per currency) — pure computation without mutating state
   const calculateCurrencyTotals = () => {
@@ -2564,9 +2568,12 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               { id: 'all', label: t.tools.subTabs.all },
               { id: 'quant-desk', label: t.tools.subTabs.quantDesk },
               { id: 'calendar-filter', label: t.tools.subTabs.calendarFilter },
+              { id: 'weekly-scheme', label: t.tools.subTabs.weeklyScheme },
               { id: 'currency-strength', label: t.tools.subTabs.currencyStrength },
               { id: 'calculator', label: t.tools.subTabs.calculator },
               { id: 'central-banks', label: t.tools.subTabs.centralBanks },
+              { id: 'intermarket', label: t.tools.subTabs.intermarket },
+              { id: 'journal', label: t.tools.subTabs.journal },
               { id: 'consensus', label: t.tools.subTabs.consensus },
             ].map((tab) => (
               (tab as any).isExternal ? (
@@ -2611,7 +2618,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       {activeTab === 'quant-desk' && (
         <div className="w-full space-y-0">
           <SectionDivider label={language === 'es' ? '// DIVISIÓN 01 • DEFINIDOR DE SENTIMIENTO DE DIVISAS (5 PILARES)' : '// DIVISION 01 • CURRENCY SENTIMENT DEFINER (5 PILLARS)'} />
-          <QuantDesk onReturnToHub={() => handleTabSwitch('all')} language={language} />
+          <QuantDesk
+            onReturnToHub={() => handleTabSwitch('all')}
+            onLogToJournal={() => handleTabSwitch('journal')}
+            language={language}
+          />
         </div>
       )}
 
@@ -2619,7 +2630,23 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       {activeTab === 'calendar-filter' && (
         <div className="w-full space-y-0">
           <SectionDivider label={language === 'es' ? '// DIVISIÓN 01 • MOTOR UNIFICADO DE RIESGO Y DIVERGENCIAS' : '// DIVISION 01 • UNIFIED MACRO RISK & DIVERGENCES'} />
-          <KairosMacroHub onReturnToHub={() => handleTabSwitch('all')} language={language} />
+          <KairosMacroHub
+            onReturnToHub={() => handleTabSwitch('all')}
+            onOpenWeeklyScheme={() => handleTabSwitch('weekly-scheme')}
+            language={language}
+          />
+        </div>
+      )}
+
+      {/* SUB-VIEW: WEEKLY KEY-EVENTS SCHEME */}
+      {activeTab === 'weekly-scheme' && (
+        <div className="w-full space-y-0">
+          <SectionDivider label={language === 'es' ? '// DIVISIÓN 01 • ESQUEMA SEMANAL DE EVENTOS CLAVE' : '// DIVISION 01 • WEEKLY KEY-EVENTS SCHEME'} />
+          <WeeklyEventScheme
+            onReturnToHub={() => handleTabSwitch('all')}
+            onOpenCalendar={() => handleTabSwitch('calendar-filter')}
+            language={language}
+          />
         </div>
       )}
 
@@ -2779,6 +2806,34 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                   <span>{language === 'es' ? 'Reiniciar' : 'Reset'}</span>
                 </button>
               </>
+            }
+          />
+
+          <ToolGuide
+            language={language}
+            title={language === 'es' ? 'Matriz de Fuerza y Valoración' : 'Currency Strength & Valuation'}
+            whatItDoes={
+              language === 'es'
+                ? 'Calcula qué divisas del G10 tienen los fundamentos más fuertes (+20) o más débiles (-20) comparando Actual vs Pronóstico en inflación, empleo, PIB y PMIs.'
+                : 'Scores all 8 G10 currencies from -20 to +20 based on macro surprises (Actual vs Forecast) across inflation, jobs, GDP, and PMIs, and ranks all 28 FX crosses.'
+            }
+            steps={
+              language === 'es'
+                ? [
+                    'Usa "Auto-Sync Semana" o "Pegar Texto" para cargar los datos de Investing.com.',
+                    'Haz clic en "Fijar Semana Previa" al iniciar la semana para ver las barras Δ en vivo.',
+                    'Empareja la divisa más fuerte arriba contra la más débil abajo en la tabla de 28 cruces.',
+                  ]
+                : [
+                    'Click "Auto-Sync Week" or "Paste Raw" to update G10 indicators from Investing.com.',
+                    'Click "Lock Prior Week" before a new week starts so you can track live Δ shifts.',
+                    'Pair the strongest currency at the top against the weakest at the bottom in the 28-cross table.',
+                  ]
+            }
+            keyRule={
+              language === 'es'
+                ? 'Modo Semanal añade publicaciones recientes; Línea Base carga 2 meses de historia al empezar desde cero.'
+                : 'Use Weekly mode for routine updates; use Baseline mode only when loading a fresh 2-month history.'
             }
           />
 
@@ -3129,12 +3184,46 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
             eyebrow="POSITION SIZING"
-            tags={['EXACT MODEL', 'RISK CONTROL']}
+            tags={[
+              'EXACT MODEL',
+              liveFxDate
+                ? `${language === 'es' ? 'FX EN VIVO' : 'LIVE FX'} (${liveFxDate})`
+                : language === 'es'
+                ? 'FX BASE'
+                : 'STATIC FX',
+            ]}
             title={language === 'es' ? 'Calculadora de Riesgo y Tamaño de Posición' : 'Risk & Position Size Calculator'}
             subtitle={
               language === 'es'
-                ? 'Dimensionamiento exacto de lotaje basado en divisa base de la cuenta, distancia de stop loss y porcentaje de riesgo.'
-                : 'Exact lot and unit sizing calculated from account base currency, stop-loss distance in pips, and capital risk percentage.'
+                ? 'Dimensionamiento exacto de lotaje con tipos de cambio en vivo, presets de fondeo (Paso 1 y Paso 2) y proyecciones R:R.'
+                : 'Exact lot and unit sizing using live FX conversion rates, prop-firm risk presets, and 1:1–1:3 R:R target projections.'
+            }
+          />
+          <ToolGuide
+            language={language}
+            title={language === 'es' ? 'Calculadora de Riesgo' : 'Risk & Sizing Calculator'}
+            whatItDoes={
+              language === 'es'
+                ? 'Calcula el lotaje exacto para no arriesgar más del porcentaje permitido sin importar si operas pares USD o cruces como GBP/JPY.'
+                : 'Computes exact standard lots from your account currency, stop-loss in pips, and risk %, using live FX rates for accurate cross-pair pip values.'
+            }
+            steps={
+              language === 'es'
+                ? [
+                    'Elige la divisa de tu cuenta, el par FX y tu saldo actual.',
+                    'Usa los botones rápidos (0.5%, 1.0% Fondeada o 2.0% Paso 1) e ingresa tu Stop Loss en pips.',
+                    'Copia el tamaño en Lotes y verifica tus objetivos de beneficio 1:2 / 1:3.',
+                  ]
+                : [
+                    'Select your account currency, FX pair, and current account balance.',
+                    'Tap a risk preset (0.5% / 1.0% Funded or 2.0% Step 1) and enter your Stop Loss in pips.',
+                    'Use the Recommended Position Size and review the 1:2 / 1:3 profit projections.',
+                  ]
+            }
+            keyRule={
+              language === 'es'
+                ? 'Paso 1 Challenge: 2% por operación en rotación. Cuenta Fondeada Paso 2: 0.5–1% y RR mínimo 1:2.'
+                : 'Step 1 Challenge: 2% max risk per trade. Funded Step 2: 0.5–1% risk with minimum 1:2 R:R.'
             }
           />
           <section className="w-full py-8 sm:py-10 border-b border-[var(--line)] bg-[var(--bg)] transition-colors">
@@ -3195,6 +3284,26 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                     onChange={(e) => setCalcRiskPct(parseFloat(e.target.value) || 0)}
                     className="w-full h-10 rounded-[2px] bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink)] text-xs px-3 outline-none focus:border-[var(--accent)] tabular-nums"
                   />
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {[
+                      { pct: 0.5, label: '0.5% Funded' },
+                      { pct: 1.0, label: '1.0% Funded' },
+                      { pct: 2.0, label: '2.0% Step 1' },
+                    ].map((preset) => (
+                      <button
+                        key={preset.pct}
+                        type="button"
+                        onClick={() => setCalcRiskPct(preset.pct)}
+                        className={`px-2 py-1 rounded-[2px] text-[10px] font-semibold border cursor-pointer transition-colors ${
+                          calcRiskPct === preset.pct
+                            ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)]'
+                            : 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--line)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
@@ -3235,11 +3344,34 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                         {CURRENCY_SYMBOLS[calcAcctCurr] || ''}{riskResult.pipValue.toFixed(2)} {calcAcctCurr} / pip
                       </span>
                     </div>
+
+                    <div className="pt-4 space-y-2">
+                      <span className="text-[10px] text-[var(--ink-muted)] uppercase tracking-wider block">
+                        R:R Target Projections
+                      </span>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[1, 2, 3].map((rr) => (
+                          <div
+                            key={rr}
+                            className="p-2 bg-[var(--surface-2)] border border-[var(--line)] rounded-[2px] text-center"
+                          >
+                            <div className="text-[10px] text-[var(--ink-muted)]">1:{rr}</div>
+                            <div className="text-xs font-bold text-[#10B981] tabular-nums">
+                              +{CURRENCY_SYMBOLS[calcAcctCurr] || ''}
+                              {(riskResult.cashRisk * rr).toFixed(0)}
+                            </div>
+                            <div className="text-[9px] text-[var(--ink-muted)] tabular-nums">
+                              {Math.round(calcStopPips * rr)} pips
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
                 <div className="p-3.5 bg-[var(--surface-2)] border border-[var(--line)] rounded-[2px] text-[11px] text-[var(--ink-muted)] leading-relaxed font-sans">
-                  Standard contract assumes 100,000 units. Conversions dynamically reflect G10 currency parities.
+                  Standard contract assumes 100,000 units. {liveFxDate ? `Using live USD FX conversion rates (${liveFxDate}).` : 'Using baseline G10 currency conversion parities.'}
                 </div>
               </div>
             </div>
@@ -3248,13 +3380,27 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         </div>
       )}
 
-
-
       {/* SUB-VIEW: CENTRAL BANK TERMINAL */}
       {activeTab === 'central-banks' && (
         <div className="w-full space-y-0">
           <SectionDivider label={language === 'es' ? '// DIVISIÓN 04 • TERMINAL DE BANCOS CENTRALES G10' : '// DIVISION 04 • G10 CENTRAL BANK TERMINAL'} />
           <CentralBankTerminal language={language} onReturnToHub={() => handleTabSwitch('all')} />
+        </div>
+      )}
+
+      {/* SUB-VIEW: INTERMARKET & BOND YIELDS */}
+      {activeTab === 'intermarket' && (
+        <div className="w-full space-y-0">
+          <SectionDivider label={language === 'es' ? '// DIVISIÓN 05 • PANEL INTERMERCADO Y BONOS' : '// DIVISION 05 • INTERMARKET & BOND YIELDS'} />
+          <IntermarketPanel language={language} onReturnToHub={() => handleTabSwitch('all')} />
+        </div>
+      )}
+
+      {/* SUB-VIEW: TRADE JOURNAL & ROTATION */}
+      {activeTab === 'journal' && (
+        <div className="w-full space-y-0">
+          <SectionDivider label={language === 'es' ? '// DIVISIÓN 06 • DIARIO DE TRADING Y ROTACIÓN' : '// DIVISION 06 • TRADE JOURNAL & ROTATION'} />
+          <TradeJournal language={language} onReturnToHub={() => handleTabSwitch('all')} />
         </div>
       )}
 
@@ -3265,12 +3411,21 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
             eyebrow="EXPECTATIONS MATRIX"
-            tags={['BEAT / MISS', 'SURPRISE FILTER']}
+            tags={[
+              'BEAT / MISS',
+              isConsensusFromCalendar
+                ? language === 'es'
+                  ? 'DESDE CALENDARIO'
+                  : 'LIVE FROM CALENDAR'
+                : language === 'es'
+                ? 'DATOS DE MUESTRA'
+                : 'SAMPLE DATA',
+            ]}
             title={language === 'es' ? 'Motor de Consenso y Reacción' : 'Consensus Filter Hub'}
             subtitle={
               language === 'es'
-                ? 'Filtros interactivos de expectativas, bandas de pronóstico de consenso y evaluación de sorpresas post-publicación.'
-                : 'Interactive expectation filters, consensus forecast bands, and post-release outcome evaluation.'
+                ? 'Filtros interactivos de expectativas, bandas de pronóstico de consenso y evaluación persistente BEAT / MISS sincronizada con tu calendario.'
+                : 'Interactive expectation filters, consensus forecast bands, and persistent BEAT / MISS evaluation linked to your weekly calendar.'
             }
             actions={
               <input
@@ -3280,6 +3435,33 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 placeholder={language === 'es' ? 'Buscar indicador...' : 'Search indicator...'}
                 className="w-full sm:w-64 h-9 rounded-[2px] bg-[var(--surface)] border border-[var(--line)] focus:border-[var(--accent)] text-[var(--ink)] placeholder:text-[var(--ink-muted)] text-xs px-3 outline-none font-mono transition-colors"
               />
+            }
+          />
+          <ToolGuide
+            language={language}
+            title={language === 'es' ? 'Motor de Consenso' : 'Consensus Filter Hub'}
+            whatItDoes={
+              language === 'es'
+                ? 'Muestra los eventos de tu semana junto al Consenso y Anterior para marcar rápidamente si salieron mejor (BEAT) o peor (MISS) de lo esperado.'
+                : 'Lists your weekly economic events side-by-side with Consensus and Prior prints, auto-tagging BEAT/MISS when Actual releases and saving manual evaluations.'
+            }
+            steps={
+              language === 'es'
+                ? [
+                    'Carga tu semana en el Filtro de Calendario para que aparezcan aquí tus eventos reales.',
+                    'Haz clic en el botón EVALUATE de cualquier fila para alternar BEAT / MISS.',
+                    'Tus evaluaciones se guardan y sincronizan automáticamente entre dispositivos.',
+                  ]
+                : [
+                    'Load your week in Calendar Filter to populate real weekly releases automatically.',
+                    'Click any row’s button to cycle EVALUATE → BEAT → MISS.',
+                    'Evaluations persist in storage and sync automatically across your devices.',
+                  ]
+            }
+            keyRule={
+              language === 'es'
+                ? 'En tasas de desempleo y solicitudes de subsidio, un dato MENOR al consenso es positivo (BEAT) para la divisa.'
+                : 'For Unemployment Rate & Jobless Claims, a LOWER actual than forecast counts as a bullish BEAT.'
             }
           />
           <section className="w-full py-8 sm:py-10 border-b border-[var(--line)] bg-[var(--bg)] transition-colors">
@@ -3293,13 +3475,13 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                     <th className="p-3.5 font-semibold">Jurisdiction</th>
                     <th className="p-3.5 font-semibold">Economic Indicator</th>
                     <th className="p-3.5 text-center font-semibold">Consensus</th>
-                    <th className="p-3.5 text-center font-semibold">Expectation Range</th>
+                    <th className="p-3.5 text-center font-semibold">Actual / Range</th>
                     <th className="p-3.5 text-center font-semibold">Prior</th>
                     <th className="p-3.5 text-center pr-5 font-semibold">Outcome Evaluator</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]">
-                  {consensusEvents
+                  {consensusList
                     .filter((e) =>
                       !consensusSearch.trim() ||
                       e.indicator.toLowerCase().includes(consensusSearch.toLowerCase()) ||
@@ -3316,7 +3498,14 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                           : 'hover:bg-[var(--surface-2)]/60'
                       }`}
                     >
-                      <td className="p-3.5 pl-5 text-[var(--ink-muted)] tabular-nums">{e.time}</td>
+                      <td className="p-3.5 pl-5 text-[var(--ink-muted)] tabular-nums">
+                        <div>{e.time}</div>
+                        {e.dayLabel && (
+                          <div className="text-[10px] text-[var(--ink-faint)] mt-0.5 uppercase">
+                            {e.dayLabel}
+                          </div>
+                        )}
+                      </td>
                       <td className="p-3.5 font-semibold text-[var(--accent)]">{e.country}</td>
                       <td className="p-3.5 font-sans font-medium text-[var(--ink)]">{e.indicator}</td>
                       <td className="p-3.5 text-center text-[var(--ink)] font-semibold tabular-nums">{e.consensus}</td>
@@ -3325,13 +3514,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                       <td className="p-3.5 text-center pr-5">
                         <button
                           onClick={() => {
-                            setConsensusEvents((prev) =>
-                              prev.map((ev) =>
-                                ev.id === e.id
-                                   ? { ...ev, status: ev.status === 'none' ? 'green' : ev.status === 'green' ? 'red' : 'none' }
-                                  : ev
-                              )
-                            );
+                            const nextStatus = e.status === 'none' ? 'green' : e.status === 'green' ? 'red' : 'none';
+                            setConsensusEvals((prev) => ({
+                              ...prev,
+                              [e.id]: nextStatus,
+                            }));
                           }}
                           className={`h-8 px-3 rounded-[2px] text-[10px] font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer border inline-flex items-center justify-center ${
                             e.status === 'green'

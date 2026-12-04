@@ -4,6 +4,8 @@ export const SYNCED_STORAGE_KEYS = [
   'forex_dashboard_prev_totals_v1',
   'kairos_sentiment_definer_data',
   'kairos_cb_implied_overrides_v1',
+  'kairos_trade_journal_v1',
+  'kairos_consensus_evals_v1',
 ] as const;
 
 export type SyncedStorageKey = (typeof SYNCED_STORAGE_KEYS)[number];
@@ -63,7 +65,7 @@ export interface PushStateResult {
 }
 
 export interface SyncedToolStatusItem {
-  id: 'calendar' | 'valuation' | 'quantDesk' | 'centralBanks';
+  id: 'calendar' | 'valuation' | 'quantDesk' | 'centralBanks' | 'consensus' | 'journal';
   hasData: boolean;
   detail: string;
 }
@@ -205,11 +207,86 @@ export function computeSnapshotFingerprint(keys: Record<string, string | null>):
   return JSON.stringify(ordered);
 }
 
+function hasMeaningfulValue(key: SyncedStorageKey, raw: string | null): boolean {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (!parsed || typeof parsed !== 'object') return false;
+
+    switch (key) {
+      case 'kairos_macro_engine_state_v16': {
+        const hasDays = parsed.daysData && typeof parsed.daysData === 'object' && Object.keys(parsed.daysData).length > 0;
+        const hasTotals =
+          parsed.matrixTotals &&
+          typeof parsed.matrixTotals === 'object' &&
+          Object.values(parsed.matrixTotals).some((v) => Number(v) !== 0);
+        const hasNotes =
+          parsed.dailyNotes && typeof parsed.dailyNotes === 'object' && Object.keys(parsed.dailyNotes).length > 0;
+        return Boolean(hasDays || hasTotals || hasNotes);
+      }
+      case 'forex_dashboard_data_v3':
+        return Object.values(parsed).some((arr) => Array.isArray(arr) && arr.length > 0);
+      case 'forex_dashboard_prev_totals_v1':
+        return Object.keys(parsed).length > 0;
+      case 'kairos_sentiment_definer_data': {
+        const hasEventBias = (arr: unknown) =>
+          Array.isArray(arr) &&
+          arr.some(
+            (e) =>
+              e &&
+              typeof e === 'object' &&
+              (((e as { bias?: string }).bias && (e as { bias?: string }).bias !== 'none') ||
+                ((e as { type?: string }).type && (e as { type?: string }).type !== 'none') ||
+                Boolean(String((e as { note?: string }).note || '').trim()))
+          );
+        const st = parsed.state || {};
+        const hasPillar = ['p2', 'p3', 'p4', 'p5'].some((k) => st[k] && st[k] !== 'neutral');
+        const hasText = ['noteCB', 'noteGeo', 'p4Vix', 'p4Oil', 'p4Gold', 'p4Notes', 'p5Notes'].some((k) =>
+          Boolean(String(parsed[k] || '').trim())
+        );
+        const checks = parsed.preTradeChecks || {};
+        const hasChecks = Object.values(checks).some(Boolean);
+        const nonDefaultPair =
+          (parsed.baseCurrency && parsed.baseCurrency !== 'EUR') ||
+          (parsed.quoteCurrency && parsed.quoteCurrency !== 'AUD');
+        return Boolean(
+          hasEventBias(parsed.baseEvents) ||
+            hasEventBias(parsed.quoteEvents) ||
+            hasPillar ||
+            hasText ||
+            hasChecks ||
+            nonDefaultPair
+        );
+      }
+      case 'kairos_cb_implied_overrides_v1':
+        return Object.keys(parsed).length > 0;
+      case 'kairos_consensus_evals_v1':
+        return Object.values(parsed).some((v) => v === 'green' || v === 'red');
+      case 'kairos_trade_journal_v1': {
+        const hasTrades = Array.isArray(parsed.trades) && parsed.trades.length > 0;
+        const isStep2 = parsed.mode === 'step2';
+        const hasCustomAccounts =
+          Array.isArray(parsed.accounts) &&
+          parsed.accounts.some(
+            (a: { id?: number; name?: string; startingBalance?: number }, idx: number) =>
+              Number(a?.startingBalance) !== 100000 ||
+              (a?.name && a.name !== `Account #${a.id ?? idx + 1}`)
+          );
+        return Boolean(hasTrades || isStep2 || hasCustomAccounts);
+      }
+      default:
+        return true;
+    }
+  } catch {
+    return false;
+  }
+}
+
 export function hasLocalSyncedData(keys: Record<string, string | null> = readLocalSnapshot()): boolean {
-  return SYNCED_STORAGE_KEYS.some((k) => {
-    const val = keys[k];
-    return typeof val === 'string' && val.trim().length > 0;
-  });
+  return SYNCED_STORAGE_KEYS.some((k) => hasMeaningfulValue(k, keys[k] ?? null));
 }
 
 export function applyRemoteSnapshot(remoteKeys: Record<string, string | null>): boolean {
@@ -344,7 +421,7 @@ export async function pushCloudState(
 }
 
 /**
- * Intercepts localStorage writes on the 5 synced Kairos keys without double-wrapping.
+ * Intercepts localStorage writes on the synced Kairos keys without double-wrapping.
  * Only notifies when not applying a remote snapshot and the serialized value actually changed.
  */
 export function installLocalStorageSyncBridge(onLocalMutation: () => void): () => void {
@@ -446,6 +523,31 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
     }
   }
 
+  const consRaw = safeNativeGet('kairos_consensus_evals_v1');
+  let consCount = 0;
+  if (consRaw) {
+    try {
+      const cons = JSON.parse(consRaw);
+      consCount =
+        cons && typeof cons === 'object'
+          ? Object.values(cons).filter((v) => v === 'green' || v === 'red').length
+          : 0;
+    } catch {
+      consCount = 0;
+    }
+  }
+
+  const journalRaw = safeNativeGet('kairos_trade_journal_v1');
+  let journalTrades = 0;
+  if (journalRaw) {
+    try {
+      const j = JSON.parse(journalRaw);
+      journalTrades = Array.isArray(j?.trades) ? j.trades.length : 0;
+    } catch {
+      journalTrades = 0;
+    }
+  }
+
   return [
     {
       id: 'calendar',
@@ -466,6 +568,16 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
       id: 'centralBanks',
       hasData: cbCount > 0,
       detail: cbCount > 0 ? `${cbCount} OIS` : 'default',
+    },
+    {
+      id: 'consensus',
+      hasData: consCount > 0,
+      detail: consCount > 0 ? `${consCount} eval` : 'empty',
+    },
+    {
+      id: 'journal',
+      hasData: journalTrades > 0,
+      detail: journalTrades > 0 ? `${journalTrades} trades` : 'empty',
     },
   ];
 }

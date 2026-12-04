@@ -159,10 +159,13 @@ export interface Translations {
       all: string;
       quantDesk: string;
       calendarFilter: string;
+      weeklyScheme: string;
       currencyStrength: string;
       volatility: string;
       calculator: string;
       centralBanks: string;
+      intermarket: string;
+      journal: string;
       consensus: string;
     };
     hubCard1Title: string;
@@ -273,10 +276,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         all: 'Overview',
         quantDesk: 'Quant Desk',
         calendarFilter: 'Calendar',
+        weeklyScheme: 'Weekly Scheme',
         currencyStrength: 'Currency Strength',
         volatility: 'Volatility Matrix',
         calculator: 'Risk Calculator',
         centralBanks: 'Central Bank',
+        intermarket: 'Intermarket',
+        journal: 'Journal',
         consensus: 'Consensus',
       },
       hubCard1Title: 'Kairos Macro Hub (Unified Engine)',
@@ -385,10 +391,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         all: 'Resumen',
         quantDesk: 'Mesa Cuantitativa',
         calendarFilter: 'Calendario',
+        weeklyScheme: 'Esquema Semanal',
         currencyStrength: 'Fuerza de Divisas',
         volatility: 'Matriz de Volatilidad',
         calculator: 'Calculadora de Riesgo',
         centralBanks: 'Banco Central',
+        intermarket: 'Intermercado',
+        journal: 'Diario',
         consensus: 'Consenso',
       },
       hubCard1Title: 'Kairos Macro Hub (Motor Unificado)',

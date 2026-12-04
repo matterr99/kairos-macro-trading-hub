@@ -4,7 +4,17 @@ export type Theme = 'dark' | 'light';
 
 export type NavigationTab = 'console' | 'research' | 'academy' | 'tools';
 
-export type ToolSubTab = 'all' | 'quant-desk' | 'calendar-filter' | 'currency-strength' | 'calculator' | 'central-banks' | 'consensus';
+export type ToolSubTab =
+  | 'all'
+  | 'quant-desk'
+  | 'calendar-filter'
+  | 'weekly-scheme'
+  | 'currency-strength'
+  | 'calculator'
+  | 'central-banks'
+  | 'intermarket'
+  | 'journal'
+  | 'consensus';
 
 export interface ResearchArticle {
   id: string;

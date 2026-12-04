@@ -59,11 +59,16 @@ export function CloudSyncModal({
   const isConfigured = Boolean(cloudSync.config.workerUrl && cloudSync.config.syncToken);
   const isSyncing = cloudSync.status === 'syncing';
 
-  const toolLabels: Record<'calendar' | 'valuation' | 'quantDesk' | 'centralBanks', string> = {
+  const toolLabels: Record<
+    'calendar' | 'valuation' | 'quantDesk' | 'centralBanks' | 'consensus' | 'journal',
+    string
+  > = {
     calendar: isEs ? 'Filtro de Calendario' : 'Calendar Filter',
     valuation: isEs ? 'Valoración + Bloqueo Semanal' : 'Valuation + Prior Week Lock',
     quantDesk: isEs ? 'Quant Desk (5 Pilares)' : 'Quant Desk (5 Pillars)',
     centralBanks: isEs ? 'Overrides Bancos Centrales' : 'Central Bank Overrides',
+    consensus: isEs ? 'Motor de Consenso' : 'Consensus Evaluator',
+    journal: isEs ? 'Diario y Rotación (4 Cuentas)' : 'Trade Journal & Rotation',
   };
 
   const handleTest = async () => {
@@ -165,8 +170,8 @@ export function CloudSyncModal({
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span className="font-mono text-[11px]">
                 {isEs
-                  ? 'Sincronización Activa — Las 4 herramientas están conectadas'
-                  : 'Cloud Sync Active — All 4 calculation apps synced'}
+                  ? 'Sincronización Activa — Las 6 herramientas están conectadas'
+                  : 'Cloud Sync Active — All 6 calculation apps synced'}
               </span>
             </div>
           )}
@@ -291,7 +296,7 @@ export function CloudSyncModal({
           {/* Synced Tools Summary */}
           <div className="border-t border-[var(--line)] pt-4 space-y-2.5">
             <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--ink-muted)]">
-              <span>{isEs ? 'Aplicaciones Conectadas (4)' : 'Connected Calculation Apps (4)'}</span>
+              <span>{isEs ? 'Aplicaciones Conectadas (6)' : 'Connected Calculation Apps (6)'}</span>
               {cloudSync.lastSyncedAt && (
                 <span>
                   {isEs ? 'Último Sync:' : 'Last Synced:'}{' '}
