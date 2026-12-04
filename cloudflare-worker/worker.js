@@ -71,7 +71,7 @@ const ALLOWED_SYNC_KEYS = new Set([
   'forex_dashboard_prev_totals_v1',
   'kairos_sentiment_definer_data',
   'kairos_cb_implied_overrides_v1',
-  'kairos_trade_journal_v1',
+  'kairos_risk_calc_prefs_v1',
   'kairos_consensus_evals_v1',
 ]);
 

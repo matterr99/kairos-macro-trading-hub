@@ -88,16 +88,6 @@ export function getToolCatalog(language: Language): ToolEntry[] {
         ? 'Rendimientos US 2Y/10Y, curva 2s10s, VIX en vivo, petróleo WTI e índice amplio USD con veredicto automático de régimen Risk-On/Off.'
         : 'Live US 2Y & 10Y Treasury yields, 2s10s curve spread, VIX fear gauge, WTI oil, and Broad USD index with automated risk regime verdict.',
       cta: es ? 'Abrir Intermercado' : 'View Yields'
-    },
-    {
-      id: 'journal',
-      tag: es ? 'Ejecución & Fondeo' : 'Prop Rotation',
-      badge: es ? '4 Cuentas · Sync' : '4 Accounts · Sync',
-      title: es ? 'Diario de Trading y Rotación' : 'Trade Journal & Rotation',
-      desc: es
-        ? 'Registro sincronizado en la nube con rotación cíclica de 4 cuentas (Paso 1 2% / Paso 2 0.5–1% A+) y métricas de expectativa.'
-        : 'Cloud-synced execution ledger with cyclical 4-account rotation (Step 1 2% / Funded 0.5–1% A+), weekend guardrails, and R-multiple stats.',
-      cta: es ? 'Abrir Diario' : 'Open Journal'
     }
   ];
 }

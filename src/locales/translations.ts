@@ -165,7 +165,6 @@ export interface Translations {
       calculator: string;
       centralBanks: string;
       intermarket: string;
-      journal: string;
       consensus: string;
     };
     hubCard1Title: string;
@@ -282,7 +281,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         calculator: 'Risk Calculator',
         centralBanks: 'Central Bank',
         intermarket: 'Intermarket',
-        journal: 'Journal',
         consensus: 'Consensus',
       },
       hubCard1Title: 'Kairos Macro Hub (Unified Engine)',
@@ -397,7 +395,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         calculator: 'Calculadora de Riesgo',
         centralBanks: 'Banco Central',
         intermarket: 'Intermercado',
-        journal: 'Diario',
         consensus: 'Consenso',
       },
       hubCard1Title: 'Kairos Macro Hub (Motor Unificado)',

@@ -13,7 +13,6 @@ export type ToolSubTab =
   | 'calculator'
   | 'central-banks'
   | 'intermarket'
-  | 'journal'
   | 'consensus';
 
 export interface ResearchArticle {
@@ -67,6 +66,8 @@ export interface ConsensusEvent {
   status: 'none' | 'green' | 'red';
   dateIso: string;
   dayLabel: string;
+  source?: 'calendar' | 'valuation' | 'sample';
+  valuationSynced?: boolean;
 }
 
 export interface MacroIndicator {

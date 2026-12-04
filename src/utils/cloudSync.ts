@@ -4,7 +4,7 @@ export const SYNCED_STORAGE_KEYS = [
   'forex_dashboard_prev_totals_v1',
   'kairos_sentiment_definer_data',
   'kairos_cb_implied_overrides_v1',
-  'kairos_trade_journal_v1',
+  'kairos_risk_calc_prefs_v1',
   'kairos_consensus_evals_v1',
 ] as const;
 
@@ -65,7 +65,7 @@ export interface PushStateResult {
 }
 
 export interface SyncedToolStatusItem {
-  id: 'calendar' | 'valuation' | 'quantDesk' | 'centralBanks' | 'consensus' | 'journal';
+  id: 'calendar' | 'valuation' | 'quantDesk' | 'centralBanks' | 'consensus' | 'riskCalculator';
   hasData: boolean;
   detail: string;
 }
@@ -265,18 +265,8 @@ function hasMeaningfulValue(key: SyncedStorageKey, raw: string | null): boolean 
         return Object.keys(parsed).length > 0;
       case 'kairos_consensus_evals_v1':
         return Object.values(parsed).some((v) => v === 'green' || v === 'red');
-      case 'kairos_trade_journal_v1': {
-        const hasTrades = Array.isArray(parsed.trades) && parsed.trades.length > 0;
-        const isStep2 = parsed.mode === 'step2';
-        const hasCustomAccounts =
-          Array.isArray(parsed.accounts) &&
-          parsed.accounts.some(
-            (a: { id?: number; name?: string; startingBalance?: number }, idx: number) =>
-              Number(a?.startingBalance) !== 100000 ||
-              (a?.name && a.name !== `Account #${a.id ?? idx + 1}`)
-          );
-        return Boolean(hasTrades || isStep2 || hasCustomAccounts);
-      }
+      case 'kairos_risk_calc_prefs_v1':
+        return typeof parsed.balance === 'number' && Number.isFinite(parsed.balance) && parsed.balance > 0;
       default:
         return true;
     }
@@ -537,14 +527,18 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
     }
   }
 
-  const journalRaw = safeNativeGet('kairos_trade_journal_v1');
-  let journalTrades = 0;
-  if (journalRaw) {
+  const calcRaw = safeNativeGet('kairos_risk_calc_prefs_v1');
+  let calcSavedBalance = 0;
+  let calcSavedCurr = 'USD';
+  if (calcRaw) {
     try {
-      const j = JSON.parse(journalRaw);
-      journalTrades = Array.isArray(j?.trades) ? j.trades.length : 0;
+      const c = JSON.parse(calcRaw);
+      if (typeof c?.balance === 'number' && Number.isFinite(c.balance) && c.balance > 0) {
+        calcSavedBalance = c.balance;
+        if (typeof c?.acctCurr === 'string' && c.acctCurr) calcSavedCurr = c.acctCurr;
+      }
     } catch {
-      journalTrades = 0;
+      calcSavedBalance = 0;
     }
   }
 
@@ -575,9 +569,9 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
       detail: consCount > 0 ? `${consCount} eval` : 'empty',
     },
     {
-      id: 'journal',
-      hasData: journalTrades > 0,
-      detail: journalTrades > 0 ? `${journalTrades} trades` : 'empty',
+      id: 'riskCalculator',
+      hasData: calcSavedBalance > 0,
+      detail: calcSavedBalance > 0 ? `${calcSavedCurr} ${calcSavedBalance.toLocaleString()}` : 'default',
     },
   ];
 }

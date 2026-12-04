@@ -36,14 +36,13 @@ import { CurrencyIndicatorChart } from '../components/CurrencyIndicatorChart';
 import { CentralBankTerminal } from '../components/CentralBankTerminal';
 import { WeeklyEventScheme } from '../components/WeeklyEventScheme';
 import { IntermarketPanel } from '../components/IntermarketPanel';
-import { TradeJournal } from '../components/TradeJournal';
 import { SectionDivider } from '../components/SectionDivider';
 import { ToolGrid } from '../components/ToolGrid';
 import { ToolHeader } from '../components/ToolHeader';
 import { ToolGuide } from '../components/ToolGuide';
 import { SpreadsheetDropZone } from '../components/SpreadsheetDropZone';
 import { getApiBaseUrl } from '../utils/cloudSync';
-import { parseMacroNumber } from '../utils/macroParsing';
+import { parseMacroNumber, getIsoDateDayDiff } from '../utils/macroParsing';
 import {
   formatIndicatorWeight,
   parseIndicatorWeight,
@@ -101,12 +100,73 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     onSubTabChange?.(tab);
   };
 
-  // Risk Calculator state
-  const [calcAcctCurr, setCalcAcctCurr] = useState<string>('USD');
+  // Risk Calculator saved defaults & state
+  const RISK_CALC_PREFS_KEY = 'kairos_risk_calc_prefs_v1';
+  const STANDARD_BALANCE_PRESETS = [5000, 10000, 25000, 50000, 100000, 200000] as const;
+
+  type RiskCalcPrefs = { balance: number; acctCurr: string; riskPct: number };
+  const loadSavedCalcPrefs = (): RiskCalcPrefs | null => {
+    try {
+      const raw = localStorage.getItem(RISK_CALC_PREFS_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        typeof parsed.balance === 'number' &&
+        Number.isFinite(parsed.balance) &&
+        parsed.balance > 0
+      ) {
+        return {
+          balance: parsed.balance,
+          acctCurr: typeof parsed.acctCurr === 'string' && parsed.acctCurr ? parsed.acctCurr : 'USD',
+          riskPct:
+            typeof parsed.riskPct === 'number' && Number.isFinite(parsed.riskPct) && parsed.riskPct > 0
+              ? parsed.riskPct
+              : 1.0,
+        };
+      }
+    } catch {}
+    return null;
+  };
+
+  const [savedCalcPrefs, setSavedCalcPrefs] = useState<RiskCalcPrefs | null>(() => loadSavedCalcPrefs());
+  const [calcDefaultSavedNotice, setCalcDefaultSavedNotice] = useState<boolean>(false);
+  const [calcAcctCurr, setCalcAcctCurr] = useState<string>(() => savedCalcPrefs?.acctCurr || 'USD');
   const [calcPair, setCalcPair] = useState<string>('EURUSD');
-  const [calcBalance, setCalcBalance] = useState<number>(10000);
-  const [calcRiskPct, setCalcRiskPct] = useState<number>(1.0);
+  const [calcBalance, setCalcBalance] = useState<number>(() => savedCalcPrefs?.balance || 10000);
+  const [calcRiskPct, setCalcRiskPct] = useState<number>(() => savedCalcPrefs?.riskPct || 1.0);
   const [calcStopPips, setCalcStopPips] = useState<number>(25);
+
+  const handleSaveCalcDefault = () => {
+    if (!Number.isFinite(calcBalance) || calcBalance <= 0) return;
+    const safeRisk = Number.isFinite(calcRiskPct) && calcRiskPct > 0 ? calcRiskPct : 1.0;
+    const prefs: RiskCalcPrefs = {
+      balance: Number(calcBalance.toFixed(2)),
+      acctCurr: calcAcctCurr,
+      riskPct: Number(safeRisk.toFixed(2)),
+    };
+    try {
+      localStorage.setItem(RISK_CALC_PREFS_KEY, JSON.stringify(prefs));
+    } catch {}
+    setSavedCalcPrefs(prefs);
+    setCalcDefaultSavedNotice(true);
+    setTimeout(() => setCalcDefaultSavedNotice(false), 2500);
+  };
+
+  const handleApplyCalcDefault = () => {
+    if (!savedCalcPrefs) return;
+    setCalcAcctCurr(savedCalcPrefs.acctCurr);
+    setCalcBalance(savedCalcPrefs.balance);
+    setCalcRiskPct(savedCalcPrefs.riskPct);
+  };
+
+  const handleClearCalcDefault = () => {
+    try {
+      localStorage.removeItem(RISK_CALC_PREFS_KEY);
+    } catch {}
+    setSavedCalcPrefs(null);
+  };
 
   // Central Banks state
   const [ratesData, setRatesData] = useState<Record<string, CentralBankTerminalItem>>(() => {
@@ -200,6 +260,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     return {};
   });
   const [consensusSearch, setConsensusSearch] = useState<string>('');
+  const [consensusViewMode, setConsensusViewMode] = useState<'auto' | 'weekly' | 'valuation'>('auto');
+  const [recentlyEditedValuationSlots, setRecentlyEditedValuationSlots] = useState<Record<string, number>>({});
   const consensusMountedRef = useRef<boolean>(false);
 
   useEffect(() => {
@@ -215,60 +277,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       }
     } catch {}
   }, [consensusEvals]);
-
-  const { consensusList, isConsensusFromCalendar } = useMemo(() => {
-    const calendarRows: ConsensusEvent[] = [];
-    try {
-      const calRaw = localStorage.getItem('kairos_macro_engine_state_v16');
-      if (calRaw) {
-        const cal = JSON.parse(calRaw);
-        const daysData = (cal && cal.daysData) || {};
-        for (const [dayKey, arr] of Object.entries(daysData)) {
-          if (!Array.isArray(arr)) continue;
-          arr.forEach((ev: { time?: string; ccy?: string; event?: string; actual?: string; forecast?: string; previous?: string }, idx: number) => {
-            const title = String(ev.event || '').trim();
-            const ccy = String(ev.ccy || '').toUpperCase().trim();
-            if (!title || !ccy) return;
-            const id = `cal_${dayKey}_${ccy}_${idx}`;
-            const act = parseMacroNumber(ev.actual);
-            const fcst = parseMacroNumber(ev.forecast);
-            let autoStatus: 'none' | 'green' | 'red' = 'none';
-            if (act !== null && fcst !== null) {
-              const relEps = Math.max(1e-6, Math.abs(fcst) * 1e-6);
-              if (Math.abs(act - fcst) > relEps) {
-                const isInv = /unemployment|desempleo|jobless|claimant|solicitudes/i.test(title);
-                const better = isInv ? act < fcst : act > fcst;
-                autoStatus = better ? 'green' : 'red';
-              }
-            }
-            calendarRows.push({
-              id,
-              time: String(ev.time || '—'),
-              country: ccy,
-              indicator: title,
-              consensus: String(ev.forecast || '—'),
-              range: String(ev.actual ? `Act: ${ev.actual}` : 'Pending'),
-              prior: String(ev.previous || '—'),
-              status: consensusEvals[id] !== undefined ? consensusEvals[id] : autoStatus,
-              dateIso: dayKey,
-              dayLabel: dayKey.split(',')[0] || dayKey,
-            });
-          });
-        }
-      }
-    } catch {}
-
-    if (calendarRows.length > 0) {
-      return { consensusList: calendarRows, isConsensusFromCalendar: true };
-    }
-    return {
-      consensusList: INITIAL_CONSENSUS_EVENTS.map((e) => ({
-        ...e,
-        status: consensusEvals[e.id] !== undefined ? consensusEvals[e.id] : e.status,
-      })),
-      isConsensusFromCalendar: false,
-    };
-  }, [consensusEvals, activeTab]);
 
   // Currency Strength state (v3: Normalized ±20 Weighted Model aligned with Excel & Macro CEF.pdf)
   const [currencyIndicators, setCurrencyIndicators] = useState<Record<string, MacroIndicator[]>>(() => {
@@ -661,6 +669,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
   });
 
   const updateIndicatorValue = (curr: string, idx: number, field: 'date' | 'previous' | 'forecast' | 'actual', rawVal: string) => {
+    let parsedFieldVal: number | null = null;
     setCurrencyIndicators((prev) => {
       const currentList = [...(prev[curr] || [])];
       const item = { ...currentList[idx] };
@@ -668,7 +677,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       if (field === 'date') {
         item.date = rawVal;
       } else {
-        item[field] = parseInputValue(rawVal, item.type, item.name);
+        parsedFieldVal = parseInputValue(rawVal, item.type, item.name);
+        item[field] = parsedFieldVal;
       }
 
       currentList[idx] = item;
@@ -677,6 +687,19 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         [curr]: currentList,
       };
     });
+
+    if (field === 'actual') {
+      const slotKey = `${curr}:${idx}`;
+      setRecentlyEditedValuationSlots((prev) => {
+        if (parsedFieldVal !== null && !Number.isNaN(parsedFieldVal)) {
+          return { ...prev, [slotKey]: Date.now() };
+        }
+        if (!(slotKey in prev)) return prev;
+        const next = { ...prev };
+        delete next[slotKey];
+        return next;
+      });
+    }
   };
 
   const validateAppData = (data: any): boolean => {
@@ -1298,6 +1321,286 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
     return null;
   };
+
+  // Linked Consensus List: merges Calendar Filter weekly schedule with mid-week Valuation Tool releases
+  const {
+    consensusList,
+    consensusSource,
+    valuationEnrichedCount,
+    hasCalendarData,
+    hasValuationData,
+  } = useMemo(() => {
+    const INVERSE_TYPES = new Set([
+      'UNEMP_RATE',
+      'EUR_UNEMP_FIXED',
+      'GBP_CLAIMANT',
+      'GER_UNEMP_CHANGE',
+      'CHF_UNEMP_CHANGE',
+    ]);
+    const isInverseTitle = (title: string) =>
+      /unemployment|desempleo|jobless|claimant|solicitudes/i.test(title);
+
+    const evaluateFormattedSurprise = (
+      actualText: string,
+      forecastText: string,
+      inverse: boolean
+    ): 'none' | 'green' | 'red' => {
+      const act = parseMacroNumber(actualText);
+      const fcst = parseMacroNumber(forecastText);
+      if (act === null || fcst === null) return 'none';
+      const relEps = Math.max(1e-6, Math.abs(fcst) * 1e-6);
+      if (Math.abs(act - fcst) <= relEps) return 'none';
+      const better = inverse ? act < fcst : act > fcst;
+      return better ? 'green' : 'red';
+    };
+
+    const calendarRows: ConsensusEvent[] = [];
+    let enrichedCount = 0;
+
+    try {
+      const calRaw = localStorage.getItem('kairos_macro_engine_state_v16');
+      if (calRaw) {
+        const cal = JSON.parse(calRaw);
+        const daysData = (cal && cal.daysData) || {};
+        for (const [dayKey, arr] of Object.entries(daysData)) {
+          if (!Array.isArray(arr)) continue;
+          const calIso = formatSpreadsheetDate(dayKey);
+
+          arr.forEach((ev: { time?: string; ccy?: string; event?: string; actual?: string; forecast?: string; previous?: string }, idx: number) => {
+            const title = String(ev.event || '').trim();
+            const rawCcy = String(ev.ccy || '').toUpperCase().trim();
+            if (!title || !rawCcy) return;
+
+            const id = `cal_${dayKey}_${rawCcy}_${idx}`;
+            const normCcy = normalizeCurrencyCode(rawCcy) || rawCcy;
+            const valLookupCcy =
+              (['CN', 'CNH', 'CNY'].includes(rawCcy) || normCcy === 'CNH') && /pmi|ppi/i.test(title)
+                ? 'AUD'
+                : normCcy;
+
+            const valList = currencyIndicators[valLookupCcy] || [];
+            const matchedIdx = findIndicatorIndex(valLookupCcy, title, valList, rawCcy);
+            const matchedInd = matchedIdx !== -1 ? valList[matchedIdx] : null;
+
+            let displayForecast = String(ev.forecast || '').trim();
+            let displayPrior = String(ev.previous || '').trim();
+            let rawActual = String(ev.actual || '').trim();
+            let valuationSynced = false;
+            let inverse = isInverseTitle(title);
+
+            if (matchedInd) {
+              if (INVERSE_TYPES.has(matchedInd.type)) inverse = true;
+              const valHasActual =
+                matchedInd.actual !== null &&
+                matchedInd.actual !== undefined &&
+                !Number.isNaN(matchedInd.actual);
+              const indIso = formatSpreadsheetDate(matchedInd.date);
+              const dayDiff = getIsoDateDayDiff(calIso, indIso);
+              const isDateAligned = dayDiff !== null && dayDiff <= 2;
+              const isManuallyEdited = Boolean(recentlyEditedValuationSlots[`${valLookupCcy}:${matchedIdx}`]);
+
+              if (valHasActual && (isDateAligned || isManuallyEdited)) {
+                const formattedValActual = formatIndicatorDisplay(matchedInd.actual, matchedInd.type);
+                if (formattedValActual) {
+                  rawActual = formattedValActual;
+                  valuationSynced = true;
+                  enrichedCount++;
+                  if (!displayForecast || displayForecast === '—' || displayForecast === '-') {
+                    if (
+                      matchedInd.forecast !== null &&
+                      matchedInd.forecast !== undefined &&
+                      !Number.isNaN(matchedInd.forecast) &&
+                      !isPlaceholderZeroForecast(matchedInd)
+                    ) {
+                      displayForecast = formatIndicatorDisplay(matchedInd.forecast, matchedInd.type);
+                    }
+                  }
+                  if (!displayPrior || displayPrior === '—' || displayPrior === '-') {
+                    if (
+                      matchedInd.previous !== null &&
+                      matchedInd.previous !== undefined &&
+                      !Number.isNaN(matchedInd.previous)
+                    ) {
+                      displayPrior = formatIndicatorDisplay(matchedInd.previous, matchedInd.type);
+                    }
+                  }
+                }
+              }
+            }
+
+            let autoStatus: 'none' | 'green' | 'red' = 'none';
+            if (valuationSynced && matchedInd) {
+              const hasInternalForecast =
+                matchedInd.forecast !== null &&
+                matchedInd.forecast !== undefined &&
+                !Number.isNaN(matchedInd.forecast) &&
+                !isPlaceholderZeroForecast(matchedInd);
+              if (
+                hasInternalForecast &&
+                matchedInd.actual !== null &&
+                matchedInd.actual !== undefined &&
+                !Number.isNaN(matchedInd.actual)
+              ) {
+                const diff = matchedInd.actual - (matchedInd.forecast as number);
+                const relEps = Math.max(1e-6, Math.abs(matchedInd.forecast as number) * 1e-6);
+                if (Math.abs(diff) > relEps) {
+                  const better = inverse ? diff < 0 : diff > 0;
+                  autoStatus = better ? 'green' : 'red';
+                }
+              } else {
+                autoStatus = evaluateFormattedSurprise(rawActual, displayForecast, inverse);
+              }
+            } else {
+              autoStatus = evaluateFormattedSurprise(rawActual, displayForecast, inverse);
+            }
+
+            calendarRows.push({
+              id,
+              time: String(ev.time || '—'),
+              country: rawCcy,
+              indicator: title,
+              consensus: displayForecast || '—',
+              range: rawActual ? `Act: ${rawActual}` : 'Pending',
+              prior: displayPrior || '—',
+              status: consensusEvals[id] !== undefined ? consensusEvals[id] : autoStatus,
+              dateIso: calIso || dayKey,
+              dayLabel: dayKey.split(',')[0] || dayKey,
+              source: 'calendar',
+              valuationSynced,
+            });
+          });
+        }
+      }
+    } catch {}
+
+    const valuationRows: ConsensusEvent[] = [];
+    for (const ccy of ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF']) {
+      const list = currencyIndicators[ccy] || [];
+      list.forEach((ind, idx) => {
+        const slug = ind.name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+        const id = `val_${ccy}_${idx}_${slug}`;
+        const hasFcst =
+          ind.forecast !== null &&
+          ind.forecast !== undefined &&
+          !Number.isNaN(ind.forecast) &&
+          !isPlaceholderZeroForecast(ind);
+        const fcstStr = hasFcst ? formatIndicatorDisplay(ind.forecast, ind.type) : '—';
+        const actStr =
+          ind.actual !== null && ind.actual !== undefined && !Number.isNaN(ind.actual)
+            ? formatIndicatorDisplay(ind.actual, ind.type)
+            : '';
+        const prevStr =
+          ind.previous !== null && ind.previous !== undefined && !Number.isNaN(ind.previous)
+            ? formatIndicatorDisplay(ind.previous, ind.type)
+            : '—';
+
+        let autoStatus: 'none' | 'green' | 'red' = 'none';
+        if (actStr && hasFcst) {
+          const inverse = INVERSE_TYPES.has(ind.type) || isInverseTitle(ind.name);
+          const diff = (ind.actual as number) - (ind.forecast as number);
+          const relEps = Math.max(1e-6, Math.abs(ind.forecast as number) * 1e-6);
+          if (Math.abs(diff) > relEps) {
+            autoStatus = (inverse ? diff < 0 : diff > 0) ? 'green' : 'red';
+          }
+        } else if (actStr) {
+          const evalRes = evaluateIndicator(ind);
+          if (evalRes.score > 0) autoStatus = 'green';
+          else if (evalRes.score < 0) autoStatus = 'red';
+        }
+
+        const normDate = formatSpreadsheetDate(ind.date) || ind.date || '';
+        valuationRows.push({
+          id,
+          time: (ind.time || '—').slice(0, 5),
+          country: ccy,
+          indicator: ind.name,
+          consensus: fcstStr || '—',
+          range: actStr ? `Act: ${actStr}` : 'Pending',
+          prior: prevStr || '—',
+          status: consensusEvals[id] !== undefined ? consensusEvals[id] : autoStatus,
+          dateIso: normDate,
+          dayLabel: normDate || '—',
+          source: 'valuation',
+          valuationSynced: true,
+        });
+      });
+    }
+    valuationRows.sort(
+      (a, b) =>
+        b.dateIso.localeCompare(a.dateIso) ||
+        a.country.localeCompare(b.country) ||
+        a.indicator.localeCompare(b.indicator)
+    );
+
+    const hasValStored =
+      Boolean(localStorage.getItem('forex_dashboard_data_v3')) ||
+      Object.keys(recentlyEditedValuationSlots).length > 0;
+    const hasCal = calendarRows.length > 0;
+
+    if (consensusViewMode === 'valuation') {
+      return {
+        consensusList: valuationRows,
+        consensusSource: 'valuation' as const,
+        valuationEnrichedCount: enrichedCount,
+        hasCalendarData: hasCal,
+        hasValuationData: hasValStored || valuationRows.length > 0,
+      };
+    }
+
+    if (consensusViewMode === 'weekly') {
+      if (hasCal) {
+        return {
+          consensusList: calendarRows,
+          consensusSource: 'calendar' as const,
+          valuationEnrichedCount: enrichedCount,
+          hasCalendarData: true,
+          hasValuationData: hasValStored || valuationRows.length > 0,
+        };
+      }
+      return {
+        consensusList: INITIAL_CONSENSUS_EVENTS.map((e) => ({
+          ...e,
+          status: consensusEvals[e.id] !== undefined ? consensusEvals[e.id] : e.status,
+          source: 'sample' as const,
+        })),
+        consensusSource: 'sample' as const,
+        valuationEnrichedCount: 0,
+        hasCalendarData: false,
+        hasValuationData: hasValStored || valuationRows.length > 0,
+      };
+    }
+
+    // 'auto' mode
+    if (hasCal) {
+      return {
+        consensusList: calendarRows,
+        consensusSource: 'calendar' as const,
+        valuationEnrichedCount: enrichedCount,
+        hasCalendarData: true,
+        hasValuationData: hasValStored || valuationRows.length > 0,
+      };
+    }
+    if (hasValStored) {
+      return {
+        consensusList: valuationRows,
+        consensusSource: 'valuation' as const,
+        valuationEnrichedCount: 0,
+        hasCalendarData: false,
+        hasValuationData: true,
+      };
+    }
+    return {
+      consensusList: INITIAL_CONSENSUS_EVENTS.map((e) => ({
+        ...e,
+        status: consensusEvals[e.id] !== undefined ? consensusEvals[e.id] : e.status,
+        source: 'sample' as const,
+      })),
+      consensusSource: 'sample' as const,
+      valuationEnrichedCount: 0,
+      hasCalendarData: false,
+      hasValuationData: valuationRows.length > 0,
+    };
+  }, [consensusEvals, activeTab, currencyIndicators, recentlyEditedValuationSlots, consensusViewMode]);
 
   // 3. Normalizes Imp. (Importance): Maps "High", "Med", "Low" or star counts (1, 2, 3) to numerical weights (5.0, 4.0, 3.0)
   const normalizeImportance = (imp: any): string => {
@@ -2573,7 +2876,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               { id: 'calculator', label: t.tools.subTabs.calculator },
               { id: 'central-banks', label: t.tools.subTabs.centralBanks },
               { id: 'intermarket', label: t.tools.subTabs.intermarket },
-              { id: 'journal', label: t.tools.subTabs.journal },
               { id: 'consensus', label: t.tools.subTabs.consensus },
             ].map((tab) => (
               (tab as any).isExternal ? (
@@ -2620,7 +2922,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           <SectionDivider label={language === 'es' ? '// DIVISIÓN 01 • DEFINIDOR DE SENTIMIENTO DE DIVISAS (5 PILARES)' : '// DIVISION 01 • CURRENCY SENTIMENT DEFINER (5 PILLARS)'} />
           <QuantDesk
             onReturnToHub={() => handleTabSwitch('all')}
-            onLogToJournal={() => handleTabSwitch('journal')}
             language={language}
           />
         </div>
@@ -3210,13 +3511,13 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             steps={
               language === 'es'
                 ? [
-                    'Elige la divisa de tu cuenta, el par FX y tu saldo actual.',
-                    'Usa los botones rápidos (0.5%, 1.0% Fondeada o 2.0% Paso 1) e ingresa tu Stop Loss en pips.',
+                    'Elige la divisa, el par FX y un saldo estándar (o guarda tu saldo predeterminado).',
+                    'Usa los botones rápidos (0.5%, 1.0%, 1.5% o 2.0%) e ingresa tu Stop Loss en pips.',
                     'Copia el tamaño en Lotes y verifica tus objetivos de beneficio 1:2 / 1:3.',
                   ]
                 : [
-                    'Select your account currency, FX pair, and current account balance.',
-                    'Tap a risk preset (0.5% / 1.0% Funded or 2.0% Step 1) and enter your Stop Loss in pips.',
+                    'Select your currency, FX pair, and a standard balance (or save a predetermined default).',
+                    'Tap a risk preset (0.5% / 1.0% / 1.5% / 2.0%) and enter your Stop Loss in pips.',
                     'Use the Recommended Position Size and review the 1:2 / 1:3 profit projections.',
                   ]
             }
@@ -3266,13 +3567,69 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[11px] text-[var(--ink-muted)] uppercase tracking-[0.06em]">Account Balance ({calcAcctCurr})</label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[11px] text-[var(--ink-muted)] uppercase tracking-[0.06em]">
+                      Account Balance ({calcAcctCurr})
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleSaveCalcDefault}
+                      disabled={!calcBalance || calcBalance <= 0}
+                      className="px-2 py-0.5 rounded-[2px] text-[10px] font-semibold uppercase tracking-wider border border-[var(--line-strong)] bg-[var(--surface-2)] hover:bg-[var(--surface-hover)] text-[var(--accent)] cursor-pointer transition-colors disabled:opacity-40"
+                    >
+                      {calcDefaultSavedNotice
+                        ? language === 'es'
+                          ? 'Default Guardado ✓'
+                          : 'Saved as Default ✓'
+                        : language === 'es'
+                        ? 'Guardar Predeterminado'
+                        : 'Save as Default'}
+                    </button>
+                  </div>
                   <input
                     type="number"
                     value={calcBalance}
                     onChange={(e) => setCalcBalance(parseFloat(e.target.value) || 0)}
                     className="w-full h-10 rounded-[2px] bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink)] text-xs px-3 outline-none focus:border-[var(--accent)] tabular-nums"
                   />
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {STANDARD_BALANCE_PRESETS.map((bal) => (
+                      <button
+                        key={bal}
+                        type="button"
+                        onClick={() => setCalcBalance(bal)}
+                        className={`px-2 py-1 rounded-[2px] text-[10px] font-semibold border cursor-pointer transition-colors tabular-nums ${
+                          calcBalance === bal
+                            ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)]'
+                            : 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--line)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        {CURRENCY_SYMBOLS[calcAcctCurr] || ''}
+                        {bal / 1000}K
+                      </button>
+                    ))}
+                  </div>
+                  {savedCalcPrefs && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={handleApplyCalcDefault}
+                        className="text-[var(--accent)] hover:underline cursor-pointer text-left"
+                      >
+                        {language === 'es' ? 'Predeterminado:' : 'Saved Default:'}{' '}
+                        {CURRENCY_SYMBOLS[savedCalcPrefs.acctCurr] || ''}
+                        {savedCalcPrefs.balance.toLocaleString()} {savedCalcPrefs.acctCurr} ·{' '}
+                        {savedCalcPrefs.riskPct}%
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleClearCalcDefault}
+                        className="text-[var(--ink-faint)] hover:text-[#EF4444] cursor-pointer uppercase"
+                      >
+                        {language === 'es' ? 'Borrar' : 'Clear'}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -3288,6 +3645,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                     {[
                       { pct: 0.5, label: '0.5% Funded' },
                       { pct: 1.0, label: '1.0% Funded' },
+                      { pct: 1.5, label: '1.5%' },
                       { pct: 2.0, label: '2.0% Step 1' },
                     ].map((preset) => (
                       <button
@@ -3396,14 +3754,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         </div>
       )}
 
-      {/* SUB-VIEW: TRADE JOURNAL & ROTATION */}
-      {activeTab === 'journal' && (
-        <div className="w-full space-y-0">
-          <SectionDivider label={language === 'es' ? '// DIVISIÓN 06 • DIARIO DE TRADING Y ROTACIÓN' : '// DIVISION 06 • TRADE JOURNAL & ROTATION'} />
-          <TradeJournal language={language} onReturnToHub={() => handleTabSwitch('all')} />
-        </div>
-      )}
-
       {/* SUB-VIEW: CONSENSUS ENGINE */}
       {activeTab === 'consensus' && (
         <div className="w-full space-y-0">
@@ -3413,28 +3763,67 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             eyebrow="EXPECTATIONS MATRIX"
             tags={[
               'BEAT / MISS',
-              isConsensusFromCalendar
+              consensusSource === 'calendar' && valuationEnrichedCount > 0
+                ? language === 'es'
+                  ? 'CALENDARIO + VALORACIÓN'
+                  : 'CALENDAR + VALUATION'
+                : consensusSource === 'calendar'
                 ? language === 'es'
                   ? 'DESDE CALENDARIO'
                   : 'LIVE FROM CALENDAR'
+                : consensusSource === 'valuation'
+                ? language === 'es'
+                  ? 'DESDE VALORACIÓN'
+                  : 'LIVE FROM VALUATION'
                 : language === 'es'
                 ? 'DATOS DE MUESTRA'
                 : 'SAMPLE DATA',
+              ...(consensusSource === 'calendar' && valuationEnrichedCount > 0
+                ? [`${valuationEnrichedCount} VAL SYNCED`]
+                : []),
             ]}
             title={language === 'es' ? 'Motor de Consenso y Reacción' : 'Consensus Filter Hub'}
             subtitle={
               language === 'es'
-                ? 'Filtros interactivos de expectativas, bandas de pronóstico de consenso y evaluación persistente BEAT / MISS sincronizada con tu calendario.'
-                : 'Interactive expectation filters, consensus forecast bands, and persistent BEAT / MISS evaluation linked to your weekly calendar.'
+                ? 'Filtros interactivos de expectativas, bandas de pronóstico de consenso y evaluación BEAT / MISS sincronizada con tu calendario semanal y actualizaciones en vivo de Valoración.'
+                : 'Interactive expectation filters, consensus forecast bands, and persistent BEAT / MISS evaluation linked to your weekly calendar and mid-week Valuation updates.'
             }
             actions={
-              <input
-                type="text"
-                value={consensusSearch}
-                onChange={(e) => setConsensusSearch(e.target.value)}
-                placeholder={language === 'es' ? 'Buscar indicador...' : 'Search indicator...'}
-                className="w-full sm:w-64 h-9 rounded-[2px] bg-[var(--surface)] border border-[var(--line)] focus:border-[var(--accent)] text-[var(--ink)] placeholder:text-[var(--ink-muted)] text-xs px-3 outline-none font-mono transition-colors"
-              />
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div className="inline-flex rounded-[2px] border border-[var(--line-strong)] overflow-hidden h-9 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setConsensusViewMode('weekly')}
+                    disabled={!hasCalendarData && consensusSource === 'sample'}
+                    className={`px-3 text-[10px] font-mono font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
+                      consensusSource === 'calendar' || (consensusViewMode === 'weekly' && consensusSource === 'sample')
+                        ? 'bg-[var(--ink)] text-[var(--bg)]'
+                        : 'bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {language === 'es' ? 'Semana + Val' : 'Weekly + Val'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConsensusViewMode('valuation')}
+                    disabled={!hasValuationData}
+                    className={`px-3 text-[10px] font-mono font-semibold uppercase tracking-wider cursor-pointer border-l border-[var(--line)] transition-colors ${
+                      consensusSource === 'valuation'
+                        ? 'bg-[var(--ink)] text-[var(--bg)]'
+                        : 'bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {language === 'es' ? 'Valoración Live' : 'Valuation Live'}
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={consensusSearch}
+                  onChange={(e) => setConsensusSearch(e.target.value)}
+                  placeholder={language === 'es' ? 'Buscar indicador...' : 'Search indicator...'}
+                  className="w-full sm:w-56 h-9 rounded-[2px] bg-[var(--surface)] border border-[var(--line)] focus:border-[var(--accent)] text-[var(--ink)] placeholder:text-[var(--ink-muted)] text-xs px-3 outline-none font-mono transition-colors"
+                />
+              </div>
             }
           />
           <ToolGuide
@@ -3442,20 +3831,20 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             title={language === 'es' ? 'Motor de Consenso' : 'Consensus Filter Hub'}
             whatItDoes={
               language === 'es'
-                ? 'Muestra los eventos de tu semana junto al Consenso y Anterior para marcar rápidamente si salieron mejor (BEAT) o peor (MISS) de lo esperado.'
-                : 'Lists your weekly economic events side-by-side with Consensus and Prior prints, auto-tagging BEAT/MISS when Actual releases and saving manual evaluations.'
+                ? 'Combina tu calendario semanal con las actualizaciones de la herramienta de Valoración: al actualizar un dato real en Valoración durante la semana, el resultado BEAT/MISS se actualiza aquí automáticamente.'
+                : 'Links your Monday Calendar Filter schedule with mid-week Valuation Tool updates: whenever you upload or edit an Actual print in Valuation, matching weekly rows update BEAT/MISS automatically.'
             }
             steps={
               language === 'es'
                 ? [
-                    'Carga tu semana en el Filtro de Calendario para que aparezcan aquí tus eventos reales.',
-                    'Haz clic en el botón EVALUATE de cualquier fila para alternar BEAT / MISS.',
-                    'Tus evaluaciones se guardan y sincronizan automáticamente entre dispositivos.',
+                    'Carga tu semana el lunes en el Filtro de Calendario.',
+                    'Al actualizar datos durante la semana en Valoración, Consenso los sincroniza automáticamente (etiqueta VAL) — o cambia a "Valoración Live" para ver los 80+ indicadores.',
+                    'Haz clic en el botón EVALUATE de cualquier fila para fijar manualmente BEAT / MISS.',
                   ]
                 : [
-                    'Load your week in Calendar Filter to populate real weekly releases automatically.',
-                    'Click any row’s button to cycle EVALUATE → BEAT → MISS.',
-                    'Evaluations persist in storage and sync automatically across your devices.',
+                    'Load your week on Monday in Calendar Filter.',
+                    'Update Actuals mid-week inside Valuation — matching events auto-update here (marked VAL), or switch to "Valuation Live" to view all G10 indicators.',
+                    'Click any row’s button to manually override EVALUATE → BEAT → MISS.',
                   ]
             }
             keyRule={
@@ -3509,7 +3898,23 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                       <td className="p-3.5 font-semibold text-[var(--accent)]">{e.country}</td>
                       <td className="p-3.5 font-sans font-medium text-[var(--ink)]">{e.indicator}</td>
                       <td className="p-3.5 text-center text-[var(--ink)] font-semibold tabular-nums">{e.consensus}</td>
-                      <td className="p-3.5 text-center text-[var(--ink-muted)] tabular-nums">{e.range}</td>
+                      <td className="p-3.5 text-center text-[var(--ink-muted)] tabular-nums">
+                        <div className="inline-flex items-center justify-center gap-1.5">
+                          <span>{e.range}</span>
+                          {e.valuationSynced && e.source === 'calendar' && (
+                            <span
+                              title={
+                                language === 'es'
+                                  ? 'Actualizado automáticamente desde Herramienta de Valoración'
+                                  : 'Auto-updated from Valuation Tool'
+                              }
+                              className="px-1 py-0.5 rounded-[2px] text-[9px] font-bold uppercase tracking-wider bg-[#3B82F6]/15 text-[var(--accent)] border border-[#3B82F6]/30"
+                            >
+                              VAL
+                            </span>
+                          )}
+                        </div>
+                      </td>
                       <td className="p-3.5 text-center text-[var(--ink-muted)] tabular-nums">{e.prior}</td>
                       <td className="p-3.5 text-center pr-5">
                         <button

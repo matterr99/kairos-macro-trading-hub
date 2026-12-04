@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { FileText, Download, Upload, RotateCcw, Sparkles, BookOpen } from 'lucide-react';
+import { FileText, Download, Upload, RotateCcw, Sparkles } from 'lucide-react';
 import { Language } from '../types';
 import { ToolHeader } from './ToolHeader';
 import { ToolGuide } from './ToolGuide';
@@ -7,11 +7,9 @@ import { G10_CENTRAL_BANK_CONFIGS } from '../utils/centralBankUtils';
 import { readStoredValuationTotals } from '../utils/valuationScoring';
 import { CB_LIVE_RATES_CACHE_KEY } from '../hooks/useCentralBankRates';
 import { INTERMARKET_CACHE_KEY } from '../hooks/useIntermarketData';
-import { JOURNAL_DRAFT_SESSION_KEY } from './TradeJournal';
 
 interface QuantDeskProps {
   onReturnToHub: () => void;
-  onLogToJournal?: () => void;
   language?: Language;
 }
 
@@ -31,7 +29,7 @@ interface PillarsState {
 
 const G10_CURRENCIES = ['EUR', 'USD', 'GBP', 'AUD', 'NZD', 'CAD', 'CHF', 'JPY'];
 
-export function QuantDesk({ onReturnToHub, onLogToJournal, language = 'en' }: QuantDeskProps) {
+export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   const isEs = language === 'es';
   const [autoFillNotice, setAutoFillNotice] = useState<string | null>(null);
 
@@ -407,38 +405,6 @@ export function QuantDesk({ onReturnToHub, onLogToJournal, language = 'en' }: Qu
     setTimeout(() => setAutoFillNotice(null), 4000);
   };
 
-  const handleLogToJournal = () => {
-    const dir: 'BUY' | 'SELL' =
-      step1Direction === 'sell'
-        ? 'SELL'
-        : step1Direction === 'buy'
-        ? 'BUY'
-        : pillars.p5 === 'sell'
-        ? 'SELL'
-        : 'BUY';
-    const mappedModel =
-      executionModel === 'standard_principal'
-        ? 'standard'
-        : executionModel === 'standard_secondary'
-        ? 'secondary'
-        : 'news';
-    const grade = isAPlus ? 'A+' : isApproved ? 'A' : 'B';
-    const draft = {
-      pair: `${baseCurrency}${quoteCurrency}`,
-      direction: dir,
-      model: mappedModel,
-      grade,
-      accountMode: accountMode === 'funded' ? 'step2' : 'step1',
-      notes: [noteCB, p5Notes, p4Notes, noteGeo].filter(Boolean).join(' | ').slice(0, 220),
-    };
-    try {
-      sessionStorage.setItem(JOURNAL_DRAFT_SESSION_KEY, JSON.stringify(draft));
-    } catch {
-      // ignore
-    }
-    onLogToJournal?.();
-  };
-
   const handleSwapCurrencies = () => {
     const invertDir = (val: 'buy' | 'sell' | 'neutral'): 'buy' | 'sell' | 'neutral' =>
       val === 'buy' ? 'sell' : val === 'sell' ? 'buy' : 'neutral';
@@ -680,12 +646,12 @@ export function QuantDesk({ onReturnToHub, onLogToJournal, language = 'en' }: Qu
               ? [
                   'Elige el par Base/Cotizada o haz clic en "Auto-Fill desde Valoración y BC".',
                   'Registra los eventos recientes (P1) y ajusta los pilares restantes (P2–P5).',
-                  'Verifica el Checklist Pre-Trade y pulsa "Registrar en Diario →" antes de ejecutar.',
+                  'Verifica el Checklist Pre-Trade de 5 puntos antes de ejecutar tu entrada.',
                 ]
               : [
                   'Select your Base/Quote pair and click "Auto-Fill from Valuation & CB".',
                   'Add recent Tier-1 event catalysts (P1) and confirm SSI & Risk alignment (P2–P4).',
-                  'Complete the 5-point Pre-Trade Gate and click "Log Setup to Journal →".',
+                  'Complete the 5-point Pre-Trade Gate before executing your entry.',
                 ]
           }
           keyRule={
@@ -1598,16 +1564,6 @@ export function QuantDesk({ onReturnToHub, onLogToJournal, language = 'en' }: Qu
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              {onLogToJournal && (
-                <button
-                  type="button"
-                  onClick={handleLogToJournal}
-                  className="bg-[var(--surface-2)] hover:bg-[var(--surface-hover)] text-[var(--ink)] border border-[var(--line-strong)] px-4 py-2.5 rounded-sm text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer"
-                >
-                  <BookOpen size={14} className="text-[var(--accent)]" />
-                  <span>{isEs ? 'Registrar en Diario →' : 'Log Setup to Journal →'}</span>
-                </button>
-              )}
               <button 
                 onClick={handlePrint}
                 className="bg-[var(--accent)] hover:bg-[var(--ink)] text-[var(--bg)] px-6 py-2.5 rounded-sm text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer"

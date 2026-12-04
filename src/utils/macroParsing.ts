@@ -107,3 +107,19 @@ export function formatCanonicalFxPair(
   }
   return { pair: `${weak}/${strong}`, bias: 'BEARISH' };
 }
+
+export function getIsoDateDayDiff(
+  isoA: string | null | undefined,
+  isoB: string | null | undefined
+): number | null {
+  if (!isoA || !isoB) return null;
+  const matchA = String(isoA).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const matchB = String(isoB).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!matchA || !matchB) return null;
+
+  const utcA = Date.UTC(Number(matchA[1]), Number(matchA[2]) - 1, Number(matchA[3]));
+  const utcB = Date.UTC(Number(matchB[1]), Number(matchB[2]) - 1, Number(matchB[3]));
+  if (!Number.isFinite(utcA) || !Number.isFinite(utcB)) return null;
+
+  return Math.abs(Math.round((utcA - utcB) / 86400000));
+}
