@@ -4,12 +4,45 @@ import { Language, Theme } from '../types';
 interface TickerTapeProps {
   language?: Language;
   theme?: Theme;
+  paused?: boolean;
 }
 
-export function TickerTape({ language = 'en', theme = 'dark' }: TickerTapeProps) {
+export function TickerTape({ language = 'en', theme = 'dark', paused = false }: TickerTapeProps) {
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [isTabHidden, setIsTabHidden] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false
+  );
+  const [isInViewport, setIsInViewport] = useState<boolean>(true);
   const isLight = theme === 'light';
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleVisibility = () => {
+      setIsTabHidden(document.visibilityState === 'hidden');
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
+
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setIsInViewport(entry.isIntersecting);
+        }
+      },
+      { rootMargin: '120px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const shouldSuspendPaint = paused || isTabHidden || !isInViewport;
 
   useEffect(() => {
     let isMounted = true;
@@ -76,15 +109,19 @@ export function TickerTape({ language = 'en', theme = 'dark' }: TickerTapeProps)
 
   return (
     <div
+      ref={wrapperRef}
       style={{ colorScheme: isLight ? 'light' : 'dark' }}
-      className={`w-full h-[46px] flex items-center border-b select-none overflow-hidden relative z-10 transition-colors ${
+      className={`w-full h-[46px] flex items-center border-b select-none overflow-hidden relative z-10 [contain:layout_style_paint] transition-colors ${
         isLight
           ? 'bg-[#FFFFFF] border-slate-900/10 text-[#0B0E11]'
           : 'bg-[#131722] border-white/[0.08] text-[#F0F3F6]'
       }`}
     >
       <div
-        className={`tradingview-widget-container w-full h-[46px] ${loadFailed ? 'hidden' : ''}`}
+        className={`tradingview-widget-container w-full h-[46px] ${loadFailed ? 'hidden' : ''} ${
+          shouldSuspendPaint ? 'invisible pointer-events-none' : ''
+        }`}
+        aria-hidden={shouldSuspendPaint || undefined}
         ref={containerRef}
       />
       {loadFailed && (

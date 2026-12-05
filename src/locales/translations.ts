@@ -2,7 +2,7 @@ import { Language, ResearchArticle } from '../types';
 
 export const RESEARCH_ARTICLES_ES: ResearchArticle[] = [
   {
-    id: "macro-vs-technical-reality",
+    id: "lines-dont-move-capital",
     title: "Por qué el Análisis Macro Supera a los Gráficos Técnicos en el Trading",
     category: "Macro vs. Técnico",
     date: "Destacado del Mes",

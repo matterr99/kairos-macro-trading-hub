@@ -30,46 +30,10 @@ h1, h2, h3, h4, h5, h6, .font-display {
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 9999px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.22); }
 
-/* Hitit Aurora Glow System */
-.aurora-background {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: 0;
-}
-
+/* Hitit Aurora Glow System (Disabled to prevent expensive GPU/CPU full-layer blur compositing) */
+.aurora-background,
 .glow-blob {
-  position: absolute;
-  border-radius: 9999px;
-  filter: blur(100px);
-  opacity: 0.28;
-  mix-blend-mode: screen;
-  pointer-events: none;
-}
-
-.orange-blob {
-  background: radial-gradient(circle, #ff5e36 0%, rgba(255, 94, 54, 0) 70%);
-  width: 500px;
-  height: 500px;
-  top: -120px;
-  right: -80px;
-}
-
-.green-blob {
-  background: radial-gradient(circle, #10b981 0%, rgba(16, 185, 129, 0) 70%);
-  width: 480px;
-  height: 480px;
-  bottom: 0;
-  left: -80px;
-}
-
-.cyan-blob {
-  background: radial-gradient(circle, #06b6d4 0%, rgba(6, 182, 212, 0) 70%);
-  width: 380px;
-  height: 380px;
-  top: 35%;
-  left: 45%;
+  display: none !important;
 }
 
 /* Hitit Gradient Typography */
@@ -141,15 +105,15 @@ h1, h2, h3, h4, h5, h6, .font-display {
   transform: translateX(3px) rotate(-45deg);
 }
 
-/* Hitit Frosted Glass Cards */
+/* Institutional Solid Cards (No expensive backdrop-filter blur) */
 .macro-card,
 .macro-panel,
 .day-card {
-  background: var(--bg-card) !important;
+  background: #10141f !important;
   border: 1px solid var(--border-card) !important;
   border-radius: 20px !important;
-  backdrop-filter: blur(12px) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35) !important;
   transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease !important;
 }

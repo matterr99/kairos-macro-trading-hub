@@ -83,14 +83,14 @@ export function CloudSyncModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 print:hidden"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 overflow-y-auto overscroll-contain print:hidden"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={isEs ? 'Sincronización en la Nube' : 'Cloud Sync'}
     >
       <div
-        className="w-full max-w-xl bg-[var(--surface)] border border-[var(--line-strong)] rounded-[2px] text-[var(--ink)] font-sans overflow-hidden"
+        className="w-full max-w-xl bg-[var(--surface)] border border-[var(--line-strong)] rounded-[2px] text-[var(--ink)] font-sans overflow-hidden [contain:layout_style_paint]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -117,7 +117,7 @@ export function CloudSyncModal({
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-5 max-h-[82vh] overflow-y-auto">
+        <div className="p-5 space-y-5 max-h-[82vh] overflow-y-auto overscroll-contain">
           <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
             {isEs
               ? 'Sincroniza tus herramientas entre laptop, teléfono o tablet con tu Cloudflare Worker privado. Tu clave nunca se guarda en GitHub.'
@@ -169,8 +169,8 @@ export function CloudSyncModal({
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span className="font-mono text-[11px]">
                 {isEs
-                  ? 'Sync activo — 6 herramientas conectadas'
-                  : 'Cloud sync active — all 6 tools synced'}
+                  ? `Sync activo — ${toolSummary.length} herramientas conectadas`
+                  : `Cloud sync active — all ${toolSummary.length} tools synced`}
               </span>
             </div>
           )}
@@ -295,7 +295,11 @@ export function CloudSyncModal({
           {/* Synced Tools Summary */}
           <div className="border-t border-[var(--line)] pt-4 space-y-2.5">
             <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--ink-muted)]">
-              <span>{isEs ? 'Herramientas Sincronizadas (6)' : 'Synced Tools (6)'}</span>
+              <span>
+                {isEs
+                  ? `Herramientas Sincronizadas (${toolSummary.length})`
+                  : `Synced Tools (${toolSummary.length})`}
+              </span>
               {cloudSync.lastSyncedAt && (
                 <span>
                   {isEs ? 'Último Sync:' : 'Last Synced:'}{' '}

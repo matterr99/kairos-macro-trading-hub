@@ -31,6 +31,31 @@ const PREDETERMINED_ZONES = new Set([
   'GMT'
 ]);
 
+const ZONE_FORMATTERS: Record<string, Intl.DateTimeFormat | null> = {};
+let LOCAL_FORMATTER: Intl.DateTimeFormat | null = null;
+let RESOLVED_LOCAL_TZ = '';
+
+try {
+  for (const z of CLOCK_ZONES) {
+    ZONE_FORMATTERS[z.key] = new Intl.DateTimeFormat(z.locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      hourCycle: 'h23',
+      timeZone: z.timeZone
+    });
+  }
+  LOCAL_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    hourCycle: 'h23'
+  });
+  RESOLVED_LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+} catch {
+  // ignore formatter init errors in restricted environments
+}
+
 export function Header({
   currentTab,
   onSelectTab,
@@ -62,27 +87,41 @@ export function Header({
   const t = TRANSLATIONS[language];
 
   useEffect(() => {
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    const clearTimer = () => {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    };
+
     const updateTime = () => {
       const date = new Date();
       try {
         const next: Record<string, string> = {};
         for (const z of CLOCK_ZONES) {
-          next[z.key] = new Intl.DateTimeFormat(z.locale, {
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false,
-            hourCycle: 'h23',
-            timeZone: z.timeZone
-          }).format(date);
+          const fmt = ZONE_FORMATTERS[z.key];
+          next[z.key] = fmt
+            ? fmt.format(date)
+            : new Intl.DateTimeFormat(z.locale, {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false,
+                hourCycle: 'h23',
+                timeZone: z.timeZone
+              }).format(date);
         }
 
-        const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-        const localFormatted = new Intl.DateTimeFormat('en-GB', {
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-          hourCycle: 'h23'
-        }).format(date);
+        const localTz = RESOLVED_LOCAL_TZ;
+        const localFormatted = LOCAL_FORMATTER
+          ? LOCAL_FORMATTER.format(date)
+          : new Intl.DateTimeFormat('en-GB', {
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+              hourCycle: 'h23'
+            }).format(date);
 
         const matchesPresetZone = PREDETERMINED_ZONES.has(localTz);
         const matchesPresetTime =
@@ -90,23 +129,66 @@ export function Header({
           localFormatted === next.lon ||
           localFormatted === next.ny ||
           localFormatted === next.utc;
+        const nextLocal = !matchesPresetZone && !matchesPresetTime ? localFormatted : null;
 
-        setClocks({
-          tyo: next.tyo,
-          lon: next.lon,
-          ny: next.ny,
-          utc: next.utc,
-          local: !matchesPresetZone && !matchesPresetTime ? localFormatted : null,
-          localTz
+        setClocks((prev) => {
+          if (
+            prev.tyo === next.tyo &&
+            prev.lon === next.lon &&
+            prev.ny === next.ny &&
+            prev.utc === next.utc &&
+            prev.local === nextLocal &&
+            prev.localTz === localTz
+          ) {
+            return prev;
+          }
+          return {
+            tyo: next.tyo,
+            lon: next.lon,
+            ny: next.ny,
+            utc: next.utc,
+            local: nextLocal,
+            localTz
+          };
         });
       } catch {
         // fallback
       }
     };
 
+    const scheduleNextMinute = () => {
+      clearTimer();
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      const msUntilNextMinute = 60_000 - (Date.now() % 60_000) + 50;
+      timeoutId = setTimeout(() => {
+        updateTime();
+        scheduleNextMinute();
+      }, msUntilNextMinute);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        updateTime();
+        scheduleNextMinute();
+      } else {
+        clearTimer();
+      }
+    };
+
     updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
+    scheduleNextMinute();
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+
+    return () => {
+      clearTimer();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+    };
   }, []);
 
   const navItems: { id: NavigationTab; label: string; subTab?: ToolSubTab }[] = [

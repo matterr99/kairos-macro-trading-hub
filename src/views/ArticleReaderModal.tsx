@@ -25,11 +25,14 @@ export function ArticleReaderModal({ article, onClose, language = 'en' }: Articl
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="article-modal-title"
+      className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="macro-panel max-w-4xl w-full my-auto overflow-hidden flex flex-col max-h-[90vh] rounded-3xl shadow-2xl border border-[var(--line)]"
+        className="macro-panel max-w-4xl w-full my-auto overflow-hidden flex flex-col max-h-[90vh] rounded-3xl shadow-2xl border border-[var(--line)] [contain:layout_style_paint]"
       >
         
         {/* Top bar */}
@@ -54,7 +57,7 @@ export function ArticleReaderModal({ article, onClose, language = 'en' }: Articl
         </div>
 
         {/* Article scrollable container */}
-        <div className="p-6 sm:p-10 overflow-y-auto space-y-8 font-sans">
+        <div className="p-6 sm:p-10 overflow-y-auto overscroll-contain space-y-8 font-sans">
           
           <header className="space-y-4 border-b border-[var(--line)] pb-8">
             <div className="flex items-center gap-3 font-mono text-[11px] text-zinc-500">
@@ -67,7 +70,7 @@ export function ArticleReaderModal({ article, onClose, language = 'en' }: Articl
               <span>{isEs ? 'PUBLICADO' : 'PUBLISHED'}</span>
             </div>
 
-            <h1 className="text-2xl sm:text-4xl font-black uppercase tracking-tight leading-tight">
+            <h1 id="article-modal-title" className="text-2xl sm:text-4xl font-black uppercase tracking-tight leading-tight">
               {article.title}
             </h1>
 

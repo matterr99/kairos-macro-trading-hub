@@ -63,23 +63,39 @@ async function loadLayoutComponents() {
 
 function initClockEngine() {
     const timeOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
+    let nyFmt, lonFmt, tyoFmt, utcFmt;
+    try {
+        nyFmt = new Intl.DateTimeFormat('en-US', { ...timeOptions, timeZone: 'America/New_York' });
+        lonFmt = new Intl.DateTimeFormat('en-GB', { ...timeOptions, timeZone: 'Europe/London' });
+        tyoFmt = new Intl.DateTimeFormat('ja-JP', { ...timeOptions, timeZone: 'Asia/Tokyo' });
+        utcFmt = new Intl.DateTimeFormat('en-GB', { ...timeOptions, timeZone: 'UTC' });
+    } catch (e) {
+        return;
+    }
 
-    setInterval(() => {
+    const updateClocks = () => {
+        if (document.visibilityState === 'hidden') return;
         try {
             const date = new Date();
-            const ny = new Intl.DateTimeFormat('en-US', { ...timeOptions, timeZone: 'America/New_York' }).format(date);
-            const lon = new Intl.DateTimeFormat('en-GB', { ...timeOptions, timeZone: 'Europe/London' }).format(date);
-            const tyo = new Intl.DateTimeFormat('ja-JP', { ...timeOptions, timeZone: 'Asia/Tokyo' }).format(date);
-            const utc = new Intl.DateTimeFormat('en-GB', { ...timeOptions, timeZone: 'UTC' }).format(date);
+            const elNy = document.getElementById('clock-ny');
+            const elLon = document.getElementById('clock-lon');
+            const elTyo = document.getElementById('clock-tyo');
+            const elUtc = document.getElementById('clock-utc');
 
-            if (document.getElementById('clock-ny')) document.getElementById('clock-ny').textContent = ny;
-            if (document.getElementById('clock-lon')) document.getElementById('clock-lon').textContent = lon;
-            if (document.getElementById('clock-tyo')) document.getElementById('clock-tyo').textContent = tyo;
-            if (document.getElementById('clock-utc')) document.getElementById('clock-utc').textContent = utc;
+            if (elNy) elNy.textContent = nyFmt.format(date);
+            if (elLon) elLon.textContent = lonFmt.format(date);
+            if (elTyo) elTyo.textContent = tyoFmt.format(date);
+            if (elUtc) elUtc.textContent = utcFmt.format(date);
         } catch (e) {
             // ignore
         }
-    }, 1000);
+    };
+
+    updateClocks();
+    setInterval(updateClocks, 1000);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') updateClocks();
+    });
 }
 
 window.addEventListener('DOMContentLoaded', loadLayoutComponents);

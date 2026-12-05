@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
 import {
   Download,
@@ -2338,8 +2337,9 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     // Parse XLSX / XLS
     else if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
       const reader = new FileReader();
-      reader.onload = (evt) => {
+      reader.onload = async (evt) => {
         try {
+          const XLSX = await import('xlsx');
           const data = new Uint8Array(evt.target?.result as ArrayBuffer);
           let workbook: any = null;
           try {
@@ -2479,7 +2479,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     if (diffHours < 0) {
       return { text: "Passed", badgeClass: "bg-zinc-900 text-zinc-500 border border-zinc-800" };
     } else if (diffHours <= 24) {
-      return { text: `<${diffHours}h left`, badgeClass: "bg-rose-950/80 text-rose-300 border border-rose-800 animate-pulse font-bold" };
+      return { text: `<${diffHours}h left`, badgeClass: "bg-rose-950/80 text-rose-300 border border-rose-800 font-bold" };
     } else if (diffDays <= 7) {
       return { text: `${diffDays}d left`, badgeClass: "bg-amber-950/50 text-amber-300 border border-amber-700 font-bold" };
     } else {
@@ -2761,8 +2761,9 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       });
     } else if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
       const reader = new FileReader();
-      reader.onload = (evt) => {
+      reader.onload = async (evt) => {
         try {
+          const XLSX = await import('xlsx');
           const data = new Uint8Array(evt.target?.result as ArrayBuffer);
           const workbook = XLSX.read(data, { type: 'array' });
           const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
@@ -3948,8 +3949,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
       {/* Valuation Raw Investing.com Paste Modal */}
       {isValPasteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-[var(--surface)] border border-[var(--line-strong)] max-w-2xl w-full p-5 space-y-4 shadow-2xl font-mono">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 overflow-y-auto overscroll-contain">
+          <div className="bg-[var(--surface)] border border-[var(--line-strong)] max-w-2xl w-full p-5 space-y-4 shadow-2xl font-mono [contain:layout_style_paint]">
             <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
               <div className="flex items-center gap-2 text-xs font-bold text-[var(--ink)] uppercase tracking-wider">
                 <ClipboardPaste size={15} className="text-[var(--accent)]" />
@@ -4000,8 +4001,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
       {/* Macro Calendar Upload Status Modal */}
       {uploadModal && uploadModal.isOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`max-w-md w-full bg-[var(--surface)] border ${uploadModal.type === 'success' ? 'border-[#10B981]/50' : 'border-[#EF4444]/50'} p-6 rounded-[2px] font-mono space-y-4 shadow-xl`}>
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 overflow-y-auto overscroll-contain">
+          <div className={`max-w-md w-full bg-[var(--surface)] border ${uploadModal.type === 'success' ? 'border-[#10B981]/50' : 'border-[#EF4444]/50'} p-6 rounded-[2px] font-mono space-y-4 shadow-xl [contain:layout_style_paint]`}>
             <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
               <div className="flex items-center gap-2">
                 <span className={`w-2 h-2 ${uploadModal.type === 'success' ? 'bg-[#10B981]' : 'bg-[#EF4444]'}`} />

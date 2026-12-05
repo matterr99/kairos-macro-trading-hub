@@ -1,7 +1,30 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
 import {defineConfig, type Plugin} from 'vite';
+
+/**
+ * Copies standalone multi-page partials (components/*.html, js/inject-engine.js)
+ * into dist/ so standalone HTML routes (research.html, academy.html, tools.html, articles/*.html)
+ * resolve their header/footer partials and clock script cleanly in production builds.
+ */
+function copyStandalonePartials(): Plugin {
+  return {
+    name: 'kairos-copy-standalone-partials',
+    closeBundle() {
+      const rootDir = import.meta.dirname;
+      const distDir = path.resolve(rootDir, 'dist');
+      for (const relDir of ['components', 'js']) {
+        const srcDir = path.resolve(rootDir, relDir);
+        const destDir = path.resolve(distDir, relDir);
+        if (fs.existsSync(srcDir)) {
+          fs.cpSync(srcDir, destDir, { recursive: true });
+        }
+      }
+    },
+  };
+}
 
 /**
  * Local dev-server proxy for automated weekly economic calendar sync.
@@ -116,7 +139,7 @@ export default defineConfig(({ command }) => {
 
   return {
     base,
-    plugins: [react(), tailwindcss(), kairosWeeklyCalendarProxy()],
+    plugins: [react(), tailwindcss(), kairosWeeklyCalendarProxy(), copyStandalonePartials()],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
@@ -134,6 +157,7 @@ export default defineConfig(({ command }) => {
           tools: path.resolve(import.meta.dirname, 'tools.html'),
           research: path.resolve(import.meta.dirname, 'research.html'),
           academy: path.resolve(import.meta.dirname, 'academy.html'),
+          articleLinesDontMove: path.resolve(import.meta.dirname, 'articles/lines-dont-move-capital.html'),
           valuation: path.resolve(import.meta.dirname, 'tools/valuation.html'),
           currencyStrength: path.resolve(import.meta.dirname, 'tools/currency-strength-engine.html'),
           calendar: path.resolve(import.meta.dirname, 'tools/calendar.html'),

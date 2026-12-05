@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
 import { Printer, Download, Upload, RotateCcw, Pin, Copy, Check, X, AlertTriangle, AlertCircle, CheckCircle2, Info, FileText, RefreshCw, ClipboardPaste, CalendarDays } from 'lucide-react';
 import { Language } from '../types';
@@ -1631,8 +1630,9 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
       });
     } else {
       const reader = new FileReader();
-      reader.onload = (e: any) => {
+      reader.onload = async (e: any) => {
         try {
+          const XLSX = await import('xlsx');
           const data = new Uint8Array(e.target.result);
           const workbook = XLSX.read(data, { type: 'array', cellDates: true });
           const firstSheetName = workbook.SheetNames[0];
@@ -2621,17 +2621,17 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
 
       {/* IN-APP CONFIRMATION MODAL (Reliable inside iframes & mobile) */}
       {confirmModal?.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-[#0b0c10] border border-[var(--line)] rounded-[2px] max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 font-sans text-left">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 overflow-y-auto overscroll-contain animate-in fade-in duration-200">
+          <div className="bg-[var(--surface)] border border-[var(--line-strong)] rounded-[2px] max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 font-sans text-left [contain:layout_style_paint]">
             <div className="flex items-center gap-3">
-              <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${confirmModal.confirmStyle === 'danger' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}`}>
+              <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${confirmModal.confirmStyle === 'danger' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'}`}>
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <h3 className="text-sm font-bold text-[var(--ink)] tracking-wide">
                 {confirmModal.title}
               </h3>
             </div>
-            <p className="text-xs text-[var(--ink)] leading-relaxed whitespace-pre-line font-mono bg-[#050608] border border-[var(--line)] p-3.5 rounded-[2px]">
+            <p className="text-xs text-[var(--ink)] leading-relaxed whitespace-pre-line font-mono bg-[var(--bg-subtle)] border border-[var(--line)] p-3.5 rounded-[2px]">
               {confirmModal.message}
             </p>
             <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -2660,7 +2660,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
 
       {/* IN-APP NOTIFICATION TOAST */}
       {toast && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-[2px] shadow-2xl text-xs font-mono border backdrop-blur-md animate-in slide-in-from-bottom duration-300 bg-[#0c0d12]/95 border-[var(--accent)]/50 text-[var(--accent)]">
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-[2px] shadow-2xl text-xs font-mono border animate-in slide-in-from-bottom duration-300 bg-[var(--surface)] border-[var(--accent)]/50 text-[var(--accent)]">
           {toast.type === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
           {toast.type === 'error' && <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />}
           {toast.type === 'info' && <Info className="w-4 h-4 text-[var(--accent)] shrink-0" />}
@@ -2678,8 +2678,8 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
       {/* WEEKLY MACRO RISK REPORT MODAL */}
       {/* PASTE RAW INVESTING.COM MODAL */}
       {isPasteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-[var(--surface)] border border-[var(--line-strong)] max-w-2xl w-full p-5 space-y-4 shadow-2xl font-mono">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 overflow-y-auto overscroll-contain">
+          <div className="bg-[var(--surface)] border border-[var(--line-strong)] max-w-2xl w-full p-5 space-y-4 shadow-2xl font-mono [contain:layout_style_paint]">
             <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
               <div className="flex items-center gap-2 text-xs font-bold text-[var(--ink)] uppercase tracking-wider">
                 <ClipboardPaste size={15} className="text-[var(--accent)]" />
@@ -2729,8 +2729,8 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
       )}
 
       {isReportModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/90 backdrop-blur-md overflow-y-auto">
-          <div className="bg-[#0b0c10] border border-[var(--line)] rounded-[2px] max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/90 overflow-y-auto overscroll-contain">
+          <div className="bg-[var(--surface)] border border-[var(--line)] rounded-[2px] max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden [contain:layout_style_paint]">
             {/* Modal Header */}
             <div className="p-4 border-b border-[var(--line)] bg-[var(--surface)] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">

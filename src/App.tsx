@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
 import { NavigationTab, ToolSubTab, ResearchArticle, Language, Theme } from './types';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
@@ -11,10 +11,15 @@ import { TickerTape } from './components/TickerTape';
 import { ConsoleView } from './views/ConsoleView';
 import { ResearchView } from './views/ResearchView';
 import { AcademyView } from './views/AcademyView';
-import { ToolsView } from './views/ToolsView';
 import { ArticleReaderModal } from './views/ArticleReaderModal';
 import { CloudSyncModal } from './components/CloudSyncModal';
 import { useCloudSync } from './hooks/useCloudSync';
+import { RESEARCH_ARTICLES } from './data/macroData';
+import { RESEARCH_ARTICLES_ES } from './locales/translations';
+
+const ToolsView = lazy(() =>
+  import('./views/ToolsView').then((m) => ({ default: m.ToolsView }))
+);
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState<NavigationTab>('console');
@@ -88,6 +93,22 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleCloseArticle = useCallback(() => {
+    setSelectedArticle(null);
+  }, []);
+
+  const handleCloseSyncModal = useCallback(() => {
+    setIsSyncModalOpen(false);
+  }, []);
+
+  const activeArticle = useMemo(() => {
+    if (!selectedArticle) return null;
+    const pool = language === 'es' ? RESEARCH_ARTICLES_ES : RESEARCH_ARTICLES;
+    return pool.find((a) => a.id === selectedArticle.id) || selectedArticle;
+  }, [selectedArticle, language]);
+
+  const isOverlayModalOpen = Boolean(activeArticle || isSyncModalOpen);
+
   return (
     <div className={`${theme === 'light' ? 'light-theme bg-[#ECEFF4] text-[#0B0E11]' : 'dark bg-[#0B0E11] text-[#F0F3F6]'} min-h-screen flex flex-col font-sans transition-colors duration-150`}>
       {/* 1. TOP HEADER WITH WORLD CLOCKS & NAVIGATION */}
@@ -103,7 +124,7 @@ export default function App() {
       />
       {/* 2. CURRENCIES VALUATION TICKER TAPE BAR */}
       <div className="print:hidden">
-        <TickerTape language={language} theme={theme} />
+        <TickerTape language={language} theme={theme} paused={isOverlayModalOpen} />
       </div>
 
       {/* 3. ACTIVE VIEW */}
@@ -127,12 +148,20 @@ export default function App() {
         {currentTab === 'academy' && <AcademyView language={language} onSelectTab={handleTabChange} />}
 
         {currentTab === 'tools' && (
-          <ToolsView
-            key={syncRevision}
-            initialSubTab={toolsSubTab}
-            onSubTabChange={(sub) => setToolsSubTab(sub)}
-            language={language}
-          />
+          <Suspense
+            fallback={
+              <div className="w-full min-h-[60vh] flex items-center justify-center font-mono text-xs uppercase tracking-widest text-[var(--ink-muted)]">
+                {language === 'es' ? '// Cargando Herramientas...' : '// Loading Tools...'}
+              </div>
+            }
+          >
+            <ToolsView
+              key={syncRevision}
+              initialSubTab={toolsSubTab}
+              onSubTabChange={(sub) => setToolsSubTab(sub)}
+              language={language}
+            />
+          </Suspense>
         )}
       </main>
 
@@ -142,10 +171,10 @@ export default function App() {
       </div>
 
       {/* 5. ARTICLE READER MODAL */}
-      {selectedArticle && (
+      {activeArticle && (
         <ArticleReaderModal
-          article={selectedArticle}
-          onClose={() => setSelectedArticle(null)}
+          article={activeArticle}
+          onClose={handleCloseArticle}
           language={language}
         />
       )}
@@ -153,7 +182,7 @@ export default function App() {
       {/* 6. CLOUD SYNC MODAL */}
       <CloudSyncModal
         isOpen={isSyncModalOpen}
-        onClose={() => setIsSyncModalOpen(false)}
+        onClose={handleCloseSyncModal}
         language={language}
         cloudSync={cloudSync}
       />

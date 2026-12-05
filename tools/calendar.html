@@ -106,7 +106,7 @@
   <div class="ticker-tape-container w-full bg-[#020203] border-b border-zinc-900 overflow-hidden h-[46px] flex items-center shrink-0 no-print">
       <div class="flex items-center gap-6 overflow-x-auto w-full px-4 sm:px-6 font-mono text-xs select-none">
           <span class="text-cyan-500 font-bold uppercase tracking-widest text-[9px] shrink-0 border-r border-zinc-800 pr-3 flex items-center gap-1.5">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
               // LIVE TICKER
           </span>
           <div class="flex items-center gap-8 flex-nowrap min-w-max">
@@ -178,7 +178,7 @@
   <div class="w-full bg-[#040406] border-b border-zinc-900 py-2.5 px-4 sm:px-6 lg:px-8 overflow-x-auto select-none no-print">
     <div class="max-w-7xl 2xl:max-w-[1536px] mx-auto flex items-center justify-between gap-4 min-w-max font-mono text-[11px]">
       <div class="flex items-center gap-2 text-zinc-500">
-        <span class="w-1.5 h-1.5 bg-cyan-400 rounded-full animate-pulse"></span>
+        <span class="w-1.5 h-1.5 bg-cyan-400 rounded-full"></span>
         <span class="text-cyan-400 font-bold uppercase tracking-wider">// OPEN TOOLS IN SEPARATE TABS:</span>
       </div>
       <div class="flex items-center gap-2">
@@ -329,7 +329,7 @@
     <div id="outputContainer"></div>
 
     <!-- IN-APP CONFIRMATION MODAL -->
-    <div id="inAppConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+    <div id="inAppConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 overscroll-contain">
       <div class="bg-[#0b0c10] border border-zinc-800 rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 font-sans text-left">
         <div class="flex items-center gap-3">
           <div class="w-9 h-9 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center shrink-0 text-base font-bold">
@@ -354,7 +354,7 @@
     </div>
 
     <!-- IN-APP TOAST NOTIFICATION -->
-    <div id="inAppToast" class="hidden fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-lg shadow-2xl text-xs font-mono border backdrop-blur-md bg-[#0c0d12]/95 border-cyan-500/50 text-cyan-200">
+    <div id="inAppToast" class="hidden fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-lg shadow-2xl text-xs font-mono border bg-[#0c0d12] border-cyan-500/50 text-cyan-200">
       <span id="inAppToastIcon" class="text-base">ℹ️</span>
       <span id="inAppToastMsg" class="leading-tight">Notificación</span>
       <button type="button" onclick="document.getElementById('inAppToast').classList.add('hidden')" class="ml-2 text-zinc-400 hover:text-white cursor-pointer font-bold">
@@ -363,7 +363,7 @@
     </div>
 
     <!-- REPORTE PREVIEW MODAL (PDF / IMPRESIÓN) -->
-    <div id="reportPreviewModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/90 backdrop-blur-md overflow-y-auto">
+    <div id="reportPreviewModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/90 overflow-y-auto overscroll-contain">
       <div class="bg-[#0b0c10] border border-zinc-800 rounded-xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
         <div class="p-4 border-b border-zinc-800 bg-[#07080c] flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2">
@@ -647,16 +647,27 @@
       if (e.dataTransfer && e.dataTransfer.types.includes('Files')) e.preventDefault();
     });
 
-    window.addEventListener('DOMContentLoaded', () => {
+    let cloudStateAvailable = false;
+    let lastCloudFingerprint = '';
+
+    window.addEventListener('DOMContentLoaded', async () => {
       updateAdminUI();
-      loadFromCloud();
-      setInterval(loadFromCloud, 10000);
+      await loadFromCloud(true);
+      if (cloudStateAvailable) {
+        setInterval(() => {
+          if (document.visibilityState === 'visible') {
+            loadFromCloud(false);
+          }
+        }, 15000);
+      }
     });
 
     async function saveToLocalStorage() {
-      localStorage.setItem('kairos_macro_engine_state_v15', JSON.stringify(globalState));
+      const serialized = JSON.stringify(globalState);
+      localStorage.setItem('kairos_macro_engine_state_v15', serialized);
+      lastCloudFingerprint = serialized;
 
-      if (adminToken) {
+      if (adminToken && cloudStateAvailable) {
         try {
           await fetch('/api/state', {
             method: 'POST',
@@ -664,7 +675,7 @@
               'Content-Type': 'application/json',
               'X-Admin-Token': adminToken
             },
-            body: JSON.stringify(globalState)
+            body: serialized
           });
         } catch (err) {
           console.error("Error sincronizando con la nube:", err);
@@ -672,21 +683,30 @@
       }
     }
 
-    async function loadFromCloud() {
+    async function loadFromCloud(isInitial = false) {
       try {
         const res = await fetch('/api/state');
         if (res.ok) {
+          cloudStateAvailable = true;
           const cloudData = await res.json();
           if (cloudData && (Object.keys(cloudData.daysData || {}).length > 0 || Object.values(cloudData.matrixPrev || {}).some(v => v !== 0))) {
-            globalState = cloudData;
-            renderLiveInteractiveApp();
+            const nextFp = JSON.stringify(cloudData);
+            if (nextFp !== lastCloudFingerprint) {
+              lastCloudFingerprint = nextFp;
+              globalState = cloudData;
+              renderLiveInteractiveApp();
+            }
             return;
           }
         }
       } catch (err) {
-        console.warn("Nube inaccesible, cargando memoria local:", err);
+        if (isInitial) {
+          console.warn("Nube inaccesible, cargando memoria local:", err);
+        }
       }
-      loadFromLocalStorage();
+      if (isInitial) {
+        loadFromLocalStorage();
+      }
     }
 
     function loadFromLocalStorage() {

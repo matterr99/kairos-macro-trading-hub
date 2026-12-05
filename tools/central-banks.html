@@ -28,7 +28,7 @@
   <div class="w-full bg-[#020203] border-b border-zinc-900 overflow-hidden h-[46px] flex items-center shrink-0">
       <div class="flex items-center gap-6 overflow-x-auto w-full px-4 sm:px-6 font-mono text-xs select-none">
           <span class="text-cyan-500 font-bold uppercase tracking-widest text-[9px] shrink-0 border-r border-zinc-800 pr-3 flex items-center gap-1.5">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
               // LIVE TICKER
           </span>
           <div class="flex items-center gap-8 flex-nowrap min-w-max">
@@ -45,7 +45,7 @@
   <div class="w-full bg-gradient-to-r from-cyan-950 via-[#0b1b2b] to-cyan-950 border-b border-cyan-500/40 py-3 px-4 sm:px-6 font-mono text-xs">
     <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
       <div class="flex items-center gap-2.5">
-        <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
+        <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
         <span class="text-cyan-300 font-bold uppercase tracking-wider text-[11px]">New Dedicated Central Bank Application Online:</span>
         <span class="text-zinc-400 text-xs hidden md:inline">Use the new standalone app for real-time central bank tracking.</span>
       </div>
@@ -88,7 +88,7 @@
   <div class="w-full bg-[#040406] border-b border-zinc-900 py-2.5 px-4 sm:px-6 lg:px-8 overflow-x-auto select-none no-print">
     <div class="max-w-7xl mx-auto flex items-center justify-between gap-4 min-w-max font-mono text-[11px]">
       <div class="flex items-center gap-2 text-zinc-500">
-        <span class="w-1.5 h-1.5 bg-cyan-400 rounded-full animate-pulse"></span>
+        <span class="w-1.5 h-1.5 bg-cyan-400 rounded-full"></span>
         <span class="text-cyan-400 font-bold uppercase tracking-wider">// OPEN TOOLS IN SEPARATE TABS:</span>
       </div>
       <div class="flex items-center gap-2">
@@ -155,7 +155,7 @@
       const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 
       if (diffHours < 0) return { text: 'Passed', badge: 'bg-zinc-900 text-zinc-500 border border-zinc-800' };
-      if (diffHours <= 24) return { text: `<${diffHours}h left`, badge: 'bg-rose-950/80 text-rose-300 border border-rose-800 animate-pulse font-bold' };
+      if (diffHours <= 24) return { text: `<${diffHours}h left`, badge: 'bg-rose-950/80 text-rose-300 border border-rose-800 font-bold' };
       if (diffDays <= 7) return { text: `${diffDays}d left`, badge: 'bg-amber-950/50 text-amber-300 border border-amber-700 font-bold' };
       return { text: `${diffDays}d left`, badge: 'bg-cyan-950/50 text-cyan-300 border border-cyan-800/60 font-mono' };
     }
