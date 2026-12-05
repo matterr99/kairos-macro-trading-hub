@@ -66,7 +66,10 @@ export interface ConsensusEvent {
   status: 'none' | 'green' | 'red';
   dateIso: string;
   dayLabel: string;
-  source?: 'calendar' | 'valuation' | 'sample';
+  source?: 'calendar' | 'valuation' | 'sample' | 'cme';
+  actual?: string;
+  impact?: 'high' | 'medium' | 'low';
+  rangeFlag?: 'above' | 'below';
   valuationSynced?: boolean;
 }
 

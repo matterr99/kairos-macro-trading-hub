@@ -19,6 +19,7 @@ import {
   Lock,
   Unlock
 } from 'lucide-react';
+import { parseCmeConsensusJson, loadCmeEvents, saveCmeEvents } from '../utils/cmeConsensus';
 import { fetchWeeklyCalendar, parseRawInvestingPaste, rowsToCsvFile, downloadRowsAsCsv } from '../utils/weeklyCalendarSync';
 import { ToolSubTab, MacroIndicator, Language, ConsensusEvent } from '../types';
 import {
@@ -259,7 +260,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     return {};
   });
   const [consensusSearch, setConsensusSearch] = useState<string>('');
-  const [consensusViewMode, setConsensusViewMode] = useState<'auto' | 'weekly' | 'valuation'>('auto');
+  const [consensusViewMode, setConsensusViewMode] = useState<'auto' | 'weekly' | 'valuation' | 'cme'>('auto');
+  const [cmeEvents, setCmeEvents] = useState<ConsensusEvent[]>(() => loadCmeEvents());
+  const [isCmePasteOpen, setIsCmePasteOpen] = useState<boolean>(false);
+  const [cmePasteText, setCmePasteText] = useState<string>('');
+  const [cmePasteError, setCmePasteError] = useState<string>('');
   const [recentlyEditedValuationSlots, setRecentlyEditedValuationSlots] = useState<Record<string, number>>({});
   const consensusMountedRef = useRef<boolean>(false);
 
@@ -1323,8 +1328,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
   // Linked Consensus List: merges Calendar Filter weekly schedule with mid-week Valuation Tool releases
   const {
-    consensusList,
-    consensusSource,
+    consensusList: baseConsensusList,
+    consensusSource: baseConsensusSource,
     valuationEnrichedCount,
     hasCalendarData,
     hasValuationData,
@@ -1600,6 +1605,36 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       hasValuationData: valuationRows.length > 0,
     };
   }, [consensusEvals, activeTab, currencyIndicators, recentlyEditedValuationSlots, consensusViewMode]);
+
+  // CME / Econoday weekly ranges (imported JSON) take priority in 'auto' and 'cme' modes
+  const showCme = cmeEvents.length > 0 && (consensusViewMode === 'auto' || consensusViewMode === 'cme');
+  const consensusList: ConsensusEvent[] = showCme
+    ? cmeEvents.map((e) => ({
+        ...e,
+        status: consensusEvals[e.id] !== undefined ? consensusEvals[e.id] : e.status,
+      }))
+    : baseConsensusList;
+  const consensusSource: 'calendar' | 'valuation' | 'sample' | 'cme' = showCme ? 'cme' : baseConsensusSource;
+
+  const handleCmeImport = () => {
+    try {
+      const result = parseCmeConsensusJson(cmePasteText);
+      saveCmeEvents(result.events);
+      setCmeEvents(result.events);
+      setConsensusViewMode('cme');
+      setCmePasteText('');
+      setCmePasteError('');
+      setIsCmePasteOpen(false);
+    } catch (err) {
+      setCmePasteError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleCmeClear = () => {
+    saveCmeEvents([]);
+    setCmeEvents([]);
+    setConsensusViewMode('auto');
+  };
 
   // 3. Normalizes Imp. (Importance): Maps "High", "Med", "Low" or star counts (1, 2, 3) to numerical weights (5.0, 4.0, 3.0)
   const normalizeImportance = (imp: any): string => {
@@ -3764,7 +3799,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             eyebrow="CONSENSUS"
             tags={[
               'BEAT / MISS',
-              consensusSource === 'calendar' && valuationEnrichedCount > 0
+              consensusSource === 'cme'
+                ? language === 'es'
+                  ? `CME · ${cmeEvents.length} CON RANGO`
+                  : `CME · ${cmeEvents.length} WITH RANGE`
+                : consensusSource === 'calendar' && valuationEnrichedCount > 0
                 ? language === 'es'
                   ? 'CALENDARIO + VALORACIÓN'
                   : 'CALENDAR + VALUATION'
@@ -3794,7 +3833,20 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 <div className="inline-flex rounded-[2px] border border-[var(--line-strong)] overflow-hidden h-9 shrink-0">
                   <button
                     type="button"
+                    onClick={() => setConsensusViewMode('cme')}
+                    disabled={cmeEvents.length === 0}
+                    className={`px-3 text-[10px] font-mono font-semibold uppercase tracking-wider cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                      consensusSource === 'cme'
+                        ? 'bg-[var(--ink)] text-[var(--bg)]'
+                        : 'bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {language === 'es' ? 'CME Rangos' : 'CME Ranges'}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setConsensusViewMode('weekly')}
+                    style={{ borderLeft: '1px solid var(--line)' }}
                     disabled={!hasCalendarData && consensusSource === 'sample'}
                     className={`px-3 text-[10px] font-mono font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
                       consensusSource === 'calendar' || (consensusViewMode === 'weekly' && consensusSource === 'sample')
@@ -3817,6 +3869,14 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                     {language === 'es' ? 'Valoración Live' : 'Valuation Live'}
                   </button>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => { setCmePasteError(''); setIsCmePasteOpen(true); }}
+                  className="h-9 px-3 inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold uppercase tracking-wider rounded-[2px] border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer shrink-0"
+                >
+                  <ClipboardPaste size={13} className="shrink-0" />
+                  <span>{language === 'es' ? 'Pegar CME' : 'Paste CME'}</span>
+                </button>
                 <input
                   type="text"
                   value={consensusSearch}
@@ -3861,11 +3921,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               <table className="w-full text-left font-mono text-xs min-w-[720px]">
                 <thead>
                   <tr className="text-[var(--ink-muted)] text-[10px] border-b border-[var(--line)] uppercase tracking-[0.08em] bg-[var(--surface-2)]">
-                    <th className="p-3.5 pl-5 font-semibold">Time (UTC)</th>
+                    <th className="p-3.5 pl-5 font-semibold">{consensusSource === 'cme' ? 'Time (CT)' : 'Time (UTC)'}</th>
                     <th className="p-3.5 font-semibold">Currency</th>
                     <th className="p-3.5 font-semibold">Indicator</th>
                     <th className="p-3.5 text-center font-semibold">Consensus</th>
-                    <th className="p-3.5 text-center font-semibold">Actual / Range</th>
+                    <th className="p-3.5 text-center font-semibold">{consensusSource === 'cme' ? 'Actual / Low – High' : 'Actual / Range'}</th>
                     <th className="p-3.5 text-center font-semibold">Prior</th>
                     <th className="p-3.5 text-center pr-5 font-semibold">Result</th>
                   </tr>
@@ -3900,7 +3960,25 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                       <td className="p-3.5 font-sans font-medium text-[var(--ink)]">{e.indicator}</td>
                       <td className="p-3.5 text-center text-[var(--ink)] font-semibold tabular-nums">{e.consensus}</td>
                       <td className="p-3.5 text-center text-[var(--ink-muted)] tabular-nums">
-                        <div className="inline-flex items-center justify-center gap-1.5">
+                        <div className="inline-flex flex-col items-center justify-center gap-0.5">
+                          {e.source === 'cme' && (
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="text-[var(--ink)] font-semibold">{e.actual || '—'}</span>
+                              {e.rangeFlag && (
+                                <span
+                                  className={`px-1 py-0.5 rounded-[2px] text-[9px] font-bold uppercase tracking-wider border ${
+                                    e.rangeFlag === 'above'
+                                      ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/40'
+                                      : 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/40'
+                                  }`}
+                                >
+                                  {e.rangeFlag === 'above'
+                                    ? language === 'es' ? 'SOBRE RANGO' : 'ABOVE RANGE'
+                                    : language === 'es' ? 'BAJO RANGO' : 'BELOW RANGE'}
+                                </span>
+                              )}
+                            </span>
+                          )}
                           <span>{e.range}</span>
                           {e.valuationSynced && e.source === 'calendar' && (
                             <span
@@ -3944,6 +4022,63 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             </div>
           </div>
           </section>
+        </div>
+      )}
+
+      {/* CME / Econoday Consensus Range Paste Modal */}
+      {isCmePasteOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 overflow-y-auto overscroll-contain">
+          <div className="bg-[var(--surface)] border border-[var(--line-strong)] max-w-2xl w-full p-5 space-y-4 shadow-2xl font-mono [contain:layout_style_paint]">
+            <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-[var(--ink)] uppercase tracking-wider">
+                <ClipboardPaste size={15} className="text-[var(--accent)]" />
+                <span>{language === 'es' ? 'Pegar Rangos de Consenso CME' : 'Paste CME Consensus Ranges'}</span>
+              </div>
+              <button type="button" onClick={() => setIsCmePasteOpen(false)} className="text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+            <p className="text-[11px] text-[var(--ink-muted)] font-sans">
+              {language === 'es'
+                ? 'Ejecuta scripts/cme-consensus-scraper.js en la consola del calendario de CME y pega aquí el JSON resultante (o el contenido del archivo cme_consensus_*.json).'
+                : 'Run scripts/cme-consensus-scraper.js in the CME calendar console, then paste the resulting JSON here (or the content of the cme_consensus_*.json file).'}
+            </p>
+            <textarea
+              value={cmePasteText}
+              onChange={(e) => setCmePasteText(e.target.value)}
+              rows={10}
+              placeholder='{ "source": "CME Group ...", "events": [ ... ] }'
+              className="w-full bg-[var(--bg)] border border-[var(--line)] p-3 text-xs text-[var(--ink)] font-mono outline-none focus:border-[var(--accent)]"
+            />
+            {cmePasteError && <p className="text-[11px] text-[#EF4444] font-sans">{cmePasteError}</p>}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => { handleCmeClear(); setIsCmePasteOpen(false); }}
+                disabled={cmeEvents.length === 0}
+                className="h-9 px-3.5 text-[11px] uppercase bg-[var(--bg)] text-[#EF4444] border border-[var(--line)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {language === 'es' ? 'Borrar datos CME' : 'Clear CME data'}
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCmePasteOpen(false)}
+                  className="h-9 px-3.5 text-[11px] uppercase bg-[var(--bg)] text-[var(--ink-muted)] border border-[var(--line)] cursor-pointer"
+                >
+                  {language === 'es' ? 'Cancelar' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCmeImport}
+                  disabled={!cmePasteText.trim()}
+                  className="h-9 px-3.5 text-[11px] uppercase bg-[var(--ink)] text-[var(--bg)] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {language === 'es' ? 'Importar' : 'Import'}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
