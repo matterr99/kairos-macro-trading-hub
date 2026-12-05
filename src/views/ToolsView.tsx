@@ -2869,14 +2869,14 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           <div className="w-fit max-w-full h-11 flex items-stretch overflow-x-auto no-scrollbar touch-scroll divide-x divide-[var(--line)] border-x border-[var(--line)]">
             {[
               { id: 'all', label: t.tools.subTabs.all },
-              { id: 'quant-desk', label: t.tools.subTabs.quantDesk },
               { id: 'calendar-filter', label: t.tools.subTabs.calendarFilter },
               { id: 'weekly-scheme', label: t.tools.subTabs.weeklyScheme },
               { id: 'currency-strength', label: t.tools.subTabs.currencyStrength },
-              { id: 'calculator', label: t.tools.subTabs.calculator },
+              { id: 'consensus', label: t.tools.subTabs.consensus },
               { id: 'central-banks', label: t.tools.subTabs.centralBanks },
               { id: 'intermarket', label: t.tools.subTabs.intermarket },
-              { id: 'consensus', label: t.tools.subTabs.consensus },
+              { id: 'quant-desk', label: t.tools.subTabs.quantDesk },
+              { id: 'calculator', label: t.tools.subTabs.calculator },
             ].map((tab) => (
               (tab as any).isExternal ? (
                 <a

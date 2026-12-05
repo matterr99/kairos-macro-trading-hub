@@ -28,14 +28,14 @@ export function getToolCatalog(language: Language): ToolEntry[] {
       cta: es ? 'Abrir Calendario' : 'Launch Calendar'
     },
     {
-      id: 'quant-desk',
-      tag: es ? 'Mesa Cuantitativa' : 'Sentiment Definer',
-      badge: es ? 'Modelo 5 Pilares' : '5-Pillar Model',
-      title: es ? 'Definidor de Sentimiento de Divisas' : 'Currency Sentiment Definer',
+      id: 'weekly-scheme',
+      tag: es ? 'Hoja de Ruta' : 'Weekly Roadmap',
+      badge: es ? 'Auto Lunes–Viernes' : 'Auto Mon–Fri',
+      title: es ? 'Esquema Semanal de Eventos Clave' : 'Weekly Key-Events Scheme',
       desc: es
-        ? 'Mesa cuantitativa de cinco pilares: catalizadores de noticias, posicionamiento minorista contrario (SSI), ponderación macro, apetito por riesgo y bancos centrales.'
-        : 'Quantitative multi-factor sentiment verification desk. Evaluates news catalysts, retail crowd positioning (SSI), macro multi-factor weights, risk appetite, and central bank trajectory.',
-      cta: es ? 'Abrir Quant Desk' : 'Open Quant Desk'
+        ? 'Genera automáticamente un mapa de Lunes a Viernes con los catalizadores Tier-1 más importantes a partir de tu Filtro de Calendario.'
+        : 'Automatically builds a clean Monday–Friday roadmap of the week’s highest-impact catalysts directly from your Calendar Filter data.',
+      cta: es ? 'Ver Esquema' : 'Open Scheme'
     },
     {
       id: 'currency-strength',
@@ -44,14 +44,6 @@ export function getToolCatalog(language: Language): ToolEntry[] {
       title: t.hubCard2Title,
       desc: t.hubCard2Desc,
       cta: es ? 'Explorar Fuerza' : 'View Valuation'
-    },
-    {
-      id: 'calculator',
-      tag: es ? 'Gestión de Capital' : 'Risk & Position Sizing',
-      badge: es ? 'Modelo Exacto' : 'Exact Sizing',
-      title: t.hubCard4Title,
-      desc: t.hubCard4Desc,
-      cta: es ? 'Calcular Riesgo' : 'Calculate Sizing'
     },
     {
       id: 'consensus',
@@ -70,16 +62,6 @@ export function getToolCatalog(language: Language): ToolEntry[] {
       cta: es ? 'Abrir Terminal' : 'Open Terminal'
     },
     {
-      id: 'weekly-scheme',
-      tag: es ? 'Hoja de Ruta' : 'Weekly Roadmap',
-      badge: es ? 'Auto Lunes–Viernes' : 'Auto Mon–Fri',
-      title: es ? 'Esquema Semanal de Eventos Clave' : 'Weekly Key-Events Scheme',
-      desc: es
-        ? 'Genera automáticamente un mapa de Lunes a Viernes con los catalizadores Tier-1 más importantes a partir de tu Filtro de Calendario.'
-        : 'Automatically builds a clean Monday–Friday roadmap of the week’s highest-impact catalysts directly from your Calendar Filter data.',
-      cta: es ? 'Ver Esquema' : 'Open Scheme'
-    },
-    {
       id: 'intermarket',
       tag: es ? 'Bonos & Riesgo' : 'Yields & Risk',
       badge: 'FRED Live',
@@ -88,6 +70,24 @@ export function getToolCatalog(language: Language): ToolEntry[] {
         ? 'Rendimientos US 2Y/10Y, curva 2s10s, VIX en vivo, petróleo WTI e índice amplio USD con veredicto automático de régimen Risk-On/Off.'
         : 'Live US 2Y & 10Y Treasury yields, 2s10s curve spread, VIX fear gauge, WTI oil, and Broad USD index with automated risk regime verdict.',
       cta: es ? 'Abrir Intermercado' : 'View Yields'
+    },
+    {
+      id: 'quant-desk',
+      tag: es ? 'Mesa Cuantitativa' : 'Sentiment Definer',
+      badge: es ? 'Modelo 5 Pilares' : '5-Pillar Model',
+      title: es ? 'Definidor de Sentimiento de Divisas' : 'Currency Sentiment Definer',
+      desc: es
+        ? 'Mesa cuantitativa de cinco pilares: catalizadores de noticias, posicionamiento minorista contrario (SSI), ponderación macro, apetito por riesgo y bancos centrales.'
+        : 'Quantitative multi-factor sentiment verification desk. Evaluates news catalysts, retail crowd positioning (SSI), macro multi-factor weights, risk appetite, and central bank trajectory.',
+      cta: es ? 'Abrir Quant Desk' : 'Open Quant Desk'
+    },
+    {
+      id: 'calculator',
+      tag: es ? 'Gestión de Capital' : 'Risk & Position Sizing',
+      badge: es ? 'Modelo Exacto' : 'Exact Sizing',
+      title: t.hubCard4Title,
+      desc: t.hubCard4Desc,
+      cta: es ? 'Calcular Riesgo' : 'Calculate Sizing'
     }
   ];
 }
