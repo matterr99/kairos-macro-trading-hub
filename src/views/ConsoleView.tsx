@@ -33,14 +33,14 @@ export function ConsoleView({ onSelectTab, language = 'en', theme = 'dark' }: Co
             <div className="space-y-5 flex flex-col items-center">
               <h1 className="font-sans font-semibold text-3xl sm:text-4xl xl:text-[46px] tracking-[-0.03em] leading-[1.08]">
                 {isEs
-                  ? 'Modelos Cuantitativos de Valoración FX y Política Monetaria.'
-                  : 'Quantitative FX Valuation & Monetary Policy Models.'}
+                  ? 'Valoración FX y Política Monetaria en un Solo Lugar.'
+                  : 'FX Valuation & Central Bank Policy Tools.'}
               </h1>
 
               <p className={`text-sm sm:text-[15px] leading-relaxed max-w-2xl mx-auto ${mutedText}`}>
                 {isEs
-                  ? 'Filtros de riesgo de eventos en tiempo real, diferenciales de tasas de bancos centrales y analítica de regímenes cruzados para mesas macro discrecionales y sistemáticas.'
-                  : 'Real-time event risk filters, central bank rate differentials, and cross-asset regime analytics built for discretionary and systematic macro desks.'}
+                  ? 'Filtro de calendario económico, diferenciales de tasas de bancos centrales y lectura de riesgo para traders macro.'
+                  : 'Event risk filters, central bank rate differentials, and cross-asset risk tools built for macro traders.'}
               </p>
 
               <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
@@ -96,7 +96,7 @@ export function ConsoleView({ onSelectTab, language = 'en', theme = 'dark' }: Co
           <div className="max-w-4xl mx-auto text-center flex flex-col items-center space-y-4">
             <div className="w-10 h-0.5 bg-[#3B82F6]" aria-hidden="true" />
             <div className={`font-mono text-[11px] font-semibold uppercase tracking-[0.12em] ${mutedText}`}>
-              {isEs ? 'TESIS CENTRAL // MECÁNICA DE MERCADO' : 'CORE THESIS // MARKET MECHANICS'}
+              {isEs ? 'IDEA CENTRAL // CÓMO SE MUEVE EL MERCADO' : 'CORE IDEA // HOW MARKETS MOVE'}
             </div>
             <blockquote className="font-sans font-semibold text-2xl sm:text-3xl lg:text-4xl tracking-[-0.02em] leading-[1.18]">
               {isEs
@@ -124,22 +124,22 @@ export function ConsoleView({ onSelectTab, language = 'en', theme = 'dark' }: Co
             <div className="p-6 flex flex-col justify-between gap-6">
               <div className="space-y-2">
                 <div className="font-mono text-[10px] uppercase tracking-widest text-[#3B82F6]">
-                  01 // CALENDAR ENGINE
+                  01 // CALENDAR
                 </div>
                 <h3 className="font-sans font-semibold text-base tracking-tight">
                   {isEs ? 'Filtro de Calendario' : 'Calendar & Event Risk'}
                 </h3>
                 <p className={`text-xs leading-relaxed ${mutedText}`}>
                   {isEs
-                    ? 'Reglas Core para G10, importación de Investing.com y categorización por nivel de impacto.'
-                    : 'Tier-1 G10 rules, Investing.com spreadsheet ingestion, and real-time event risk evaluation.'}
+                    ? 'Reglas Core para G10, importación de Investing.com y filtro rápido por impacto.'
+                    : 'Tier-1 G10 rules, Investing.com spreadsheet import, and quick event risk filtering.'}
                 </p>
               </div>
               <button
                 onClick={() => onSelectTab('tools', 'calendar-filter')}
                 className="font-mono text-[11px] font-semibold text-[#3B82F6] hover:underline inline-flex items-center gap-1.5 cursor-pointer self-start"
               >
-                <span>{isEs ? 'Abrir Módulo' : 'Open Module'}</span>
+                <span>{isEs ? 'Abrir' : 'Open'}</span>
                 <ArrowRight size={12} />
               </button>
             </div>
@@ -147,22 +147,22 @@ export function ConsoleView({ onSelectTab, language = 'en', theme = 'dark' }: Co
             <div className="p-6 flex flex-col justify-between gap-6">
               <div className="space-y-2">
                 <div className="font-mono text-[10px] uppercase tracking-widest text-[#3B82F6]">
-                  02 // VALUATION INDEX
+                  02 // VALUATION
                 </div>
                 <h3 className="font-sans font-semibold text-base tracking-tight">
-                  {isEs ? 'Fuerza de Divisas' : 'Valuation Engine'}
+                  {isEs ? 'Fuerza de Divisas' : 'Currency Valuation'}
                 </h3>
                 <p className={`text-xs leading-relaxed ${mutedText}`}>
                   {isEs
-                    ? 'Evaluación fundamental en 28 pares cruzados para identificar divergencias sostenibles.'
-                    : 'Fundamental bias scoring across 28 cross pairs to pinpoint actionable macroeconomic divergence.'}
+                    ? 'Puntuación fundamental en 28 pares cruzados para encontrar las mejores divergencias.'
+                    : 'Fundamental scoring across 28 cross pairs to spot clear macro divergence.'}
                 </p>
               </div>
               <button
                 onClick={() => onSelectTab('tools', 'currency-strength')}
                 className="font-mono text-[11px] font-semibold text-[#3B82F6] hover:underline inline-flex items-center gap-1.5 cursor-pointer self-start"
               >
-                <span>{isEs ? 'Abrir Módulo' : 'Open Module'}</span>
+                <span>{isEs ? 'Abrir' : 'Open'}</span>
                 <ArrowRight size={12} />
               </button>
             </div>
@@ -178,14 +178,14 @@ export function ConsoleView({ onSelectTab, language = 'en', theme = 'dark' }: Co
                 <p className={`text-xs leading-relaxed ${mutedText}`}>
                   {isEs
                     ? 'Modelo de 5 pilares: noticias Tier-1, posicionamiento minorista (SSI), macro, riesgo y bancos centrales.'
-                    : '5-pillar sentiment verification: Tier-1 news catalysts, retail SSI, macro weights, risk appetite, and central banks.'}
+                    : '5-pillar checklist: Tier-1 news, retail SSI, macro scores, risk mood, and central banks.'}
                 </p>
               </div>
               <button
                 onClick={() => onSelectTab('tools', 'quant-desk')}
                 className="font-mono text-[11px] font-semibold text-[#3B82F6] hover:underline inline-flex items-center gap-1.5 cursor-pointer self-start"
               >
-                <span>{isEs ? 'Abrir Módulo' : 'Open Module'}</span>
+                <span>{isEs ? 'Abrir' : 'Open'}</span>
                 <ArrowRight size={12} />
               </button>
             </div>
@@ -196,19 +196,19 @@ export function ConsoleView({ onSelectTab, language = 'en', theme = 'dark' }: Co
                   04 // POSITION SIZER
                 </div>
                 <h3 className="font-sans font-semibold text-base tracking-tight">
-                  {isEs ? 'Calculadora de Riesgo' : 'Risk Sizing Engine'}
+                  {isEs ? 'Calculadora de Riesgo' : 'Risk Calculator'}
                 </h3>
                 <p className={`text-xs leading-relaxed ${mutedText}`}>
                   {isEs
-                    ? 'Dimensionamiento exacto de lotaje basado en invalidación de tesis macro y riesgo de cuenta.'
-                    : 'Exact lot sizing based on macro thesis invalidation levels and percentage account equity risk.'}
+                    ? 'Cálculo exacto de lotaje según tu stop loss y el porcentaje de riesgo por operación.'
+                    : 'Exact lot size based on your stop-loss distance and account risk percentage.'}
                 </p>
               </div>
               <button
                 onClick={() => onSelectTab('tools', 'calculator')}
                 className="font-mono text-[11px] font-semibold text-[#3B82F6] hover:underline inline-flex items-center gap-1.5 cursor-pointer self-start"
               >
-                <span>{isEs ? 'Abrir Módulo' : 'Open Module'}</span>
+                <span>{isEs ? 'Abrir' : 'Open'}</span>
                 <ArrowRight size={12} />
               </button>
             </div>

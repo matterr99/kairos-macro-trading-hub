@@ -36,7 +36,7 @@ export function ArticleReaderModal({ article, onClose, language = 'en' }: Articl
         <div className="px-6 py-4 border-b border-[var(--line)] bg-[var(--surface-solid)] flex items-center justify-between font-mono">
           <div className="flex items-center gap-3">
             <span className="text-cyan-500 font-bold text-[10px] tracking-widest uppercase">
-              {isEs ? '// DOSSIER DE INVESTIGACIÓN' : '// RESEARCH DOSSIER'}
+              {isEs ? '// ARTÍCULO DE ANÁLISIS' : '// RESEARCH NOTE'}
             </span>
             <span className="text-zinc-600">|</span>
             <span className="text-zinc-400 text-[10px] uppercase font-semibold">
@@ -59,12 +59,12 @@ export function ArticleReaderModal({ article, onClose, language = 'en' }: Articl
           <header className="space-y-4 border-b border-[var(--line)] pb-8">
             <div className="flex items-center gap-3 font-mono text-[11px] text-zinc-500">
               <span className="bg-cyan-500/10 text-cyan-500 px-2.5 py-0.5 rounded-full font-bold uppercase text-[9px] border border-cyan-500/20">
-                {isEs ? 'Informe Institucional' : 'Institutional Brief'}
+                {isEs ? 'Nota Macro' : 'Macro Note'}
               </span>
               <span>•</span>
               <span>{article.readTime}</span>
               <span>•</span>
-              <span>{isEs ? 'ESTADO: ARCHIVADO' : 'STATUS: ARCHIVED'}</span>
+              <span>{isEs ? 'PUBLICADO' : 'PUBLISHED'}</span>
             </div>
 
             <h1 className="text-2xl sm:text-4xl font-black uppercase tracking-tight leading-tight">
@@ -124,17 +124,17 @@ export function ArticleReaderModal({ article, onClose, language = 'en' }: Articl
             <div className="space-y-6 text-zinc-400 font-normal text-sm sm:text-base">
               <p>
                 {isEs
-                  ? 'En este informe de investigación, el equipo de Kairos explora la interacción sistemática entre la reducción de compras de activos por bancos centrales, las dinámicas de diferenciales de swap y la transmisión a los cruces de divisas del G10.'
-                  : 'In this research paper, the Kairos desk explores the systematic interaction between central bank asset purchase unwinds, swap spread dynamics, and the transmission into G10 currency crosses.'}
+                  ? 'En esta nota analizamos cómo los cambios en los balances de los bancos centrales y los spreads de tasas se reflejan en los pares del G10.'
+                  : 'In this note, we look at how central bank balance sheet shifts and swap spreads feed into G10 currency pairs.'}
               </p>
               <div className="p-4 bg-[var(--surface-solid)] border border-[var(--line)] font-mono text-xs text-zinc-400 rounded-xl">
                 {isEs
-                  ? '// REGISTRO CUANTITATIVO COMPLETO RESTRINGIDO A CLIENTES VERIFICADOS.'
-                  : '// FULL QUANTITATIVE LOG RESTRICTED TO VERIFIED CLIENT KEYS.'}
+                  ? '// NOTA COMPLETA EN PREPARACIÓN.'
+                  : '// FULL WRITE-UP COMING SOON.'}
                 <br />
                 {isEs
-                  ? 'Solicita autorización institucional en la pestaña Consola para descargar los parámetros históricos de regresión.'
-                  : 'Request institutional API clearance on the Console tab to download raw historical regression parameters and tick data.'}
+                  ? 'Pronto publicaremos el desglose completo con tablas y ejemplos históricos.'
+                  : 'The full breakdown with charts and historical examples will be posted here soon.'}
               </div>
             </div>
           )}
@@ -142,13 +142,13 @@ export function ArticleReaderModal({ article, onClose, language = 'en' }: Articl
           {/* Footer of modal */}
           <div className="pt-6 border-t border-[var(--line)] flex flex-col sm:flex-row justify-between items-center gap-4 font-mono text-xs">
             <span className="text-zinc-500 uppercase text-[10px]">
-              // KAIROS GLOBAL RESEARCH ARCHIVES • AUTHENTICATED
+              // KAIROS GLOBAL RESEARCH
             </span>
             <button
               onClick={onClose}
               className="ui-button btn-arrow shadow-sm cursor-pointer"
             >
-              <span>{isEs ? 'Cerrar Dossier' : 'Close Dossier'}</span>
+              <span>{isEs ? 'Cerrar Artículo' : 'Close Article'}</span>
             </button>
           </div>
 

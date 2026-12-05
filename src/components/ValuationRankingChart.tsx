@@ -47,7 +47,7 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
         <div className="flex items-center gap-2.5 flex-wrap">
           <span className="h-1.5 w-1.5 bg-[var(--accent)] shrink-0" aria-hidden="true" />
           <h3 className="text-[11px] font-semibold text-[var(--ink)] uppercase tracking-[0.08em]">
-            {isEs ? 'Matriz de Ranking de Valoración' : 'Valuation Ranking Matrix'}
+            {isEs ? 'Ranking de Divisas' : 'Currency Ranking'}
           </h3>
           <span className="text-[10px] text-[var(--ink-muted)] uppercase hidden sm:inline tracking-[0.08em]">
             // G8 Currencies
@@ -57,12 +57,12 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
               className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-amber-500/15 text-[#F59E0B] border border-amber-500/40 rounded-[2px]"
               title={
                 isEs
-                  ? 'Semana previa bloqueada. Actualiza tus datos crudos diariamente para ver el cambio Δ en vivo.'
-                  : 'Prior week baseline locked. Update raw indicator data daily to track live Δ momentum shifts.'
+                  ? 'Semana previa fijada. Actualiza los datos cada día para ver el cambio (Δ).'
+                  : 'Prior week locked. Update indicator data daily to see live Δ changes.'
               }
             >
               <Lock size={10} />
-              {isEs ? `Base Bloqueada (${lockedAt || 'Activa'})` : `Prior Wk Locked (${lockedAt || 'Active'})`}
+              {isEs ? `Sem. Previa (${lockedAt || 'Activa'})` : `Prior Wk Locked (${lockedAt || 'Active'})`}
             </span>
           )}
         </div>
@@ -89,8 +89,8 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
               onClick={onLockPriorWeek}
               title={
                 isEs
-                  ? 'Congela los valores actuales como Semana Previa para comparar tus actualizaciones diarias de la semana siguiente'
-                  : 'Freeze current scores as Prior Week baseline so you can track daily changes all next week'
+                  ? 'Guarda las puntuaciones actuales como referencia para comparar la semana siguiente'
+                  : 'Save current scores as Prior Week so you can compare next week’s changes'
               }
               className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider border border-amber-500/60 bg-amber-500/15 text-[#F59E0B] hover:bg-amber-500/25 transition-colors cursor-pointer rounded-[2px]"
             >
@@ -105,8 +105,8 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
               onClick={onLockPriorWeek}
               title={
                 isEs
-                  ? 'Congelar los valores actuales como una nueva Semana Previa (requiere confirmación)'
-                  : 'Lock current scores as a new Prior Week baseline (asks for confirmation)'
+                  ? 'Guardar las puntuaciones actuales como nueva Semana Previa'
+                  : 'Save current scores as a new Prior Week'
               }
               className="inline-flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider border border-[var(--line-strong)] bg-[var(--surface-2)] text-[var(--ink)] hover:border-amber-500/60 hover:text-[#F59E0B] transition-colors cursor-pointer rounded-[2px]"
             >
@@ -120,7 +120,7 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
               type="button"
               onClick={onUnlockPriorWeek}
               className="inline-flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider border border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink-muted)] hover:border-[#EF4444]/50 hover:text-[#EF4444] transition-colors cursor-pointer rounded-[2px]"
-              title={isEs ? 'Desbloquear y quitar base previa' : 'Unlock and clear Prior Week baseline'}
+              title={isEs ? 'Quitar referencia de semana previa' : 'Clear Prior Week reference'}
             >
               <Unlock size={10} />
               <span>{isEs ? 'Quitar' : 'Unlock'}</span>
@@ -278,11 +278,11 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
         <span>
           {isLocked
             ? (isEs
-                ? 'Base previa bloqueada — edita tus datos crudos abajo cada día para ver la evolución (Δ) en tiempo real.'
-                : 'Prior week locked — edit raw indicator data below each day to watch live Δ momentum shifts.')
+                ? 'Semana previa fijada — edita los datos abajo cada día para ver los cambios (Δ).'
+                : 'Prior week locked — edit the indicators below each day to see live Δ changes.')
             : (isEs
-                ? 'Haz clic en "Bloquear Sem. Previa" al cierre de la semana para comparar cambios diarios la semana siguiente.'
-                : 'Click "Lock Prior Week" at week-end to freeze baseline bars and track daily changes all next week.')}
+                ? 'Haz clic en "Bloquear Sem. Previa" al cierre de semana para comparar la siguiente.'
+                : 'Click "Lock Prior Week" at week-end to compare daily changes next week.')}
         </span>
         <span className="font-mono text-[var(--accent)] uppercase tabular-nums shrink-0">Scale: &plusmn;{maxScore}</span>
       </div>

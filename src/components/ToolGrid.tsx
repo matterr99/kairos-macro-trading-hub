@@ -21,20 +21,20 @@ export function getToolCatalog(language: Language): ToolEntry[] {
   return [
     {
       id: 'calendar-filter',
-      tag: es ? 'Calendario & Flujos' : 'Calendar & Event Risk',
-      badge: es ? 'Motor Principal' : 'Primary Engine',
+      tag: es ? 'Calendario & Riesgo' : 'Calendar & Event Risk',
+      badge: es ? 'Principal' : 'Core Tool',
       title: t.hubCard1Title,
       desc: t.hubCard1Desc,
-      cta: es ? 'Abrir Calendario' : 'Launch Calendar'
+      cta: es ? 'Abrir Calendario' : 'Open Calendar'
     },
     {
       id: 'weekly-scheme',
-      tag: es ? 'Hoja de Ruta' : 'Weekly Roadmap',
-      badge: es ? 'Auto Lunes–Viernes' : 'Auto Mon–Fri',
+      tag: es ? 'Plan Semanal' : 'Weekly Plan',
+      badge: es ? 'Lunes–Viernes' : 'Mon–Fri',
       title: es ? 'Esquema Semanal de Eventos Clave' : 'Weekly Key-Events Scheme',
       desc: es
-        ? 'Genera automáticamente un mapa de Lunes a Viernes con los catalizadores Tier-1 más importantes a partir de tu Filtro de Calendario.'
-        : 'Automatically builds a clean Monday–Friday roadmap of the week’s highest-impact catalysts directly from your Calendar Filter data.',
+        ? 'Arma automáticamente tu mapa de Lunes a Viernes con los eventos Tier-1 más importantes desde tu Filtro de Calendario.'
+        : 'Builds a clean Monday–Friday list of the week’s key Tier-1 events straight from your Calendar Filter.',
       cta: es ? 'Ver Esquema' : 'Open Scheme'
     },
     {
@@ -43,15 +43,15 @@ export function getToolCatalog(language: Language): ToolEntry[] {
       badge: es ? '28 Cruces G10' : '28 Cross Pairs',
       title: t.hubCard2Title,
       desc: t.hubCard2Desc,
-      cta: es ? 'Explorar Fuerza' : 'View Valuation'
+      cta: es ? 'Ver Fuerza' : 'View Valuation'
     },
     {
       id: 'consensus',
-      tag: es ? 'Desviación de Datos' : 'Expectations Radar',
-      badge: es ? 'Beat / Miss' : 'Beat / Miss Engine',
+      tag: es ? 'Desviación de Datos' : 'Expectations',
+      badge: 'Beat / Miss',
       title: t.hubCard6Title,
       desc: t.hubCard6Desc,
-      cta: es ? 'Ver Consenso' : 'Launch Radar'
+      cta: es ? 'Ver Consenso' : 'Open Consensus'
     },
     {
       id: 'central-banks',
@@ -67,24 +67,24 @@ export function getToolCatalog(language: Language): ToolEntry[] {
       badge: 'FRED Live',
       title: es ? 'Panel Intermercado y Rendimientos' : 'Intermarket & Bond Yields',
       desc: es
-        ? 'Rendimientos US 2Y/10Y, curva 2s10s, VIX en vivo, petróleo WTI e índice amplio USD con veredicto automático de régimen Risk-On/Off.'
-        : 'Live US 2Y & 10Y Treasury yields, 2s10s curve spread, VIX fear gauge, WTI oil, and Broad USD index with automated risk regime verdict.',
+        ? 'Bonos US 2Y/10Y, curva 2s10s, VIX en vivo, petróleo WTI e índice USD con lectura rápida de Risk-On/Off.'
+        : 'Live US 2Y & 10Y Treasury yields, 2s10s spread, VIX, WTI oil, and Broad USD index with a quick Risk-On/Off read.',
       cta: es ? 'Abrir Intermercado' : 'View Yields'
     },
     {
       id: 'quant-desk',
       tag: es ? 'Mesa Cuantitativa' : 'Sentiment Definer',
-      badge: es ? 'Modelo 5 Pilares' : '5-Pillar Model',
+      badge: es ? '5 Pilares' : '5-Pillar Model',
       title: es ? 'Definidor de Sentimiento de Divisas' : 'Currency Sentiment Definer',
       desc: es
-        ? 'Mesa cuantitativa de cinco pilares: catalizadores de noticias, posicionamiento minorista contrario (SSI), ponderación macro, apetito por riesgo y bancos centrales.'
-        : 'Quantitative multi-factor sentiment verification desk. Evaluates news catalysts, retail crowd positioning (SSI), macro multi-factor weights, risk appetite, and central bank trajectory.',
+        ? 'Checklist de cinco pilares: noticias Tier-1, posicionamiento minorista (SSI), valoración macro, apetito por riesgo y bancos centrales.'
+        : '5-pillar checklist covering Tier-1 news, retail positioning (SSI), macro scores, risk mood, and central banks.',
       cta: es ? 'Abrir Quant Desk' : 'Open Quant Desk'
     },
     {
       id: 'calculator',
-      tag: es ? 'Gestión de Capital' : 'Risk & Position Sizing',
-      badge: es ? 'Modelo Exacto' : 'Exact Sizing',
+      tag: es ? 'Gestión de Riesgo' : 'Risk & Sizing',
+      badge: es ? 'Lotaje Exacto' : 'Exact Sizing',
       title: t.hubCard4Title,
       desc: t.hubCard4Desc,
       cta: es ? 'Calcular Riesgo' : 'Calculate Sizing'

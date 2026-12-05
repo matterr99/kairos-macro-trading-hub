@@ -95,7 +95,7 @@ export function Footer({ onSelectTab, language = 'en', theme = 'dark' }: FooterP
                   onClick={() => { onSelectTab('tools', 'calculator'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   className={linkClass}
                 >
-                  {language === 'es' ? 'Calculadora de Riesgo' : 'Risk Sizing Engine'}
+                  {language === 'es' ? 'Calculadora de Riesgo' : 'Risk Calculator'}
                 </button>
               </li>
             </ul>
@@ -108,7 +108,7 @@ export function Footer({ onSelectTab, language = 'en', theme = 'dark' }: FooterP
                 isLight ? 'text-[#0B0E11]' : 'text-[#F0F3F6]'
               }`}
             >
-              {language === 'es' ? 'Recursos & Marco' : 'Resources & Hub'}
+              {language === 'es' ? 'Recursos' : 'Resources'}
             </h3>
             <ul className="space-y-2 text-xs">
               <li>
@@ -116,7 +116,7 @@ export function Footer({ onSelectTab, language = 'en', theme = 'dark' }: FooterP
                   onClick={() => { onSelectTab('research'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   className={linkClass}
                 >
-                  {language === 'es' ? 'Investigación Institucional' : 'Macro Research'}
+                  {language === 'es' ? 'Análisis Macro' : 'Macro Research'}
                 </button>
               </li>
               <li>
@@ -124,7 +124,7 @@ export function Footer({ onSelectTab, language = 'en', theme = 'dark' }: FooterP
                   onClick={() => { onSelectTab('academy'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   className={linkClass}
                 >
-                  {language === 'es' ? 'Academia Cuantitativa' : 'Macro Academy'}
+                  {language === 'es' ? 'Academia Macro' : 'Macro Academy'}
                 </button>
               </li>
               <li>

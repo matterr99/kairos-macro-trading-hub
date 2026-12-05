@@ -66,7 +66,7 @@ export function CloudSyncModal({
     calendar: isEs ? 'Filtro de Calendario' : 'Calendar Filter',
     valuation: isEs ? 'Valoración + Bloqueo Semanal' : 'Valuation + Prior Week Lock',
     quantDesk: isEs ? 'Quant Desk (5 Pilares)' : 'Quant Desk (5 Pillars)',
-    consensus: isEs ? 'Motor de Consenso' : 'Consensus Evaluator',
+    consensus: isEs ? 'Consenso' : 'Consensus',
     riskCalculator: isEs ? 'Calculadora (Default)' : 'Risk Calculator Default',
   };
 
@@ -87,7 +87,7 @@ export function CloudSyncModal({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label={isEs ? 'Sincronización en la Nube' : 'Cross-Device Cloud Sync'}
+      aria-label={isEs ? 'Sincronización en la Nube' : 'Cloud Sync'}
     >
       <div
         className="w-full max-w-xl bg-[var(--surface)] border border-[var(--line-strong)] rounded-[2px] text-[var(--ink)] font-sans overflow-hidden"
@@ -102,7 +102,7 @@ export function CloudSyncModal({
                 // CLOUDFLARE KV SYNC
               </span>
               <h2 className="text-sm font-semibold text-[var(--ink)] tracking-tight">
-                {isEs ? 'Sincronización Multi-Dispositivo' : 'Cross-Device Workspace Sync'}
+                {isEs ? 'Sincronizar entre Dispositivos' : 'Sync Across Devices'}
               </h2>
             </div>
           </div>
@@ -120,8 +120,8 @@ export function CloudSyncModal({
         <div className="p-5 space-y-5 max-h-[82vh] overflow-y-auto">
           <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
             {isEs
-              ? 'Sincronice todas sus herramientas de cálculo entre laptop, teléfono o tablet mediante su Cloudflare Worker privado. Ninguna clave se guarda en GitHub.'
-              : 'Keep all calculation apps identical across your laptop, phone, and tablet using your private Cloudflare Worker + KV store. Your Sync Key never touches GitHub.'}
+              ? 'Sincroniza tus herramientas entre laptop, teléfono o tablet con tu Cloudflare Worker privado. Tu clave nunca se guarda en GitHub.'
+              : 'Keep your tools synced across laptop, phone, and tablet with your private Cloudflare Worker. Your sync key never touches GitHub.'}
           </p>
 
           {/* Conflict Alert */}
@@ -131,12 +131,12 @@ export function CloudSyncModal({
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
                   <div className="font-mono font-semibold uppercase tracking-wider text-[11px]">
-                    {isEs ? 'Conflicto de Sincronización' : 'Sync Conflict Detected'}
+                    {isEs ? 'Conflicto de Sincronización' : 'Sync Conflict'}
                   </div>
                   <p className="text-[var(--ink-secondary)] mt-0.5 text-[11px]">
                     {isEs
-                      ? 'La nube tiene datos más recientes de otro dispositivo. Elija qué copia conservar:'
-                      : 'The cloud holds newer edits from another device. Choose which snapshot to keep:'}
+                      ? 'Hay datos más nuevos en la nube desde otro dispositivo. Elige qué copia conservar:'
+                      : 'The cloud has newer changes from another device. Pick which copy to keep:'}
                   </p>
                 </div>
               </div>
@@ -169,8 +169,8 @@ export function CloudSyncModal({
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span className="font-mono text-[11px]">
                 {isEs
-                  ? 'Sincronización Activa — Las 6 herramientas están conectadas'
-                  : 'Cloud Sync Active — All 6 calculation apps synced'}
+                  ? 'Sync activo — 6 herramientas conectadas'
+                  : 'Cloud sync active — all 6 tools synced'}
               </span>
             </div>
           )}
@@ -266,7 +266,7 @@ export function CloudSyncModal({
                   onChange={(e) => cloudSync.setAutoSync(e.target.checked)}
                   className="accent-[#3B82F6] cursor-pointer"
                 />
-                <span>{isEs ? 'Auto-sincronizar cambios (2s)' : 'Auto-sync changes (2s debounce)'}</span>
+                <span>{isEs ? 'Auto-sincronizar cambios' : 'Auto-sync changes'}</span>
               </label>
 
               <button
@@ -295,7 +295,7 @@ export function CloudSyncModal({
           {/* Synced Tools Summary */}
           <div className="border-t border-[var(--line)] pt-4 space-y-2.5">
             <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--ink-muted)]">
-              <span>{isEs ? 'Aplicaciones Conectadas (6)' : 'Connected Calculation Apps (6)'}</span>
+              <span>{isEs ? 'Herramientas Sincronizadas (6)' : 'Synced Tools (6)'}</span>
               {cloudSync.lastSyncedAt && (
                 <span>
                   {isEs ? 'Último Sync:' : 'Last Synced:'}{' '}

@@ -18,14 +18,14 @@ export const CurrencyIndicatorChart: React.FC<CurrencyIndicatorChartProps> = ({
         <div className="flex items-center gap-2.5">
           <span className="h-1.5 w-1.5 bg-[var(--accent)] shrink-0" aria-hidden="true" />
           <h3 className="text-[11px] font-semibold text-[var(--ink)] uppercase tracking-[0.08em]">
-            {currency} Fundamental Factor Breakdown
+            {currency} Indicator Breakdown
           </h3>
           <span className="text-[10px] text-[var(--ink-muted)] uppercase hidden sm:inline tracking-[0.08em]">
-            // Indicator Contributions
+            // Score by Indicator
           </span>
         </div>
         <div className="flex items-center gap-2 text-xs">
-          <span className="text-[var(--ink-muted)] text-[11px]">Net Valuation:</span>
+          <span className="text-[var(--ink-muted)] text-[11px]">Net Score:</span>
           <span className={`font-semibold px-2.5 py-0.5 rounded-[2px] text-xs tabular-nums border ${
             totalScore > 0
               ? 'bg-[#10B981]/10 text-[#10B981] border-[#10B981]/30'

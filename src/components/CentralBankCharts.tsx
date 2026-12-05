@@ -276,7 +276,7 @@ export function OverviewCycleCharts({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--ink-muted)]">
-            {isEs ? 'Ventana:' : 'Cycle Window:'}
+            {isEs ? 'Periodo:' : 'Window:'}
           </span>
           <div className="inline-flex rounded-[2px] border border-[var(--line-strong)] overflow-hidden text-[10px] font-mono">
             {([6, 12, 24] as const).map((m) => (
@@ -305,11 +305,11 @@ export function OverviewCycleCharts({
         >
           {hasLiveHistory
             ? isEs
-              ? 'HISTORIA 24M BIS / FRED EN VIVO'
-              : '24M BIS / FRED LIVE HISTORY'
+              ? 'HISTORIAL 24M BIS / FRED'
+              : '24M BIS / FRED LIVE'
             : isEs
-            ? 'SPOT EN VIVO + HISTORIA BASE'
-            : 'SPOT LIVE + BASELINE HISTORY'}
+            ? 'SPOT EN VIVO + BASE'
+            : 'LIVE SPOT + FALLBACK'}
         </span>
       </div>
 
@@ -321,8 +321,8 @@ export function OverviewCycleCharts({
               <Activity className="w-4 h-4 text-[var(--accent)] shrink-0" />
               <h3 className="text-[11px] sm:text-xs font-semibold text-[var(--ink)] uppercase tracking-[0.08em]">
                 {isEs
-                  ? `CICLOS DE TASAS (${windowMonths}M): RELATIVO`
-                  : `POLICY RATE CYCLES (${windowMonths}M): RELATIVE`}
+                  ? `CAMBIO DE TASAS (${windowMonths}M)`
+                  : `RATE CHANGES (${windowMonths}M)`}
               </h3>
             </div>
             <span className="text-[10px] font-mono text-[var(--ink-muted)]">
@@ -512,8 +512,8 @@ export function OverviewCycleCharts({
               <Activity className="w-4 h-4 text-[var(--accent)] shrink-0" />
               <h3 className="text-[11px] sm:text-xs font-semibold text-[var(--ink)] uppercase tracking-[0.08em]">
                 {isEs
-                  ? `HISTORIA DE TASAS (${windowMonths}M): NIVEL (%)`
-                  : `POLICY RATE HISTORY (${windowMonths}M): LEVEL`}
+                  ? `NIVEL DE TASAS (${windowMonths}M)`
+                  : `RATE LEVELS (${windowMonths}M)`}
               </h3>
             </div>
             <label className="flex items-center gap-2 text-[10px] font-mono text-[var(--ink-secondary)] cursor-pointer select-none">
@@ -1050,7 +1050,7 @@ export function RateDifferentialChart({
           </div>
         ) : (
           <span className="text-[var(--ink-muted)]">
-            {isEs ? 'Pasa el cursor sobre la curva' : 'Hover any point to inspect'}
+            {isEs ? 'Pasa el cursor por el gráfico' : 'Hover any point'}
           </span>
         )}
       </div>
@@ -1355,12 +1355,12 @@ export function FxCarryMatrix({ banks, onSelectPair, isEs }: FxCarryMatrixProps)
         <div>
           <h3 className="text-xs font-semibold text-[var(--ink)] uppercase tracking-[0.08em] flex items-center gap-2">
             <Grid3X3 className="w-4 h-4 text-[var(--accent)]" />
-            {isEs ? 'Matriz de Carry Trade G10 en Vivo (bps)' : 'Live G10 FX Carry Differential Matrix (bps)'}
+            {isEs ? 'Matriz de Carry G10 (bps)' : 'G10 FX Carry Matrix (bps)'}
           </h3>
           <p className="text-[11px] text-[var(--ink-muted)] font-sans mt-0.5">
             {isEs
-              ? 'Diferencial oficial Fila menos Columna en puntos básicos. Haz clic en cualquier celda para abrir el spread histórico 1v1.'
-              : 'Live official Row rate minus Column rate in bps. Click any cell to open the 1v1 Historical Spread chart.'}
+              ? 'Tasa de la fila menos la columna en bps. Haz clic en una celda para abrir el spread 1v1.'
+              : 'Row rate minus column rate in bps. Click any cell to open the 1v1 spread chart.'}
           </p>
         </div>
         <span className="chip text-[10px]">
@@ -1406,8 +1406,8 @@ export function FxCarryMatrix({ banks, onSelectPair, isEs }: FxCarryMatrixProps)
         ) : (
           <span className="text-[var(--ink-muted)]">
             {isEs
-              ? 'Pasa el cursor o haz clic en una celda para ver el carry en vivo.'
-              : 'Hover or click any matrix cell to inspect directional carry advantage.'}
+              ? 'Pasa el cursor o haz clic en una celda para ver el carry.'
+              : 'Hover or click any cell to see the carry bias.'}
           </span>
         )}
       </div>
@@ -1584,12 +1584,12 @@ export function YieldLadderAndTimeline({
           <div>
             <h3 className="text-xs font-semibold text-[var(--ink)] uppercase tracking-[0.08em] flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-[var(--accent)]" />
-              {isEs ? 'Escalera de Tasas G10 & Momentum 12M' : 'G10 Yield Ladder & 12M Momentum'}
+              {isEs ? 'Ranking de Tasas G10 (12M)' : 'G10 Yield Ladder'}
             </h3>
             <p className="text-[11px] text-[var(--ink-muted)] font-sans mt-0.5">
               {isEs
-                ? 'Ranking del mayor al menor rendimiento oficial junto con su cambio acumulado en 12 meses.'
-                : 'Ranked from highest to lowest official policy rate with realized 12-month cycle deltas.'}
+                ? 'De mayor a menor tasa oficial con el cambio de los últimos 12 meses.'
+                : 'Ranked from highest to lowest rate with 12-month changes.'}
             </p>
           </div>
         </div>
@@ -1657,12 +1657,12 @@ export function YieldLadderAndTimeline({
           <div>
             <h3 className="text-xs font-semibold text-[var(--ink)] uppercase tracking-[0.08em] flex items-center gap-2">
               <Calendar className="w-4 h-4 text-[var(--accent)]" />
-              {isEs ? 'Línea de Tiempo & Colisiones' : 'Meeting Collision Timeline'}
+              {isEs ? 'Calendario de Reuniones' : 'Upcoming Meetings Timeline'}
             </h3>
             <p className="text-[11px] text-[var(--ink-muted)] font-sans mt-0.5">
               {isEs
-                ? 'Semanas donde coinciden múltiples bancos centrales (≤4 días).'
-                : 'Upcoming policy dates highlighting multi-bank collision clusters (≤4d apart).'}
+                ? 'Marca semanas con varios bancos centrales seguidos (≤4 días).'
+                : 'Highlights weeks where multiple banks meet within 4 days.'}
             </p>
           </div>
 
@@ -1769,8 +1769,8 @@ export function YieldLadderAndTimeline({
           {events.length === 0 ? (
             <div className="p-4 text-center text-[var(--ink-muted)] bg-[var(--bg-subtle)] border border-[var(--line)] rounded-[2px]">
               {isEs
-                ? `No hay decisiones programadas en los próximos ${rangeMonths} meses.`
-                : `No scheduled policy meetings within the next ${rangeMonths} month(s).`}
+                ? `Sin reuniones en los próximos ${rangeMonths} meses.`
+                : `No meetings in the next ${rangeMonths} month(s).`}
             </div>
           ) : (
             clusters.map((cluster, idx) => (
@@ -1802,7 +1802,7 @@ export function YieldLadderAndTimeline({
                 <div className="flex items-center gap-2 text-[10px]">
                   {cluster.isCollision && (
                     <span className="px-1.5 py-0.5 rounded-[2px] bg-[#A855F7]/20 text-[#A855F7] font-semibold uppercase">
-                      {isEs ? 'Colisión' : 'Collision'}
+                      {isEs ? 'Coinciden' : 'Overlap'}
                     </span>
                   )}
                   <span className="text-[var(--ink-muted)] tabular-nums">+{cluster.startDays}d</span>
@@ -1896,7 +1896,7 @@ export function SingleBankHistoryChart({
         <div className="flex items-center gap-2">
           <Activity className="w-4 h-4 text-[var(--accent)]" />
           <h3 className="text-xs font-semibold text-[var(--ink)] uppercase tracking-wider">
-            {isEs ? 'Ciclo Histórico de Tasas Oficiales' : 'Official Policy Rate Cycle History'}
+            {isEs ? 'Historial de Tasas' : 'Rate History'}
           </h3>
         </div>
 
@@ -1977,7 +1977,7 @@ export function SingleBankHistoryChart({
           </div>
         ) : (
           <span className="text-[var(--ink-muted)]">
-            {isEs ? 'Pasa el cursor sobre la serie' : 'Hover any observation point'}
+            {isEs ? 'Pasa el cursor por el gráfico' : 'Hover any point'}
           </span>
         )}
       </div>

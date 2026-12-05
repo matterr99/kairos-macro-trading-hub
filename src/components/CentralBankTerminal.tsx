@@ -201,26 +201,26 @@ export function CentralBankTerminal({
       <ToolHeader
         onReturnToHub={onReturnToHub}
         language={language}
-        eyebrow="POLICY RADAR_V3"
+        eyebrow="G10 RATES"
         tags={[
-          'G10 LIVE TERMINAL',
+          'G10 CENTRAL BANKS',
           isLiveConnected
             ? isEs
-              ? `API EN VIVO (${liveCount}/8)`
-              : `LIVE API (${liveCount}/8)`
+              ? `EN VIVO (${liveCount}/8)`
+              : `LIVE (${liveCount}/8)`
             : isLoading
             ? isEs
               ? 'SINCRONIZANDO...'
               : 'SYNCING...'
             : isEs
-            ? 'BASE REFERENCIAL'
-            : 'BASELINE FALLBACK',
+            ? 'DATOS BASE'
+            : 'FALLBACK DATA',
         ]}
         title={isEs ? 'Terminal de Bancos Centrales G10' : 'G10 Central Bank Terminal'}
         subtitle={
           isEs
-            ? 'Ciclos históricos en vivo (24M BIS/FRED), spreads 1v1, matriz de carry FX y calendario de colisiones sin carga manual.'
-            : '100% live policy rate cycles (24M BIS/FRED), 1v1 historical spreads, FX carry matrix, and decision collision calendar.'
+            ? 'Tasas oficiales (24M BIS/FRED), spreads 1v1, matriz de carry FX y próximas decisiones.'
+            : 'Live policy rate cycles (24M BIS/FRED), 1v1 spreads, FX carry matrix, and upcoming decisions.'
         }
         actions={headerActions}
       />
@@ -230,26 +230,26 @@ export function CentralBankTerminal({
         title={isEs ? 'Terminal de Bancos Centrales' : 'Central Bank Terminal'}
         whatItDoes={
           isEs
-            ? 'Rastrea automáticamente las tasas oficiales de los 8 bancos centrales del G10, su historial de 24 meses, diferenciales de carry y próximas fechas de decisión.'
-            : 'Automatically tracks live official policy rates across all 8 G10 central banks with 24-month cycle charts, 1v1 rate spreads, FX carry matrix, and decision timelines.'
+            ? 'Sigue las tasas de los 8 bancos centrales del G10, su historial de 24 meses, diferenciales de carry y próximas reuniones.'
+            : 'Tracks official rates for all 8 G10 central banks, 24-month rate history, 1v1 spreads, FX carry matrix, and meeting dates.'
         }
         steps={
           isEs
             ? [
-                'Compara qué bancos están subiendo o recortando tasas en los gráficos de Ciclos de Tasas (6M / 12M / 24M).',
-                'Usa Spread 1v1 o la Matriz Carry FX para medir la ventaja de rendimiento entre cualquier par de divisas del G10.',
-                'Haz clic en cualquier banco para ver sus últimas 12 observaciones oficiales y simular el impacto de ±25 bps en el carry.',
+                'Mira qué bancos están subiendo o bajando tasas en Ciclos de Tasas (6M / 12M / 24M).',
+                'Usa Spread 1v1 o la Matriz Carry FX para ver el diferencial de tasas entre cualquier par G10.',
+                'Haz clic en un banco para ver sus últimos 12 datos y probar un cambio de ±25 bps en el carry.',
               ]
             : [
-                'Compare tightening vs. easing momentum across all 8 G10 banks in the 6M / 12M / 24M Policy Cycles charts.',
-                'Open 1v1 Spread or click any cell in the FX Carry Matrix to analyze historical yield differentials between two currencies.',
-                'Click any bank row to inspect its last 12 official rate releases, upcoming meetings, and ±25 bps what-if carry impact.',
+                'See which G10 banks are hiking or cutting in the 6M / 12M / 24M Policy Cycles charts.',
+                'Open 1v1 Spread or click any cell in the FX Carry Matrix to compare rate differentials between two currencies.',
+                'Click any bank to see its last 12 rate prints, next meetings, and ±25 bps what-if carry impact.',
               ]
         }
         keyRule={
           isEs
-            ? 'Los tipos de interés son "El Rey" en Forex: empareja la divisa con tasas altas/en ciclo alcista frente a la de tasas bajas/recortando.'
-            : 'Interest Rates are King in FX: pair high/hiking-cycle central banks against low/cutting-cycle currencies.'
+            ? 'Las tasas mandan en Forex: empareja la divisa con tasas altas o subiendo contra la de tasas bajas o recortando.'
+            : 'Interest rates are king in FX: pair high or hiking currencies against low or cutting ones.'
         }
       />
 
@@ -261,15 +261,15 @@ export function CentralBankTerminal({
               <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5 sm:mt-0" />
               <div className="font-sans text-[var(--ink-secondary)] leading-relaxed">
                 <span className="font-mono font-semibold text-[#F59E0B] uppercase tracking-wider text-[11px] mr-2">
-                  {isEs ? 'Modo Referencial' : 'Baseline Mode'}
+                  {isEs ? 'Datos Base' : 'Fallback Data'}
                 </span>
                 {error
                   ? isEs
-                    ? `No se pudo sincronizar con la API de tasas en vivo (${error}). Mostrando tasas base de referencia.`
-                    : `Live rate API unavailable (${error}). Displaying baseline benchmark rates.`
+                    ? `No se pudo conectar a la API en vivo (${error}). Mostrando tasas base.`
+                    : `Live API unavailable (${error}). Showing fallback rates.`
                   : isEs
-                  ? 'Mostrando tasas base de referencia. Haga clic en Sincronizar para consultar la API en vivo.'
-                  : 'Displaying baseline benchmark rates. Click Sync Data to query the live API.'}
+                  ? 'Mostrando tasas base. Haz clic en Sincronizar para actualizar.'
+                  : 'Showing fallback rates. Click Sync Data to refresh.'}
               </div>
             </div>
             <button
@@ -295,7 +295,7 @@ export function CentralBankTerminal({
                   className="macro-panel p-4 text-left hover:border-[var(--accent)] transition cursor-pointer space-y-1.5 border-l-2 border-l-[#3B82F6]"
                 >
                   <div className="flex items-center justify-between text-[10px] text-[var(--ink-muted)] uppercase tracking-widest">
-                    <span>{isEs ? 'PRÓXIMA DECISIÓN G10' : 'UP NEXT DECISION'}</span>
+                    <span>{isEs ? 'PRÓXIMA DECISIÓN' : 'NEXT DECISION'}</span>
                     <Calendar className="w-3.5 h-3.5 text-[var(--accent)]" />
                   </div>
                   <div className="text-base sm:text-lg font-semibold text-[var(--ink)] tracking-tight flex items-center gap-2">
@@ -317,7 +317,7 @@ export function CentralBankTerminal({
                 <div className="macro-panel p-4 space-y-1.5 border-l-2 border-l-[#10B981]">
                   <div className="flex items-center justify-between text-[10px] text-[var(--ink-muted)] uppercase tracking-widest">
                     <span>
-                      {isEs ? 'TASA & POSTURA' : 'CURRENT RATE & STANCE'} ({upNextBank.code})
+                      {isEs ? 'TASA Y POSTURA' : 'RATE & STANCE'} ({upNextBank.code})
                     </span>
                     <Landmark className="w-3.5 h-3.5 text-[#10B981]" />
                   </div>
@@ -391,7 +391,7 @@ export function CentralBankTerminal({
                   },
                   {
                     id: 'ladder' as OverviewChartTab,
-                    label: isEs ? 'Escalera & Colisiones' : 'Yield Ladder & Collisions',
+                    label: isEs ? 'Ranking y Reuniones' : 'Yield Ladder & Meetings',
                     icon: BarChart3,
                   },
                 ].map((tab) => {
@@ -461,13 +461,13 @@ export function CentralBankTerminal({
                   <h2 className="text-xs font-semibold text-[var(--ink)] uppercase tracking-[0.08em] flex items-center gap-2">
                     <Landmark className="w-4 h-4 text-[var(--accent)]" />
                     {isEs
-                      ? 'Matriz Oficial de Tasas G10 en Vivo'
-                      : 'Live G10 Official Policy Rate Matrix'}
+                      ? 'Tasas Oficiales G10'
+                      : 'G10 Policy Rates'}
                   </h2>
                   <p className="text-[11px] text-[var(--ink-muted)] font-sans mt-0.5">
                     {isEs
-                      ? 'Haga clic en cualquier banco para ver su historial completo, próximas reuniones e impacto de carry.'
-                      : 'Click any bank row to inspect full 24-month cycle history, meeting schedule, and what-if carry spreads.'}
+                      ? 'Haz clic en un banco para ver su historial de 24 meses, calendario y simulación de carry.'
+                      : 'Click any bank to view its 24-month history, meeting dates, and what-if carry spreads.'}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -501,7 +501,7 @@ export function CentralBankTerminal({
                         onClick={() => toggleSort('rate')}
                         className="p-3 text-center cursor-pointer hover:text-[var(--ink)] select-none whitespace-nowrap"
                       >
-                        {isEs ? 'Tasa Oficial' : 'Benchmark Rate'} {renderSortIcon('rate')}
+                        {isEs ? 'Tasa Oficial' : 'Policy Rate'} {renderSortIcon('rate')}
                       </th>
                       <th
                         onClick={() => toggleSort('momDelta')}
@@ -513,7 +513,7 @@ export function CentralBankTerminal({
                         onClick={() => toggleSort('delta12m')}
                         className="p-3 text-center cursor-pointer hover:text-[var(--ink)] select-none whitespace-nowrap"
                       >
-                        {isEs ? 'Ciclo 12M (bps)' : '12M Cycle Δ (bps)'} {renderSortIcon('delta12m')}
+                        {isEs ? 'Cambio 12M (bps)' : '12M Change (bps)'} {renderSortIcon('delta12m')}
                       </th>
                       <th
                         onClick={() => toggleSort('stance')}
@@ -644,7 +644,7 @@ export function CentralBankTerminal({
                     className="h-9 px-3.5 rounded-[2px] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink)] border border-[var(--line-strong)] text-xs uppercase tracking-[0.08em] flex items-center gap-2 transition cursor-pointer font-semibold"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>{isEs ? 'Volver a la Matriz' : 'Return to Overview Matrix'}</span>
+                    <span>{isEs ? 'Volver al Resumen' : 'Back to Overview'}</span>
                   </button>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-[var(--accent)] font-semibold uppercase tracking-wider">
@@ -668,7 +668,7 @@ export function CentralBankTerminal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div className="macro-panel p-5 space-y-2 border-l-2 border-l-[#3B82F6]">
                     <div className="flex items-center justify-between text-[10px] text-[var(--ink-muted)] uppercase tracking-widest">
-                      <span>{isEs ? 'Próxima Decisión' : 'Next Meeting Decision'}</span>
+                      <span>{isEs ? 'Próxima Decisión' : 'Next Decision'}</span>
                       <Calendar className="w-3.5 h-3.5 text-[var(--accent)]" />
                     </div>
                     <div className="text-xl font-semibold text-[var(--ink)] tracking-tight tabular-nums">
@@ -682,7 +682,7 @@ export function CentralBankTerminal({
 
                   <div className="macro-panel p-5 space-y-2 border-l-2 border-l-[#10B981]">
                     <div className="flex items-center justify-between text-[10px] text-[var(--ink-muted)] uppercase tracking-widest">
-                      <span>{isEs ? 'Tasa Oficial Actual' : 'Current Benchmark Rate'}</span>
+                      <span>{isEs ? 'Tasa Actual' : 'Current Rate'}</span>
                       <Landmark className="w-3.5 h-3.5 text-[#10B981]" />
                     </div>
                     <div className="text-xl font-semibold text-[var(--ink)] tracking-tight tabular-nums">
@@ -701,7 +701,7 @@ export function CentralBankTerminal({
 
                   <div className="macro-panel p-5 space-y-2 border-l-2 border-l-[#3B82F6]">
                     <div className="flex items-center justify-between text-[10px] text-[var(--ink-muted)] uppercase tracking-widest">
-                      <span>{isEs ? 'Cambio de Ciclo 12M' : '12-Month Cycle Change'}</span>
+                      <span>{isEs ? 'Cambio 12M' : '12M Change'}</span>
                       <Activity className="w-3.5 h-3.5 text-[var(--accent)]" />
                     </div>
                     <div
@@ -753,8 +753,8 @@ export function CentralBankTerminal({
                         <h3 className="text-xs font-semibold text-[var(--ink)] uppercase tracking-wider flex items-center gap-2">
                           <Landmark className="w-4 h-4 text-[var(--accent)]" />
                           {isEs
-                            ? 'Historial Oficial de Tasas (Últimas 12 Observaciones)'
-                            : 'Official Policy Rate History (Last 12 Observations)'}
+                            ? 'Historial de Tasas (Últimos 12 Datos)'
+                            : 'Rate History (Last 12 Prints)'}
                         </h3>
                         <span className="text-[10px] font-mono text-[var(--ink-muted)]">
                           {b.seriesId}
@@ -765,15 +765,15 @@ export function CentralBankTerminal({
                         <table className="w-full text-left font-mono text-xs border-collapse min-w-[460px]">
                           <thead>
                             <tr className="text-[10px] uppercase tracking-[0.06em] text-[var(--ink-muted)] border-b border-[var(--line)] bg-[var(--surface-2)]">
-                              <th className="p-2.5 pl-3">{isEs ? 'Fecha' : 'Observation'}</th>
+                              <th className="p-2.5 pl-3">{isEs ? 'Fecha' : 'Date'}</th>
                               <th className="p-2.5 text-center">
-                                {isEs ? 'Tasa Oficial (%)' : 'Policy Rate (%)'}
+                                {isEs ? 'Tasa (%)' : 'Rate (%)'}
                               </th>
                               <th className="p-2.5 text-center">
-                                {isEs ? 'Cambio Mensual (bps)' : 'MoM Move (bps)'}
+                                {isEs ? 'Cambio Mensual (bps)' : 'MoM (bps)'}
                               </th>
                               <th className="p-2.5 pr-3 text-right">
-                                {isEs ? 'Acum. Ciclo (bps)' : 'Cycle Δ vs Start'}
+                                {isEs ? 'Cambio Acum. (bps)' : 'Total Change'}
                               </th>
                             </tr>
                           </thead>
@@ -830,7 +830,7 @@ export function CentralBankTerminal({
                     <div className="macro-panel p-5 space-y-3">
                       <h3 className="text-xs font-semibold text-[var(--ink)] uppercase tracking-wider flex items-center gap-2 border-b border-[var(--line)] pb-2.5">
                         <Calendar className="w-4 h-4 text-[var(--accent)]" />
-                        {isEs ? 'Calendario Próximas Decisiones' : 'Upcoming Decision Schedule'}
+                        {isEs ? 'Próximas Reuniones' : 'Upcoming Meetings'}
                       </h3>
                       <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1 text-xs">
                         {b.meetings.map((iso, idx) => {
@@ -863,12 +863,12 @@ export function CentralBankTerminal({
                     <div className="macro-panel p-5 space-y-4">
                       <h3 className="text-xs font-semibold text-[var(--ink)] uppercase tracking-wider flex items-center gap-2">
                         <SlidersHorizontal className="w-4 h-4 text-[var(--accent)]" />
-                        {isEs ? 'Impacto Carry What-If (±25 bps)' : 'What-If Carry Impact (±25 bps)'}
+                        {isEs ? 'Simulador de Carry (±25 bps)' : 'What-If Carry (±25 bps)'}
                       </h3>
                       <p className="text-[11px] text-[var(--ink-muted)] font-sans">
                         {isEs
-                          ? 'Vista rápida de cómo cambiaría el diferencial frente a USD/EUR/JPY si la próxima reunión mueve ±25 bps.'
-                          : 'Quick preview of how a ±25 bps move at the next meeting would shift key FX rate spreads.'}
+                          ? 'Mira cómo cambia el spread contra USD/EUR/JPY si mueven ±25 bps en la próxima reunión.'
+                          : 'See how a ±25 bps move at the next meeting shifts spreads vs USD/EUR/JPY.'}
                       </p>
 
                       <div className="grid grid-cols-3 gap-2">
@@ -910,7 +910,7 @@ export function CentralBankTerminal({
                       <div className="p-3 bg-[var(--bg-subtle)] border border-[var(--line)] rounded-[2px] space-y-2 text-[11px]">
                         <div className="flex justify-between pb-1.5 border-b border-[var(--line)]">
                           <span className="text-[var(--ink-muted)]">
-                            {isEs ? 'Tasa proyectada:' : 'Preview Rate:'}
+                            {isEs ? 'Tasa simulada:' : 'New Rate:'}
                           </span>
                           <span className="font-semibold text-[var(--accent)] tabular-nums">
                             {whatIfRate.toFixed(2)}%

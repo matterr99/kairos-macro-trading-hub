@@ -26,8 +26,8 @@ const INTERMARKET_CARDS: CardMeta[] = [
     labelEs: 'Bono del Tesoro EE.UU. 2A',
     unit: '%',
     decimals: 2,
-    fxLink: 'Sensitive to Fed expectations; rising 2Y yields directly support USD vs low-yielders (JPY, CHF).',
-    fxLinkEs: 'Sensible a expectativas de la Fed; subidas del 2Y fortalecen al USD frente a JPY y CHF.',
+    fxLink: 'Tracks Fed rate expectations; rising 2Y yields support USD vs low-yielders (JPY, CHF).',
+    fxLinkEs: 'Sigue expectativas de la Fed; subidas del 2Y apoyan al USD frente a JPY y CHF.',
   },
   {
     id: 'DGS10',
@@ -35,8 +35,8 @@ const INTERMARKET_CARDS: CardMeta[] = [
     labelEs: 'Bono del Tesoro EE.UU. 10A',
     unit: '%',
     decimals: 2,
-    fxLink: 'Global cost of capital benchmark; rapid spikes tighten financial conditions and pressure equities/AUD/NZD.',
-    fxLinkEs: 'Referencia global del costo de capital; repuntes bruscos endurecen liquidez y presionan AUD/NZD.',
+    fxLink: 'Global benchmark for long-term yields; sharp spikes tighten conditions and weigh on stocks, AUD, and NZD.',
+    fxLinkEs: 'Referencia de tasas largas; subidas bruscas ajustan condiciones y presionan bolsas, AUD y NZD.',
   },
   {
     id: 'T10Y2Y',
@@ -44,8 +44,8 @@ const INTERMARKET_CARDS: CardMeta[] = [
     labelEs: 'Diferencial Curva 10A–2A',
     unit: '%',
     decimals: 2,
-    fxLink: 'Negative (<0%) signals inverted recessionary curve; rapid steepening often precedes Fed easing cycles.',
-    fxLinkEs: 'Negativo (<0%) indica curva invertida; un empinamiento rápido suele anticipar recortes de tasas.',
+    fxLink: 'Below 0% means an inverted curve; fast steepening often comes right before Fed rate cuts.',
+    fxLinkEs: 'Por debajo de 0% indica curva invertida; un empinamiento rápido suele anticipar recortes de la Fed.',
   },
   {
     id: 'VIXCLS',
@@ -53,8 +53,8 @@ const INTERMARKET_CARDS: CardMeta[] = [
     labelEs: 'Índice de Volatilidad (VIX)',
     unit: '',
     decimals: 2,
-    fxLink: '>25 = Risk-Off regime (favors JPY, CHF, USD); <15 = Risk-On carry regime (favors AUD, NZD, GBP).',
-    fxLinkEs: '>25 = Modo Risk-Off (favorece JPY, CHF, USD); <15 = Modo Risk-On carry (favorece AUD, NZD, GBP).',
+    fxLink: '>25 = Risk-Off (favors JPY, CHF, USD); <15 = Risk-On carry (favors AUD, NZD, GBP).',
+    fxLinkEs: '>25 = Risk-Off (favorece JPY, CHF, USD); <15 = Risk-On carry (favorece AUD, NZD, GBP).',
   },
   {
     id: 'DCOILWTICO',
@@ -62,8 +62,8 @@ const INTERMARKET_CARDS: CardMeta[] = [
     labelEs: 'Petróleo Crudo WTI (Spot)',
     unit: '$',
     decimals: 2,
-    fxLink: 'Key terms-of-trade driver for CAD (net exporter); oil surges also feed headline inflation expectations.',
-    fxLinkEs: 'Motor clave de términos de intercambio para CAD; alzas fuertes también reavivan expectativas de inflación.',
+    fxLink: 'Main driver for CAD (oil exporter); sharp rallies also push headline inflation up.',
+    fxLinkEs: 'Motor clave para el CAD (exportador de crudo); subidas fuertes también empujan la inflación.',
   },
   {
     id: 'DTWEXBGS',
@@ -71,8 +71,8 @@ const INTERMARKET_CARDS: CardMeta[] = [
     labelEs: 'Índice Amplio USD (Ponderado)',
     unit: '',
     decimals: 2,
-    fxLink: 'Measures broad USD strength across major trading partners to confirm DXY directional trend.',
-    fxLinkEs: 'Mide la fortaleza amplia del USD frente a socios comerciales clave para confirmar tendencia del DXY.',
+    fxLink: 'Tracks broad USD strength across major trade partners to confirm the DXY trend.',
+    fxLinkEs: 'Mide la fuerza del USD frente a socios comerciales clave para confirmar la tendencia del DXY.',
   },
 ];
 
@@ -84,37 +84,37 @@ export function IntermarketPanel({ language = 'en', onReturnToHub }: Intermarket
   const vixVal = series.VIXCLS?.value ?? null;
   const curveVal = series.T10Y2Y?.value ?? null;
 
-  let regimeLabel = isEs ? 'SIN DATOS EN VIVO' : 'AWAITING LIVE DATA';
+  let regimeLabel = isEs ? 'SIN DATOS' : 'NO DATA YET';
   let regimeBadgeClass = 'text-[var(--ink-muted)] bg-[var(--surface-2)] border-[var(--line)]';
   let regimeDesc = isEs
-    ? 'Sincroniza para evaluar el régimen de riesgo global (VIX + Curva de Bonos).'
-    : 'Sync to evaluate the live global risk regime (VIX + Sovereign Yield Curve).';
+    ? 'Sincroniza para ver el tono de riesgo global (VIX + curva de bonos).'
+    : 'Sync to check the current risk mood (VIX + yield curve).';
 
   if (vixVal !== null) {
     if (vixVal >= 25) {
-      regimeLabel = isEs ? 'RISK-OFF // MIEDO (VIX ≥ 25)' : 'RISK-OFF // FEAR (VIX ≥ 25)';
+      regimeLabel = isEs ? 'RISK-OFF · MIEDO (VIX ≥ 25)' : 'RISK-OFF · FEAR (VIX ≥ 25)';
       regimeBadgeClass = 'text-[#EF4444] bg-[#EF4444]/10 border-[#EF4444]/40';
       regimeDesc = isEs
-        ? 'Alta aversión al riesgo: prioriza flujos defensivos (JPY / CHF / USD) y evita carry agresivo en AUD/NZD.'
-        : 'Elevated fear regime: favor defensive safe-haven flows (JPY / CHF / USD) and tighten exposure on high-beta FX.';
+        ? 'Miedo alto: prioriza refugios (JPY, CHF, USD) y evita carry agresivo en AUD/NZD.'
+        : 'High fear: favor safe havens (JPY, CHF, USD) and cut exposure on high-beta pairs.';
     } else if (vixVal >= 20) {
-      regimeLabel = isEs ? 'PRECAUCIÓN (VIX 20–25)' : 'CAUTION REGIME (VIX 20–25)';
+      regimeLabel = isEs ? 'PRECAUCIÓN (VIX 20–25)' : 'CAUTION (VIX 20–25)';
       regimeBadgeClass = 'text-[#F59E0B] bg-[#F59E0B]/10 border-[#F59E0B]/40';
       regimeDesc = isEs
-        ? 'Volatilidad moderada-alta: exige confirmación estricta de tasas y 3+ razones antes de operar.'
-        : 'Elevated volatility: require strict rate differential alignment and 3+ fundamental drivers.';
+        ? 'Volatilidad elevada: exige tasas a favor y 3+ razones claras antes de entrar.'
+        : 'Higher volatility: demand rate differential alignment and 3+ clear reasons before trading.';
     } else if (vixVal >= 15) {
-      regimeLabel = isEs ? 'RÉGIMEN NORMAL (VIX 15–20)' : 'BALANCED REGIME (VIX 15–20)';
+      regimeLabel = isEs ? 'NORMAL (VIX 15–20)' : 'NORMAL (VIX 15–20)';
       regimeBadgeClass = 'text-[#3B82F6] bg-[#3B82F6]/10 border-[#3B82F6]/40';
       regimeDesc = isEs
-        ? 'Condiciones equilibradas: los diferenciales de tasas de bancos centrales lideran la dirección FX.'
-        : 'Balanced market regime: central bank rate differentials and macro surprises cleanly drive FX pairs.';
+        ? 'Mercado estable: mandan los diferenciales de tasas y las sorpresas macro.'
+        : 'Balanced market: central bank rate differentials and macro surprises lead FX.';
     } else {
-      regimeLabel = isEs ? 'RISK-ON // EUFORIA (VIX < 15)' : 'RISK-ON // CARRY (VIX < 15)';
+      regimeLabel = isEs ? 'RISK-ON · CARRY (VIX < 15)' : 'RISK-ON · CARRY (VIX < 15)';
       regimeBadgeClass = 'text-[#10B981] bg-[#10B981]/10 border-[#10B981]/40';
       regimeDesc = isEs
-        ? 'Baja volatilidad: el apetito por riesgo favorece divisas de mayor rendimiento (AUD, NZD, GBP) frente a JPY/CHF.'
-        : 'Low-volatility regime: risk appetite supports carry & commodity currencies (AUD, NZD, GBP) vs JPY/CHF.';
+        ? 'Baja volatilidad: el apetito por riesgo favorece divisas de carry (AUD, NZD, GBP) frente a JPY/CHF.'
+        : 'Low volatility: risk appetite favors carry and commodity currencies (AUD, NZD, GBP) vs JPY/CHF.';
     }
   }
 
@@ -126,13 +126,13 @@ export function IntermarketPanel({ language = 'en', onReturnToHub }: Intermarket
         eyebrow="INTERMARKET & YIELDS"
         tags={[
           'FRED LIVE',
-          snapshot ? (isEs ? 'CONECTADO' : 'LIVE TELEMETRY') : isLoading ? 'SYNCING...' : 'STANDBY',
+          snapshot ? (isEs ? 'CONECTADO' : 'LIVE') : isLoading ? 'SYNCING...' : 'STANDBY',
         ]}
-        title={isEs ? 'Panel Intermercado y Rendimientos' : 'Live Intermarket & Bond Yields'}
+        title={isEs ? 'Intermercado y Rendimientos' : 'Intermarket & Bond Yields'}
         subtitle={
           isEs
-            ? 'Rendimientos soberanos de EE.UU., curva 2s10s, VIX, petróleo WTI e índice amplio del dólar alimentados por tu clave privada FRED.'
-            : 'US Treasury yields, 2s10s curve spread, VIX fear gauge, WTI crude oil, and Broad USD index powered by your private FRED key.'
+            ? 'Bonos del Tesoro de EE.UU., curva 2s10s, VIX, petróleo WTI e índice amplio del dólar desde tu clave de FRED.'
+            : 'US Treasury yields, 2s10s curve, VIX, WTI crude, and Broad USD index via your FRED key.'
         }
         actions={
           <button
@@ -152,26 +152,26 @@ export function IntermarketPanel({ language = 'en', onReturnToHub }: Intermarket
         title={isEs ? 'Intermercado y Bonos' : 'Intermarket & Bond Yields'}
         whatItDoes={
           isEs
-            ? 'Muestra en tiempo real los 6 termómetros globales que mueven el mercado FX: bonos del Tesoro (2Y/10Y), inversión de curva, miedo (VIX), petróleo WTI y dólar amplio.'
-            : 'Tracks the 6 global macro thermometers that drive FX transmission: US 2Y & 10Y yields, 2s10s curve inversion, VIX risk sentiment, WTI crude oil, and Broad USD.'
+            ? 'Muestra en vivo los 6 indicadores clave que mueven el FX: bonos de EE.UU. (2Y/10Y), curva 2s10s, VIX, petróleo WTI y dólar amplio.'
+            : 'Tracks the 6 key macro gauges that move FX: US 2Y & 10Y yields, 2s10s curve, VIX, WTI crude, and Broad USD.'
         }
         steps={
           isEs
             ? [
-                'Revisa primero el veredicto de Régimen de Riesgo (VIX) arriba.',
-                'Compara la dirección de US 2Y y WTI antes de operar USD, JPY, CHF o CAD.',
-                'Usa "Auto-Fill" dentro de Quant Desk para importar VIX y WTI automáticamente.',
+                'Mira primero el estado de riesgo (VIX) arriba.',
+                'Revisa US 2Y y WTI antes de operar USD, JPY, CHF o CAD.',
+                'Usa "Auto-Fill" en Quant Desk para pasar VIX y WTI al Pilar 4.',
               ]
             : [
-                'Check the Risk Regime verdict banner first (VIX + 2s10s curve).',
-                'Check US 2Y and WTI direction before trading USD, JPY, CHF, or CAD crosses.',
-                'Use "Auto-Fill" inside Quant Desk to pull live VIX & WTI straight into Pillar 4.',
+                'Check the risk mood banner first (VIX + 2s10s curve).',
+                'Check US 2Y and WTI direction before trading USD, JPY, CHF, or CAD.',
+                'Use "Auto-Fill" in Quant Desk to pull VIX and WTI into Pillar 4.',
               ]
         }
         keyRule={
           isEs
-            ? 'Si VIX ≥ 25 (Risk-Off), prioriza pares con JPY/CHF fuertes; si WTI sube fuerte, apoya al CAD.'
-            : 'When VIX ≥ 25 (Risk-Off), favor JPY/CHF strength; sharp WTI surges directly support CAD.'
+            ? 'Si VIX ≥ 25 (Risk-Off), prioriza JPY/CHF fuertes; si el WTI sube fuerte, apoya al CAD.'
+            : 'When VIX ≥ 25 (Risk-Off), favor JPY/CHF strength; sharp WTI rallies support CAD.'
         }
       />
 
@@ -198,7 +198,7 @@ export function IntermarketPanel({ language = 'en', onReturnToHub }: Intermarket
             <div className="flex flex-wrap items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-[var(--accent)]" />
               <span className="text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-                {isEs ? '// VEREDICTO DE RÉGIMEN GLOBAL' : '// GLOBAL RISK REGIME VERDICT'}
+                {isEs ? 'ESTADO DE RIESGO GLOBAL' : 'GLOBAL RISK MOOD'}
               </span>
               <span className={`px-2 py-0.5 rounded-[2px] text-[10px] font-bold border ${regimeBadgeClass}`}>
                 {regimeLabel}

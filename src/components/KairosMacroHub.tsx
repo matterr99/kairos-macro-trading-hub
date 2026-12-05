@@ -339,7 +339,7 @@ function getSmartGroupTitle(ccy: string, events: MacroEvent[], isEs: boolean): s
   const baseCategory = getCategorySentimentTitle(ccy, events[0].event, isEs);
   const coreEvent = events.find(e => e.isCore);
   if (coreEvent) {
-    return `${coreEvent.event} + Bloque de Datos (${ccy})`;
+    return `${coreEvent.event} + ${isEs ? 'Bloque de Datos' : 'Data Block'} (${ccy})`;
   }
   return `${baseCategory} [${events.length} ${isEs ? 'indicadores' : 'indicators'}]`;
 }
@@ -886,17 +886,17 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
     if (!hasCategoryScores && !hasIntermarket && !hasDaysData && !hasMatrixEvents) {
       showToast(
         isEs
-          ? '⚠️ No hay eventos ni evaluaciones para congelar. Evalúa eventos (+2, +1, -1, -2) o carga un calendario primero.'
-          : '⚠️ No evaluated events or scores found to lock. Please score events (+2, +1, -1, -2) or upload a calendar first.',
+          ? '⚠️ No hay eventos ni puntajes para fijar. Puntúa algún evento (+2, +1, -1, -2) o carga un calendario primero.'
+          : '⚠️ No scored events to lock. Score some events (+2, +1, -1, -2) or load a calendar first.',
         'error'
       );
       return;
     }
 
-    const title = isEs ? 'Fijar como Semana Previa' : 'Lock as Prior Week Baseline';
+    const title = isEs ? 'Fijar como Semana Previa' : 'Lock as Prior Week';
     const msg = isEs
-      ? '¿Deseas fijar la semana actual como "Semana Previa"?\n\nEsto congelará todas las evaluaciones actuales como base histórica de la matriz, y limpiará el calendario activo para que cargues el archivo de la SEMANA NUEVA.'
-      : 'Lock current week as "Previous Week Baseline"?\n\nThis will freeze current evaluated scores as historical baseline factors, and reset the active calendar for your new week file.';
+      ? '¿Fijar esta semana como "Semana Previa"?\n\nGuardará tus puntajes actuales como base de la matriz y limpiará el calendario para que cargues la nueva semana.'
+      : 'Lock this week as "Prior Week"?\n\nThis saves your current scores as the matrix baseline and clears the calendar for the new week.';
 
     showConfirm(
       title,
@@ -924,22 +924,22 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
 
         showToast(
           isEs
-            ? '📌 ¡Semana anterior congelada con éxito como Base Previa! Ya puedes cargar el archivo de la SEMANA ACTUAL.'
-            : '📌 Prior week successfully locked as baseline! You can now upload the active trading week calendar.',
+            ? '📌 Semana guardada como Base Previa. Ya puedes cargar la nueva semana.'
+            : '📌 Prior week locked as baseline. You can now load the new week.',
           'success'
         );
       },
       'warning',
-      isEs ? 'Sí, Fijar como Base Previa' : 'Yes, Lock as Baseline'
+      isEs ? 'Sí, Fijar Semana' : 'Yes, Lock Week'
     );
   };
 
   // Reset Everything
   const resetAllScores = () => {
-    const title = isEs ? 'Reiniciar Todo el Tablero' : 'Reset Entire Dashboard';
+    const title = isEs ? 'Reiniciar Tablero' : 'Reset Dashboard';
     const msg = isEs
-      ? '¿Reiniciar todo el tablero? Esto borrará los datos cargados, puntuaciones asignadas, base previa y notas.'
-      : 'Reset entire dashboard? This will clear all uploaded data, scored event factors, prior baseline, and session notes.';
+      ? '¿Reiniciar todo? Se borrarán el calendario, los puntajes, la base previa y las notas.'
+      : 'Reset everything? This clears the calendar, scores, prior baseline, and notes.';
 
     showConfirm(
       title,
@@ -961,7 +961,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
           dailyNotes: {}
         });
         showToast(
-          isEs ? '🗑️ Tablero macro restablecido a valores iniciales.' : '🗑️ Macro dashboard reset to clean baseline.',
+          isEs ? '🗑️ Tablero reiniciado.' : '🗑️ Dashboard reset.',
           'info'
         );
       },
@@ -1057,12 +1057,12 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
             });
             showToast(
               isEs
-                ? '¡Respaldo cargado con éxito! Todos los eventos fueron re-evaluados con las reglas actuales.'
-                : 'Backup loaded successfully! All events re-evaluated under current macro rules.',
+                ? 'Respaldo cargado. Eventos actualizados con las reglas actuales.'
+                : 'Backup loaded. Events updated with current rules.',
               'success'
             );
           } else {
-            showToast(isEs ? 'El archivo JSON no contiene un calendario estructurado válido.' : 'JSON file does not contain a valid calendar structure.', 'error');
+            showToast(isEs ? 'Este archivo JSON no contiene un calendario válido.' : 'JSON file does not contain a valid calendar.', 'error');
           }
         }
       } catch (err) {
@@ -1084,8 +1084,8 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
       .replace(/'/g, '&#39;');
 
   const generateReportHTML = () => {
-    const title = isEs ? "CALENDARIO ECONÓMICO SEMANAL — REPORTE INSTITUCIONAL DE RIESGO" : "WEEKLY ECONOMIC CALENDAR — INSTITUTIONAL RISK REPORT";
-    const subtitle = isEs ? "Kairos Global Research · Motor Cuantitativo Integrado de Inteligencia Macro" : "Kairos Global Research · Integrated Quantitative Macro Intelligence Engine";
+    const title = isEs ? "CALENDARIO ECONÓMICO SEMANAL — REPORTE DE RIESGO" : "WEEKLY ECONOMIC CALENDAR — MACRO RISK REPORT";
+    const subtitle = isEs ? "Kairos Macro Hub · Resumen Semanal de Fuerza y Catalizadores" : "Kairos Macro Hub · Weekly Strength & Catalyst Summary";
     const dateStr = new Date().toLocaleDateString(isEs ? 'es-ES' : 'en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
     let daysHtml = '';
@@ -1155,7 +1155,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
             </table>
             ${dayNote ? `
               <div style="border: 1px dashed #cbd5e1; background: #fafafa; padding: 6px 10px; margin-top: 6px; border-radius: 4px; font-size: 10px; color: #334155;">
-                <strong>${isEs ? 'Notas del Analista:' : 'Analyst Notes:'}</strong> ${escapeHtml(dayNote)}
+                <strong>${isEs ? 'Notas:' : 'Notes:'}</strong> ${escapeHtml(dayNote)}
               </div>
             ` : ''}
           </div>
@@ -1200,7 +1200,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
 
     <!-- Matrix Summary Table -->
     <div class="matrix-box">
-      <div class="matrix-title">${isEs ? 'MATRIZ DE FUERZA CUANTITATIVA RELATIVA (G10 + INTERMERCADO)' : 'RELATIVE QUANTITATIVE STRENGTH MATRIX (G10 + INTERMARKET)'}</div>
+      <div class="matrix-title">${isEs ? 'MATRIZ DE FUERZA RELATIVA (G10 + INTERMERCADO)' : 'RELATIVE STRENGTH MATRIX (G10 + INTERMARKET)'}</div>
       <table>
         <thead>
           <tr style="background-color: #0f172a; color: white;">
@@ -1211,7 +1211,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
           </tr>
         </thead>
         <tbody>
-          <tr style="background-color: #e2e8f0; font-weight: bold;"><td colspan="4" style="color: #0f172a; font-size: 9px;">${isEs ? 'SECCIÓN A: DIVISAS G10 FOREX CORE' : 'SECTION A: G10 FOREX CORE CURRENCIES'}</td></tr>
+          <tr style="background-color: #e2e8f0; font-weight: bold;"><td colspan="4" style="color: #0f172a; font-size: 9px;">${isEs ? 'SECCIÓN A: DIVISAS G10' : 'SECTION A: G10 CURRENCIES'}</td></tr>
           ${['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'NZD', 'CHF', 'CNH'].map(ccy => {
             const prev = globalState.matrixPrev[ccy] || 0;
             const active = computedMatrix.events[ccy] || 0;
@@ -1225,7 +1225,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
               </tr>
             `;
           }).join('')}
-          <tr style="background-color: #e2e8f0; font-weight: bold;"><td colspan="4" style="color: #0f172a; font-size: 9px;">${isEs ? 'SECCIÓN B: CATALIZADORES INTERMERCADO Y RIESGO' : 'SECTION B: INTERMARKET CATALYSTS & RISK'}</td></tr>
+          <tr style="background-color: #e2e8f0; font-weight: bold;"><td colspan="4" style="color: #0f172a; font-size: 9px;">${isEs ? 'SECCIÓN B: INTERMERCADO Y RIESGO' : 'SECTION B: INTERMARKET & RISK'}</td></tr>
           ${[
             ['VIX', isEs ? 'VIX (Índice de Volatilidad)' : 'VIX (Volatility Index)'],
             ['Oil', isEs ? 'Petróleo (Crudo WTI)' : 'Crude Oil (WTI)'],
@@ -1251,7 +1251,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
     ${daysHtml}
 
     <div style="margin-top: 30px; border-top: 1px solid #cbd5e1; padding-top: 8px; text-align: center; font-size: 8px; color: #94a3b8; font-family: monospace;">
-      ${isEs ? 'Inteligencia Institucional de Riesgo Macro · Kairos Global Research Engine' : 'Institutional Macro Risk Intelligence · Kairos Global Research Engine'}
+      ${isEs ? 'Kairos Macro Trading Hub · Reporte Semanal' : 'Kairos Macro Trading Hub · Weekly Report'}
     </div>
   </div>
 </body>
@@ -1600,15 +1600,15 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
       }));
       showToast(
         isEs
-          ? `✅ ¡Carga exitosa! Se importaron ${totalEvents} eventos macroeconómicos distribuidos en ${dayCount} jornadas.`
-          : `✅ Upload successful! Imported ${totalEvents} macroeconomic events across ${dayCount} sessions.`,
+          ? `✅ Listo: ${totalEvents} eventos cargados en ${dayCount} días.`
+          : `✅ Loaded ${totalEvents} events across ${dayCount} days.`,
         'success'
       );
     } else {
       showToast(
         isEs
-          ? 'No se pudieron extraer eventos con formato macro. Verifica que el archivo provenga de Investing.com (.csv o .xlsx).'
-          : 'Could not extract macroeconomic events. Please ensure the file is from Investing.com (.csv or .xlsx).',
+          ? 'No se encontraron eventos válidos. Revisa que el archivo sea de Investing.com (.csv o .xlsx).'
+          : 'No valid events found. Make sure the file is from Investing.com (.csv or .xlsx).',
         'error'
       );
     }
@@ -1731,11 +1731,11 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
         language={language}
         eyebrow="CALENDAR FILTER"
         tags={['11 ECONOMIES', 'TIER-1 MACRO']}
-        title={isEs ? 'Herramienta de Filtrado de Calendario' : 'Calendar Filtering Tool'}
+        title={isEs ? 'Filtro de Calendario' : 'Calendar Filter'}
         subtitle={
           isEs
-            ? 'Filtro programático de canales por país a través de 11 economías principales. Filtra dinámicamente eventos Tier-1, periodos de silencio y desviaciones del consenso.'
-            : 'Programmatic country channel filter across 11 major global economies. Dynamically filters high-impact tier-1 releases, blackout windows, and consensus deviations.'
+            ? 'Filtra el calendario económico de las 11 economías clave: deja solo eventos Tier-1, puntúa cada bloque y detecta divergencias.'
+            : 'Filters the economic calendar across 11 major economies: isolates Tier-1 releases, scores each block, and flags divergences.'
         }
         actions={
           <>
@@ -1743,7 +1743,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
               type="button"
               onClick={lockCurrentAsPreviousWeek}
               className="flex-1 sm:flex-initial h-9 px-3.5 rounded-[2px] text-[11px] uppercase tracking-[0.08em] bg-[var(--surface)] hover:bg-[var(--surface-2)] text-amber-400 border border-[var(--line)] hover:border-amber-400/40 transition font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"
-              title={isEs ? 'Congelar semana actual como base previa' : 'Lock current week as baseline factors'}
+              title={isEs ? 'Guardar semana actual como base previa' : 'Save current week as prior baseline'}
             >
               <Pin size={13} />
               <span>{isEs ? 'Fijar Semana Previa' : 'Lock Prior Week'}</span>
@@ -1754,7 +1754,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
               disabled={isSyncingCalendar}
               onClick={() => handleAutoSyncWeekly('this')}
               className="flex-1 sm:flex-initial h-9 px-3.5 rounded-[2px] text-[11px] uppercase tracking-[0.08em] bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold transition cursor-pointer inline-flex items-center justify-center gap-1.5"
-              title={isEs ? 'Descargar y filtrar automáticamente el calendario semanal en vivo' : 'Automatically fetch & filter this week’s live G10 calendar'}
+              title={isEs ? 'Descargar el calendario semanal en vivo' : 'Fetch this week’s live G10 calendar'}
             >
               <RefreshCw size={13} className={isSyncingCalendar ? 'animate-spin' : ''} />
               <span>{isSyncingCalendar ? (isEs ? 'Sincronizando...' : 'Syncing...') : (isEs ? 'Auto-Sync Semana' : 'Auto-Sync Week')}</span>
@@ -1834,7 +1834,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
         whatItDoes={
           isEs
             ? 'Filtra el ruido de Investing.com dejando solo los eventos Tier-1 del G10, puntúa cada día por divisa y detecta divergencias.'
-            : 'Strips out Investing.com noise to isolate Tier-1 G10 releases, scores daily macro momentum per currency, and surfaces divergences.'
+            : 'Cuts out Investing.com noise to keep Tier-1 G10 releases, scores each currency, and spots divergences.'
         }
         steps={
           isEs
@@ -1876,8 +1876,8 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
           badge={isEs ? 'Filtro Tier-1' : 'Tier-1 Filter'}
           description={
             isEs
-              ? 'Arrastra tu archivo Excel o CSV de Investing.com aquí o haz clic para explorar. Filtrado cuantitativo automático para USD, EUR, GBP, JPY, CAD, AUD, NZD, CHF, CNH.'
-              : 'Drop your Investing.com Excel or CSV file here or click to browse. Automated quantitative Tier-1 event parsing for USD, EUR, GBP, JPY, CAD, AUD, NZD, CHF, CNH.'
+              ? 'Arrastra tu Excel o CSV de Investing.com aquí o haz clic para buscarlo. Filtra automáticamente USD, EUR, GBP, JPY, CAD, AUD, NZD, CHF y CNH.'
+              : 'Drop your Investing.com Excel or CSV file here or click to browse. Auto-filters Tier-1 events for USD, EUR, GBP, JPY, CAD, AUD, NZD, CHF, and CNH.'
           }
           onFileSelected={processUploadedFile}
           externalInputRef={fileInputRef}
@@ -1888,10 +1888,10 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-[var(--line)] pb-3 gap-2">
             <div>
               <span className="text-[var(--accent)] font-bold text-xs uppercase tracking-wider flex items-center gap-2">
-                <span>⚡</span> {isEs ? 'Escáner de Divergencias Macro Detectadas' : 'Macro Divergence Opportunities Scanner'}
+                <span>⚡</span> {isEs ? 'Divergencias Macro' : 'Macro Divergences'}
               </span>
               <p className="text-[10px] text-[var(--ink-muted)] font-sans mt-0.5">
-                {isEs ? 'Pares de divisas con asimetría direccional ≥ 3 puntos (ordenados de mayor a menor)' : 'Currency crosses with directional score differential ≥ 3 pts (ranked highest first)'}
+                {isEs ? 'Pares con diferencia de puntaje ≥ 3 pts (de mayor a menor)' : 'Pairs with a score spread ≥ 3 pts (highest first)'}
               </p>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -2039,8 +2039,8 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
                 if (d.weak === 'CHF') {
                   riskAlerts.push(
                     isEs
-                      ? '⚠️ Alerta CHF: Evitar financiar cortos en CHF en pánico (riesgo de Short Squeeze / superávit estructural).'
-                      : '⚠️ CHF Caution: Shorting CHF carries structural surplus & Risk-Off Short Squeeze risk.'
+                      ? '⚠️ Alerta CHF: Cuidado con cortos en CHF en pánico (riesgo de Short Squeeze por superávit comercial).'
+                      : '⚠️ CHF Caution: Shorting CHF in panic risks a Risk-Off Short Squeeze.'
                   );
                 }
                 if ((d.strong === 'AUD' || d.strong === 'NZD') && cnhScore <= -2) {
@@ -2259,13 +2259,13 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
               <span className="text-xl block mb-1">⚖️</span>
               <p className="text-xs font-semibold text-[var(--ink)]">
                 {isEs 
-                  ? 'No hay divergencias macro ≥ 3 puntos detectadas actualmente'
-                  : 'No macro divergences ≥ 3 points currently detected'}
+                  ? 'Sin divergencias ≥ 3 puntos por ahora'
+                  : 'No divergences ≥ 3 pts right now'}
               </p>
               <p className="text-[11px] text-[var(--ink-muted)]">
                 {isEs
-                  ? 'Evalúa los eventos económicos en las secciones inferiores para alimentar las puntuaciones en vivo.'
-                  : 'Evaluate economic releases in the sessions below to feed live scoring parameters.'}
+                  ? 'Puntúa los eventos de abajo para calcular las divergencias.'
+                  : 'Score the events below to calculate live divergences.'}
               </p>
             </div>
           )}
@@ -2276,12 +2276,12 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-[var(--line)] pb-3 gap-2">
             <div>
               <span className="text-[var(--accent)] font-bold text-xs uppercase tracking-wider block font-mono">
-                {isEs ? 'Matriz Cuantitativa Consolidada' : 'Consolidated Quantitative Score Matrix'}
+                {isEs ? 'Matriz de Fuerza' : 'Currency Strength Matrix'}
               </span>
               <p className="text-[10px] text-[var(--ink-muted)] font-sans mt-0.5">
                 {isEs 
-                  ? 'Base histórica fija combinada con catalizadores evaluados de la semana'
-                  : 'Fixed prior baseline combined with live evaluated event catalysts'}
+                  ? 'Base de la semana previa + eventos puntuados esta semana'
+                  : 'Prior week baseline + this week’s scored events'}
               </p>
             </div>
 
@@ -2299,7 +2299,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
             {/* Section A: Forex Core */}
             <div className="table-touch-wrapper overflow-x-auto touch-scroll bg-[#05060a] p-3.5 sm:p-4 border border-[var(--line)]">
               <span className="text-[10px] font-bold text-[var(--accent)] uppercase tracking-wider block mb-2.5 font-mono">
-                {isEs ? '// SECCIÓN A: DIVISAS FOREX CORE' : '// SECTION A: G10 CORE FOREX'}
+                {isEs ? '// SECCIÓN A: DIVISAS G10' : '// SECTION A: G10 CURRENCIES'}
               </span>
               <table className="w-full text-xs text-left min-w-[320px]">
                 <thead>
@@ -2348,7 +2348,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
             {/* Section B: Commodities & Cross-Asset Risk */}
             <div className="table-touch-wrapper overflow-x-auto touch-scroll bg-[#05060a] p-3.5 sm:p-4 border border-[var(--line)]">
               <span className="text-[10px] font-bold text-[var(--accent)] uppercase tracking-wider block mb-2.5 font-mono">
-                {isEs ? '// SECCIÓN B: MATERIAS PRIMAS Y RIESGO' : '// SECTION B: COMMODITIES & CROSS-ASSET RISK'}
+                {isEs ? '// SECCIÓN B: INTERMERCADO Y RIESGO' : '// SECTION B: INTERMARKET & RISK'}
               </span>
               <table className="w-full text-xs text-left min-w-[340px]">
                 <thead>
@@ -2607,8 +2607,8 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
                     onChange={e => updateDailyNote(day, e.target.value)}
                     rows={1.5}
                     placeholder={isEs
-                      ? `Notas de la jornada para ${formattedDayTitle} (noticias inesperadas, eventos geopolíticos)...`
-                      : `Session notes for ${formattedDayTitle} (unscheduled speeches, geopolitical breaking events)...`}
+                      ? `Notas para ${formattedDayTitle} (discursos, noticias inesperadas)...`
+                      : `Notes for ${formattedDayTitle} (unscheduled speeches, breaking news)...`}
                     className="w-full bg-[#030305] border border-[var(--line)] p-2.5 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 font-mono transition placeholder-zinc-600"
                   />
                 </div>
@@ -2691,8 +2691,8 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
             </div>
             <p className="text-[11px] text-[var(--ink-muted)] font-sans">
               {isEs
-                ? 'Copia directamente la tabla de Investing.com (Ctrl+C) y pégala aquí. El parser nativo divide fechas, horas, cuentas regresivas y valores concatenados automáticamente.'
-                : 'Copy rows directly from Investing.com (Ctrl+C) and paste below. The built-in parser extracts dates, times, countdowns, and concatenated Actual/Forecast/Previous values automatically.'}
+                ? 'Copia la tabla de Investing.com (Ctrl+C) y pégala aquí. Separa fechas, horas y valores Actual/Pronóstico/Previo automáticamente.'
+                : 'Copy rows from Investing.com (Ctrl+C) and paste below. It splits dates, times, and Actual/Forecast/Previous values automatically.'}
             </p>
             <textarea
               value={rawPasteText}
@@ -2736,7 +2736,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
               <div className="flex items-center gap-2.5">
                 <FileText className="w-4 h-4 text-[var(--accent)]" />
                 <span className="text-xs font-bold text-[var(--ink)] uppercase tracking-wider font-mono">
-                  {isEs ? 'Exportación de Reporte Semanal Macro (PDF / Impresión)' : 'Weekly Macro Risk Report Export (PDF / Print)'}
+                  {isEs ? 'Reporte Semanal Macro (PDF / Imprimir)' : 'Weekly Macro Report (PDF / Print)'}
                 </span>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -2778,7 +2778,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
             <div className="bg-white flex-grow overflow-hidden">
               <iframe
                 ref={reportIframeRef}
-                title="Kairos Institutional Macro Report"
+                title="Kairos Weekly Macro Report"
                 srcDoc={generateReportHTML()}
                 sandbox="allow-modals allow-same-origin"
                 className="w-full h-full min-h-[65vh] border-0 bg-white"

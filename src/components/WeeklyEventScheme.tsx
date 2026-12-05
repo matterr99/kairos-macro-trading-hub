@@ -437,8 +437,8 @@ export function WeeklyEventScheme({
         title={isEs ? 'Esquema Semanal de Eventos Clave' : 'Weekly Key-Events Scheme'}
         subtitle={
           isEs
-            ? 'Hoja de ruta automática de lunes a viernes con los catalizadores más importantes extraídos directamente de tu Filtro de Calendario.'
-            : 'Automatic Monday–Friday roadmap highlighting the highest-impact catalysts directly from your Calendar Filtering Tool data.'
+            ? 'Mapa de lunes a viernes con los eventos clave tomados de tu Filtro de Calendario.'
+            : 'Monday–Friday map of the key events pulled from your Calendar Filter.'
         }
         actions={
           <>
@@ -500,8 +500,8 @@ export function WeeklyEventScheme({
         title={isEs ? 'Esquema Semanal Automático' : 'Auto Weekly Scheme'}
         whatItDoes={
           isEs
-            ? 'Convierte automáticamente la tabla que cargaste en el Filtro de Calendario en un mapa limpio de Lunes a Viernes con los eventos que realmente mueven divisas (Bancos Centrales, Inflación, Empleo, PIB y PMIs).'
-            : 'Automatically turns the Investing.com data you loaded in Calendar Filter into a clean Monday–Friday roadmap highlighting only high-impact FX catalysts (Central Banks, Inflation, Jobs, Growth, and PMIs).'
+            ? 'Convierte lo que cargaste en el Filtro de Calendario en un mapa de lunes a viernes con los datos que mueven divisas (Bancos Centrales, Inflación, Empleo, PIB y PMIs).'
+            : 'Turns the Investing.com data from Calendar Filter into a Monday–Friday map of high-impact FX events (Central Banks, Inflation, Jobs, Growth, and PMIs).'
         }
         steps={
           isEs
@@ -518,8 +518,8 @@ export function WeeklyEventScheme({
         }
         keyRule={
           isEs
-            ? 'Evita abrir operaciones justo antes de eventos CB KING, INFLATION o JOBS en las divisas marcadas como Minas de Volatilidad.'
-            : 'Avoid entering fresh positions right ahead of CB KING, INFLATION, or JOBS releases on active catalyst currencies.'
+            ? 'No abras operaciones justo antes de eventos CB KING, INFLATION o JOBS en las divisas marcadas.'
+            : 'Avoid opening new trades right before CB KING, INFLATION, or JOBS releases on active currencies.'
         }
       />
 
@@ -533,8 +533,8 @@ export function WeeklyEventScheme({
               </h2>
               <p className="text-xs text-[var(--ink-muted)] font-sans leading-relaxed">
                 {isEs
-                  ? 'Carga o pega el calendario semanal de Investing.com en el Filtro de Calendario y este esquema semanal se generará automáticamente.'
-                  : 'Paste or upload your weekly Investing.com data in the Calendar Filtering Tool and your Monday–Friday key-events scheme will appear here automatically.'}
+                  ? 'Carga o pega el calendario de Investing.com en el Filtro de Calendario para ver el esquema aquí.'
+                  : 'Paste or upload your weekly Investing.com data in Calendar Filter to see your Monday–Friday schedule here.'}
               </p>
             </div>
             {onOpenCalendar && (
@@ -629,8 +629,8 @@ export function WeeklyEventScheme({
                   <Zap className="w-3.5 h-3.5 text-[#F59E0B]" />
                   <span>
                     {isEs
-                      ? 'Cruces con Divergencia de Valoración + Catalizador Semanal'
-                      : 'Valuation Divergence Pairs with Weekly Catalysts'}
+                      ? 'Pares con Divergencia + Catalizador Semanal'
+                      : 'Divergence Pairs with Weekly Catalysts'}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">

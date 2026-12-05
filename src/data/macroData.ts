@@ -133,84 +133,84 @@ export const CENTRAL_BANKS: Record<string, CentralBankInfo> = {
 export const RESEARCH_ARTICLES: ResearchArticle[] = [
   {
     id: "lines-dont-move-capital",
-    title: "Why Your Lines and Indicators Don't Move Capital: The Harsh Truth About Technical Analysis",
+    title: "Why Lines and Indicators Don't Move Markets: The Truth About Technical Analysis",
     category: "Macro vs. Technical",
     date: "Current Cycle",
     readTime: "6 min read",
     featured: true,
-    summary: "Chart setups don't fail because you drew lines wrong—they fail because lines don't move financial markets. An examination of macroeconomics, interest rate mechanics, and institutional capital flow over retail technical analysis.",
+    summary: "Chart setups don't fail because you drew lines wrong—they fail because lines don't move markets. A plain look at why rates, data, and big money flows beat indicators alone.",
     contentSections: [
       {
-        heading: "The Retail Illusion",
-        subheading: "Scenario: The Perfect Setup Shattered",
+        heading: "The Chart Illusion",
+        subheading: "Scenario: The Perfect Setup Breaks",
         paragraphs: [
-          "Imagine sitting at your computer for hours, tweaking the settings on your RSI, plotting Fibonacci retracements, and drawing trendlines across your chart. You find what looks like a flawless setup. Price touches your support line, three indicators flash green, and you enter a leveraged buy position.",
-          "Ten minutes later, a tier-1 economic release or geopolitical headline hits the tape. Within seconds, price plummets like a stone, smashing right through your support line as if it did not exist. Your stop-loss is triggered instantly.",
-          "You are left wondering: What did I do wrong? Was my trendline off by three pixels? Was my moving average period suboptimal?"
+          "Imagine spending hours tweaking your RSI, plotting Fibonacci levels, and drawing trendlines on a chart. You find what looks like a clean setup. Price touches support, three indicators turn green, and you buy.",
+          "Ten minutes later, a Tier-1 economic print or headline drops. In seconds, price drops straight through your support line like it wasn't even there, hitting your stop-loss.",
+          "You're left asking: What did I miss? Was my trendline off by a few pixels? Was my moving average setting wrong?"
         ],
-        callout: "THE BRUTAL TRUTH: Your setup did not fail because you drew the line wrong. It failed because lines and indicators have zero mechanical force over financial markets."
+        callout: "THE PLAIN TRUTH: Your trade didn't fail because you drew the line wrong. It failed because lines and indicators have zero power to move markets."
       },
       {
-        heading: "01. The Coincidence Trap: Why Pure Technical Analysis Fails Long-Term",
+        heading: "01. The Coincidence Trap: Why Pure Technical Analysis Fails",
         paragraphs: [
-          "If you rely 100% on technical analysis (TA), you might win three, five, or even ten trades in a row. But that isn't a persistent statistical edge—it's short-term variance.",
-          "Relying solely on TA to preserve capital long-term is like trying to navigate a dark highway by looking only at your rearview mirror. You can see where price has been, but you have zero foresight into whether you are about to drive off a liquidity cliff.",
-          "When a chart appears to 'respect' your support line, it is almost always an illusion of quiet liquidity. Price bounced because, at that exact millisecond, institutional order flow was dormant. The moment real institutional capital enters the room, retail chart geometry turns into wet paper."
+          "If you trade 100% off charts, you can still win three, five, or ten trades in a row. That doesn't mean you have a real edge—most of the time it's just a lucky streak.",
+          "Trading only off charts is like driving down a dark highway while staring at the rearview mirror. You can see where price has been, but you have no idea what's coming next.",
+          "When price seems to 'respect' your support line, it's usually during quiet hours with thin volume. Price bounced because big players weren't active at that moment. Once real size hits the tape after a release, retail chart levels get wiped out."
         ]
       },
       {
-        heading: "02. What Actually Moves Markets? (Macroeconomics Made Simple)",
+        heading: "02. What Actually Moves Markets? (Macro Made Simple)",
         paragraphs: [
-          "Macroeconomics sounds like an academic textbook, but in practice it is the raw story of where institutional trillions migrate and why.",
-          "Billion-dollar sovereign wealth funds, multi-strat hedge funds, and primary central bank dealers never allocate capital because an oscillator crossed on a 15-minute timeframe. They rebalance balance sheets based on structural realities:"
+          "Macroeconomics sounds like a college textbook, but in practice it's just tracking where big money is moving and why.",
+          "Large funds and bank desks don't move billions because an oscillator crossed on a 15-minute chart. They shift capital based on four real drivers:"
         ],
         gridItems: [
           {
             title: "Interest Rates (The Price of Money)",
-            desc: "Interest rates are the cost of borrowing capital. When a central bank tightens, capital seeks yield and safety in that sovereign bond market. When liquidity is loose, capital floods risk assets and carry crosses."
+            desc: "Rates are the cost of borrowing. When a central bank hikes, money flows toward that currency and its bonds for higher yield. When policy is loose, capital moves into risk assets and carry trades."
           },
           {
-            title: "Inflation Expectations & Real Yields",
-            desc: "Real yield = Nominal bond yield minus inflation expectations. Currencies with expanding real yield differentials consistently appreciate against low-yielding counterparts over multi-month horizons."
+            title: "Inflation & Real Yields",
+            desc: "Real yield = bond yield minus inflation expectations. Currencies offering higher real yields tend to climb steadily against lower-yielding ones."
           },
           {
-            title: "Labor Market & Economic Activity",
-            desc: "Unemployment rates and payroll figures dictate the forward guidance of monetary authorities. Hot employment numbers delay rate cuts, repricing swap curves instantly."
+            title: "Jobs & Growth Data",
+            desc: "Unemployment and payrolls shape what central banks do next. Strong job prints push back rate cuts and reprice swap curves right away."
           },
           {
-            title: "Cross-Border Trade & Geopolitics",
-            desc: "Tariffs, sovereign sanctions, trade balance surpluses, and energy dependencies reconfigure fundamental terms of trade that no retail chart indicator can counter."
+            title: "Trade & Geopolitics",
+            desc: "Tariffs, sanctions, trade balances, and energy costs shift real money flows across borders in ways no chart indicator can stop."
           }
         ]
       },
       {
-        heading: "03. The Operational Framework: Roadmap vs. Sensor",
+        heading: "03. How to Use Both: The Map vs. the Parking Sensor",
         paragraphs: [
-          "Does this mean technical analysis is completely obsolete? No. But its functional scope must be strictly disciplined:",
-          "Macroeconomics and central bank policy dictate the ENGINE and the ROADMAP: they establish WHAT asset to trade, WHICH direction institutional capital is flowing, and WHY.",
-          "Technical analysis serves only as the PARKING SENSOR: providing tactical entry execution, spread assessment, and risk parameterization."
+          "Does this mean technical analysis is useless? No—you just need to keep it in its lane:",
+          "Macro and central bank policy are the ENGINE and the MAP: they tell you WHAT pair to trade, WHICH direction money is flowing, and WHY.",
+          "Technical analysis is just the PARKING SENSOR: it helps you time your entry, check spreads, and place a clean stop-loss."
         ],
-        callout: "Rule of Engagement: Never allow the parking sensor to overrule the navigational roadmap. When macro context is aligned, charts stop feeling like random noise."
+        callout: "Core Rule: Never let the parking sensor override the map. Once your macro view is clear, charts stop looking like random noise."
       }
     ]
   },
   {
     id: "g10-rate-path-divergence",
-    title: "Divergence in the G10: Tracking the ECB vs. Fed Rate Path Timeline",
+    title: "Divergence in the G10: ECB vs. Fed Rate Path",
     category: "Central Bank Policy",
     date: "2 days ago",
     readTime: "8 min read",
     featured: false,
-    summary: "Yield spreads between 2-year Bunds and US Treasuries reveal widening term premia asymmetries as European services momentum softens while US labor resilience holds."
+    summary: "The spread between 2-year German Bunds and US Treasuries keeps widening as European services slow down while the US job market holds up."
   },
   {
     id: "yen-carry-mechanics",
-    title: "The Mechanics of the Yen Carry Trade and Global Liquidity Reversal",
+    title: "How the Yen Carry Trade Works and Why It Unwinds Fast",
     category: "Yield & Carry Dynamics",
     date: "2 weeks ago",
     readTime: "11 min read",
     featured: false,
-    summary: "Deconstructing how zero-interest-rate funding currencies fuel asset speculation in high-beta G10 pairs, and why sudden volatility spikes force rapid deleveraging cycles."
+    summary: "How low-rate funding currencies drive carry trades in G10 pairs, and why a sudden jump in volatility forces traders to close positions fast."
   }
 ];
 

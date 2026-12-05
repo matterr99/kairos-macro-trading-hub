@@ -602,13 +602,13 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
   const handleLockPriorWeek = () => {
     if (previousValuationLock) {
       const msg = language === 'es'
-        ? '¿Reemplazar la semana previa bloqueada con las puntuaciones actuales como nueva base semanal?\n\nTus indicadores actuales permanecerán intactos y podrás actualizar los nuevos datos de la próxima semana para ver el cambio (Δ) en vivo.'
-        : 'Replace the locked Prior Week baseline with the current scores for a new week?\n\nYour current indicators will remain intact so you can update next week’s releases and track live Δ changes.';
+        ? '¿Reemplazar la semana previa con las puntuaciones actuales?\n\nTus indicadores no cambian; así podrás cargar los datos de la próxima semana y ver el cambio (Δ).'
+        : 'Replace the locked Prior Week with current scores?\n\nYour indicators stay as-is so you can update next week’s data and see Δ changes.';
       if (!window.confirm(msg)) return;
     } else {
       const msg = language === 'es'
-        ? '¿Fijar las puntuaciones actuales como "Semana Previa"?\n\nEsto congelará las barras de referencia (ámbar) para que, cuando agregues nuevos datos la próxima semana, puedas ver exactamente cómo cambia (Δ) cada divisa.'
-        : 'Lock current scores as "Prior Week Baseline"?\n\nThis freezes amber reference bars so as you add next week’s releases, you can track exact Δ shifts for every currency.';
+        ? '¿Fijar las puntuaciones actuales como "Semana Previa"?\n\nEsto guarda las barras ámbar de referencia para ver cómo cambia (Δ) cada divisa la próxima semana.'
+        : 'Lock current scores as "Prior Week"?\n\nThis freezes the amber reference bars so you can see Δ changes as you add next week’s data.';
       if (!window.confirm(msg)) return;
     }
     const lock = {
@@ -623,8 +623,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
   const handleUnlockPriorWeek = () => {
     const msg = language === 'es'
-      ? '¿Desbloquear y quitar la comparación de la semana previa?'
-      : 'Unlock and clear the Prior Week baseline comparison?';
+      ? '¿Quitar la referencia de semana previa?'
+      : 'Clear the Prior Week reference?';
     if (!window.confirm(msg)) return;
     setPreviousValuationLock(null);
     try {
@@ -926,12 +926,12 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               localStorage.setItem('forex_dashboard_prev_totals_v1', JSON.stringify(restoredLock));
             } catch {}
           }
-          alert(language === 'es' ? "¡Copia de seguridad de valoración importada con éxito!" : "Macro Valuation Data Imported Successfully.");
+          alert(language === 'es' ? "Backup de valoración importado." : "Valuation data imported.");
         } else {
-          alert(language === 'es' ? "Formato de archivo JSON inválido. Debe contener las 8 divisas G10." : "Invalid JSON data file format. Must contain valid G10 currency arrays.");
+          alert(language === 'es' ? "JSON inválido. Debe incluir las 8 divisas G10." : "Invalid JSON file. Must include the 8 G10 currencies.");
         }
       } catch (err) {
-        alert(language === 'es' ? "Formato de archivo JSON inválido." : "Invalid JSON data file format.");
+        alert(language === 'es' ? "Archivo JSON inválido." : "Invalid JSON file.");
       }
     };
     fileReader.readAsText(file, "UTF-8");
@@ -968,10 +968,10 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     setUploadModal({
       isOpen: true,
       type: 'success',
-      title: language === 'es' ? "Valores Restablecidos a Cero (0)" : "Valuation Reset to Zero (0)",
+      title: language === 'es' ? "Valores Reiniciados a 0" : "Valuation Reset to 0",
       message: language === 'es'
-        ? "Todos los indicadores macroeconómicos (actual, previo, previsión) de las 8 divisas G10 han sido reiniciados a 0. Todas las puntuaciones de divergencia y totales están en estado neutral."
-        : "All macroeconomic indicators (actual, previous, forecast) across all 8 G10 currencies have been reset to 0. All divergence spreads and currency scores are now at neutral zero baseline.",
+        ? "Todos los indicadores de las 8 divisas G10 se reiniciaron a 0. Todas las puntuaciones están en neutral."
+        : "All indicators across the 8 G10 currencies have been reset to 0. All scores and spreads are now neutral.",
       currencies: currencyKeys,
     });
   };
@@ -2295,15 +2295,15 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           isOpen: true,
           type: 'success',
           title: isBaselineMode
-            ? (language === 'es' ? "Línea Base Histórica Cargada" : "Historical Baseline Loaded")
-            : (language === 'es' ? "Actualización Semanal Incremental" : "Incremental Weekly Update Applied"),
+            ? (language === 'es' ? "Base Histórica Cargada" : "Baseline Loaded")
+            : (language === 'es' ? "Actualización Semanal Aplicada" : "Weekly Update Applied"),
           message: isBaselineMode
             ? (language === 'es'
-                ? `Se cargó la línea base histórica con éxito: ${updatedCount} indicadores actualizados en ${updatedCurrencies.size} divisa(s) (${Array.from(updatedCurrencies).join(', ')}). Puntuaciones iniciales establecidas.`
-                : `Successfully established baseline data: ${updatedCount} indicators populated across ${updatedCurrencies.size} currencies (${Array.from(updatedCurrencies).join(', ')}). Starting scores established.`)
+                ? `Base cargada: ${updatedCount} indicadores en ${updatedCurrencies.size} divisa(s) (${Array.from(updatedCurrencies).join(', ')}).`
+                : `Baseline loaded: ${updatedCount} indicators across ${updatedCurrencies.size} currencies (${Array.from(updatedCurrencies).join(', ')}).`)
             : (language === 'es'
-                ? `Actualización incremental exitosa: se actualizaron ${updatedCount} indicador(es) en ${updatedCurrencies.size} divisa(s) (${Array.from(updatedCurrencies).join(', ')}). ${unaffectedCount} indicadores históricos permanecen intactos en almacenamiento local.`
-                : `Incremental update applied: updated ${updatedCount} indicator(s) across ${updatedCurrencies.size} currencies (${Array.from(updatedCurrencies).join(', ')}). ${unaffectedCount} unaffected historical indicators remain intact in storage.`),
+                ? `Actualizados ${updatedCount} indicador(es) en ${updatedCurrencies.size} divisa(s) (${Array.from(updatedCurrencies).join(', ')}). Los otros ${unaffectedCount} indicadores no cambiaron.`
+                : `Updated ${updatedCount} indicator(s) across ${updatedCurrencies.size} currencies (${Array.from(updatedCurrencies).join(', ')}). ${unaffectedCount} other indicators stayed untouched.`),
           updatedCount,
           currencies: Array.from(updatedCurrencies)
         });
@@ -2313,8 +2313,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           type: 'error',
           title: language === 'es' ? "Sin Indicadores Compatibles" : "No Matching Indicators",
           message: language === 'es'
-            ? "Se procesó el archivo, pero no se encontraron indicadores compatibles con las 8 divisas G10 (USD, EUR, GBP, JPY, AUD, NZD, CAD, CHF). Asegúrese de que el archivo contenga eventos del calendario económico."
-            : "Processed file, but no matching indicators were identified for G10 currencies (USD, EUR, GBP, JPY, AUD, NZD, CAD, CHF). Please ensure the export contains economic calendar events."
+            ? "No se encontraron indicadores G10 compatibles en el archivo. Revisa que sea una exportación del calendario económico."
+            : "No matching G10 indicators found in this file. Make sure it’s an economic calendar export."
         });
       }
     };
@@ -2919,7 +2919,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       {/* SUB-VIEW: QUANT DESK / CURRENCY SENTIMENT DEFINER */}
       {activeTab === 'quant-desk' && (
         <div className="w-full space-y-0">
-          <SectionDivider label={language === 'es' ? '// DIVISIÓN 01 • DEFINIDOR DE SENTIMIENTO DE DIVISAS (5 PILARES)' : '// DIVISION 01 • CURRENCY SENTIMENT DEFINER (5 PILLARS)'} />
+          <SectionDivider label={language === 'es' ? '// SENTIMIENTO DE DIVISAS (5 PILARES)' : '// CURRENCY SENTIMENT (5 PILLARS)'} />
           <QuantDesk
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
@@ -2930,7 +2930,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       {/* SUB-VIEW: CALENDAR FILTER TOOL */}
       {activeTab === 'calendar-filter' && (
         <div className="w-full space-y-0">
-          <SectionDivider label={language === 'es' ? '// DIVISIÓN 01 • MOTOR UNIFICADO DE RIESGO Y DIVERGENCIAS' : '// DIVISION 01 • UNIFIED MACRO RISK & DIVERGENCES'} />
+          <SectionDivider label={language === 'es' ? '// CALENDARIO MACRO Y RIESGO' : '// MACRO CALENDAR & RISK'} />
           <KairosMacroHub
             onReturnToHub={() => handleTabSwitch('all')}
             onOpenWeeklyScheme={() => handleTabSwitch('weekly-scheme')}
@@ -2942,7 +2942,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       {/* SUB-VIEW: WEEKLY KEY-EVENTS SCHEME */}
       {activeTab === 'weekly-scheme' && (
         <div className="w-full space-y-0">
-          <SectionDivider label={language === 'es' ? '// DIVISIÓN 01 • ESQUEMA SEMANAL DE EVENTOS CLAVE' : '// DIVISION 01 • WEEKLY KEY-EVENTS SCHEME'} />
+          <SectionDivider label={language === 'es' ? '// ESQUEMA SEMANAL DE EVENTOS' : '// WEEKLY KEY EVENTS'} />
           <WeeklyEventScheme
             onReturnToHub={() => handleTabSwitch('all')}
             onOpenCalendar={() => handleTabSwitch('calendar-filter')}
@@ -2959,13 +2959,13 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           <ToolHeader
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
-            eyebrow="VALUATION ENGINE"
+            eyebrow="VALUATION"
             tags={['G10 SCOREBOARD', '28 FX CROSSES']}
-            title={language === 'es' ? 'Matriz de Fuerza de Divisas' : 'Currency Strength Matrix'}
+            title={language === 'es' ? 'Fuerza de Divisas' : 'Currency Strength'}
             subtitle={
               language === 'es'
-                ? 'Puntuación fundamental agregada en 8 divisas G10 y 28 pares cruzados con actualizaciones incrementales semanales o línea base histórica.'
-                : 'Aggregate fundamental scoring across 8 G10 currencies and 28 cross pairs with weekly incremental updates or full historical baseline loading.'
+                ? 'Puntuación fundamental de las 8 divisas G10 y sus 28 pares, con actualización semanal o carga de base histórica.'
+                : 'Fundamental scores across all 8 G10 currencies and 28 FX pairs, with weekly updates or full baseline loads.'
             }
             actions={
               <>
@@ -2979,7 +2979,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                         ? 'bg-[var(--ink)] text-[var(--bg)]'
                         : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                     }`}
-                    title="Incremental Weekly Update: Ingests only current week events and updates their scores, leaving unaffected historical indicators in LocalStorage completely intact"
+                    title="Weekly mode: updates only this week's releases and leaves older indicators untouched"
                   >
                     {language === 'es' ? 'Semanal' : 'Weekly'}
                   </button>
@@ -2991,7 +2991,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                         ? 'bg-[var(--ink)] text-[var(--bg)]'
                         : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                     }`}
-                    title="Baseline Load: Ingests full 2-month history to establish baseline indicators and starting scores across all currencies"
+                    title="Baseline mode: loads 2 months of history to set starting scores for all currencies"
                   >
                     {language === 'es' ? 'Línea Base' : 'Baseline'}
                   </button>
@@ -3039,11 +3039,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                   title={
                     previousValuationLock
                       ? (language === 'es'
-                          ? `Semana previa bloqueada (${previousValuationLock.lockedAt}). Haz clic para congelar las puntuaciones actuales como una nueva Semana Previa.`
-                          : `Prior week locked (${previousValuationLock.lockedAt}). Click to freeze current scores as a new Prior Week baseline.`)
+                          ? `Semana previa fijada (${previousValuationLock.lockedAt}). Clic para guardar las puntuaciones actuales como nueva Semana Previa.`
+                          : `Prior week locked (${previousValuationLock.lockedAt}). Click to save current scores as a new Prior Week.`)
                       : (language === 'es'
-                          ? 'Fijar las puntuaciones actuales como Semana Previa para comparar tus actualizaciones de la semana siguiente'
-                          : 'Lock current scores as Prior Week baseline to track live Δ shifts on next week’s updates')
+                          ? 'Guardar las puntuaciones actuales como Semana Previa para comparar los cambios de la próxima semana'
+                          : 'Save current scores as Prior Week to see Δ changes on next week’s updates')
                   }
                 >
                   <Lock size={13} className="shrink-0" />
@@ -3112,11 +3112,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
           <ToolGuide
             language={language}
-            title={language === 'es' ? 'Matriz de Fuerza y Valoración' : 'Currency Strength & Valuation'}
+            title={language === 'es' ? 'Fuerza y Valoración' : 'Currency Strength & Valuation'}
             whatItDoes={
               language === 'es'
-                ? 'Calcula qué divisas del G10 tienen los fundamentos más fuertes (+20) o más débiles (-20) comparando Actual vs Pronóstico en inflación, empleo, PIB y PMIs.'
-                : 'Scores all 8 G10 currencies from -20 to +20 based on macro surprises (Actual vs Forecast) across inflation, jobs, GDP, and PMIs, and ranks all 28 FX crosses.'
+                ? 'Puntúa las 8 divisas G10 de -20 a +20 comparando Actual vs Pronóstico en inflación, empleo, PIB y PMIs.'
+                : 'Scores all 8 G10 currencies from -20 to +20 using Actual vs Forecast surprises across inflation, jobs, GDP, and PMIs, and ranks all 28 pairs.'
             }
             steps={
               language === 'es'
@@ -3145,15 +3145,15 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               {/* Unified Valuation Spreadsheet Drop Zone */}
               <SpreadsheetDropZone
                 title={language === 'es' ? 'Cargar Tabla de Indicadores Investing.com' : 'Load Investing.com Indicators Table'}
-                badge={valuationUpdateMode === 'incremental' ? (language === 'es' ? 'Semanal Incremental' : 'Weekly Incremental') : (language === 'es' ? 'Línea Base Completa' : 'Full Baseline')}
+                badge={valuationUpdateMode === 'incremental' ? (language === 'es' ? 'Semanal' : 'Weekly') : (language === 'es' ? 'Línea Base' : 'Baseline')}
                 description={
                   valuationUpdateMode === 'incremental'
                     ? (language === 'es'
-                        ? 'Modo Semanal Incremental: Solo actualiza los eventos de la semana actual. Los datos históricos en LocalStorage permanecen intactos.'
-                        : 'Incremental Mode: Scans & updates only the releases for the current week, keeping all unaffected historical data in LocalStorage completely intact.')
+                        ? 'Modo Semanal: solo actualiza los datos de esta semana y deja intacto el historial.'
+                        : 'Weekly Mode: updates only this week’s releases and keeps older data untouched.')
                     : (language === 'es'
-                        ? 'Modo Línea Base Completa: Ingiere archivo histórico de 2 meses de Investing.com para establecer la línea base y puntuaciones iniciales.'
-                        : 'Baseline Mode: Ingests 2-month Investing.com calendar to populate starting indicators and establish baseline scores.')
+                        ? 'Modo Línea Base: carga 2 meses de Investing.com para establecer las puntuaciones iniciales.'
+                        : 'Baseline Mode: loads a 2-month Investing.com export to set starting scores.')
                 }
                 onFileSelected={processCurrencySpreadsheet}
                 externalInputRef={currencyInvestingFileRef}
@@ -3244,10 +3244,10 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-[var(--line)]">
                 <div>
                   <span className="text-[var(--accent)] text-[10px] font-semibold uppercase tracking-[0.12em] block">
-                    // SPREAD DIFFERENTIALS
+                    // PAIR SPREADS
                   </span>
                   <h2 className="font-sans text-xl sm:text-2xl font-semibold text-[var(--ink)] tracking-[-0.02em] mt-1">
-                    Directional Bias Engine (28 Pairs)
+                    Pair Bias (28 Pairs)
                   </h2>
                 </div>
 
@@ -3348,10 +3348,10 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-[var(--line)]">
                 <div className="space-y-1">
                   <span className="text-[var(--accent)] text-[10px] font-semibold uppercase tracking-[0.12em] block">
-                    // MACROECONOMIC METRICS BREAKDOWN
+                    // INDICATOR BREAKDOWN
                   </span>
                   <h2 className="font-sans text-xl sm:text-2xl font-semibold text-[var(--ink)] tracking-[-0.02em]">
-                    {currencyActiveTab === 'dashboard' ? 'USD' : currencyActiveTab} Indicators (Editable Live)
+                    {currencyActiveTab === 'dashboard' ? 'USD' : currencyActiveTab} Indicators
                   </h2>
                 </div>
 
@@ -3486,7 +3486,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             language={language}
             eyebrow="POSITION SIZING"
             tags={[
-              'EXACT MODEL',
+              'LOT SIZING',
               liveFxDate
                 ? `${language === 'es' ? 'FX EN VIVO' : 'LIVE FX'} (${liveFxDate})`
                 : language === 'es'
@@ -3496,8 +3496,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             title={language === 'es' ? 'Calculadora de Riesgo y Tamaño de Posición' : 'Risk & Position Size Calculator'}
             subtitle={
               language === 'es'
-                ? 'Dimensionamiento exacto de lotaje con tipos de cambio en vivo, presets de fondeo (Paso 1 y Paso 2) y proyecciones R:R.'
-                : 'Exact lot and unit sizing using live FX conversion rates, prop-firm risk presets, and 1:1–1:3 R:R target projections.'
+                ? 'Cálculo exacto de lotes con tipos de cambio en vivo, presets de fondeo (Paso 1 y 2) y objetivos R:R.'
+                : 'Exact lot sizing with live FX rates, prop-firm risk presets, and 1:1–1:3 R:R targets.'
             }
           />
           <ToolGuide
@@ -3533,7 +3533,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="bg-[var(--surface)] border border-[var(--line)] rounded-[2px] p-5 sm:p-6 space-y-4">
                 <span className="text-[var(--ink-muted)] text-[10px] font-semibold uppercase tracking-[0.12em] block pb-2.5 border-b border-[var(--line)]">
-                  // INPUT PARAMETERS
+                  // INPUTS
                 </span>
 
                 <div className="space-y-1.5">
@@ -3633,7 +3633,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[11px] text-[var(--ink-muted)] uppercase tracking-[0.06em]">Risk Allocation (%)</label>
+                  <label className="text-[11px] text-[var(--ink-muted)] uppercase tracking-[0.06em]">Risk (%)</label>
                   <input
                     type="number"
                     step="0.1"
@@ -3678,26 +3678,26 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               <div className="bg-[var(--surface)] border border-[var(--line)] rounded-[2px] p-5 sm:p-6 flex flex-col justify-between space-y-6">
                 <div className="space-y-6">
                   <span className="text-[var(--ink-muted)] text-[10px] font-semibold uppercase tracking-[0.12em] block pb-2.5 border-b border-[var(--line)]">
-                    // SIZING ALLOCATION OUTPUT
+                    // POSITION SIZE
                   </span>
 
                   <div className="space-y-4 divide-y divide-[var(--line)] text-xs">
                     <div className="pt-1 flex justify-between items-center">
-                      <span className="text-[var(--ink-muted)] uppercase">Absolute Cash Risk:</span>
+                      <span className="text-[var(--ink-muted)] uppercase">Cash Risk:</span>
                       <span className="text-lg sm:text-xl font-bold text-[#EF4444] tabular-nums">
                         {CURRENCY_SYMBOLS[calcAcctCurr] || ''}{riskResult.cashRisk.toFixed(2)} {calcAcctCurr}
                       </span>
                     </div>
 
                     <div className="pt-4 flex justify-between items-center">
-                      <span className="text-[var(--ink-muted)] uppercase">Recommended Position Size:</span>
+                      <span className="text-[var(--ink-muted)] uppercase">Position Size:</span>
                       <span className="text-xl sm:text-2xl font-bold text-[var(--ink)] tabular-nums">
                         {riskResult.standardLots} <span className="text-xs font-normal text-[var(--ink-muted)]">Lots</span>
                       </span>
                     </div>
 
                     <div className="pt-4 flex justify-between items-center">
-                      <span className="text-[var(--ink-muted)] uppercase">Running Pip Value:</span>
+                      <span className="text-[var(--ink-muted)] uppercase">Pip Value:</span>
                       <span className="text-xs sm:text-sm font-semibold text-[var(--ink)] tabular-nums">
                         {CURRENCY_SYMBOLS[calcAcctCurr] || ''}{riskResult.pipValue.toFixed(2)} {calcAcctCurr} / pip
                       </span>
@@ -3705,7 +3705,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
                     <div className="pt-4 space-y-2">
                       <span className="text-[10px] text-[var(--ink-muted)] uppercase tracking-wider block">
-                        R:R Target Projections
+                        R:R Targets
                       </span>
                       <div className="grid grid-cols-3 gap-2">
                         {[1, 2, 3].map((rr) => (
@@ -3729,7 +3729,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 </div>
 
                 <div className="p-3.5 bg-[var(--surface-2)] border border-[var(--line)] rounded-[2px] text-[11px] text-[var(--ink-muted)] leading-relaxed font-sans">
-                  Standard contract assumes 100,000 units. {liveFxDate ? `Using live USD FX conversion rates (${liveFxDate}).` : 'Using baseline G10 currency conversion parities.'}
+                  1 standard lot = 100,000 units. {liveFxDate ? `Live FX rates (${liveFxDate}).` : 'Using static G10 FX rates.'}
                 </div>
               </div>
             </div>
@@ -3741,7 +3741,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       {/* SUB-VIEW: CENTRAL BANK TERMINAL */}
       {activeTab === 'central-banks' && (
         <div className="w-full space-y-0">
-          <SectionDivider label={language === 'es' ? '// DIVISIÓN 04 • TERMINAL DE BANCOS CENTRALES G10' : '// DIVISION 04 • G10 CENTRAL BANK TERMINAL'} />
+          <SectionDivider label={language === 'es' ? '// BANCOS CENTRALES G10' : '// G10 CENTRAL BANKS'} />
           <CentralBankTerminal language={language} onReturnToHub={() => handleTabSwitch('all')} />
         </div>
       )}
@@ -3749,7 +3749,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       {/* SUB-VIEW: INTERMARKET & BOND YIELDS */}
       {activeTab === 'intermarket' && (
         <div className="w-full space-y-0">
-          <SectionDivider label={language === 'es' ? '// DIVISIÓN 05 • PANEL INTERMERCADO Y BONOS' : '// DIVISION 05 • INTERMARKET & BOND YIELDS'} />
+          <SectionDivider label={language === 'es' ? '// INTERMERCADO Y BONOS' : '// INTERMARKET & BOND YIELDS'} />
           <IntermarketPanel language={language} onReturnToHub={() => handleTabSwitch('all')} />
         </div>
       )}
@@ -3760,7 +3760,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           <ToolHeader
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
-            eyebrow="EXPECTATIONS MATRIX"
+            eyebrow="CONSENSUS"
             tags={[
               'BEAT / MISS',
               consensusSource === 'calendar' && valuationEnrichedCount > 0
@@ -3782,11 +3782,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 ? [`${valuationEnrichedCount} VAL SYNCED`]
                 : []),
             ]}
-            title={language === 'es' ? 'Motor de Consenso y Reacción' : 'Consensus Filter Hub'}
+            title={language === 'es' ? 'Filtro de Consenso' : 'Consensus Filter'}
             subtitle={
               language === 'es'
-                ? 'Filtros interactivos de expectativas, bandas de pronóstico de consenso y evaluación BEAT / MISS sincronizada con tu calendario semanal y actualizaciones en vivo de Valoración.'
-                : 'Interactive expectation filters, consensus forecast bands, and persistent BEAT / MISS evaluation linked to your weekly calendar and mid-week Valuation updates.'
+                ? 'Seguimiento de consenso y BEAT / MISS conectado con tu calendario semanal y las actualizaciones de Valoración.'
+                : 'Track consensus expectations and BEAT / MISS prints, linked to your weekly calendar and Valuation updates.'
             }
             actions={
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -3828,11 +3828,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           />
           <ToolGuide
             language={language}
-            title={language === 'es' ? 'Motor de Consenso' : 'Consensus Filter Hub'}
+            title={language === 'es' ? 'Filtro de Consenso' : 'Consensus Filter'}
             whatItDoes={
               language === 'es'
-                ? 'Combina tu calendario semanal con las actualizaciones de la herramienta de Valoración: al actualizar un dato real en Valoración durante la semana, el resultado BEAT/MISS se actualiza aquí automáticamente.'
-                : 'Links your Monday Calendar Filter schedule with mid-week Valuation Tool updates: whenever you upload or edit an Actual print in Valuation, matching weekly rows update BEAT/MISS automatically.'
+                ? 'Combina tu calendario semanal con las actualizaciones de Valoración: al actualizar un dato real durante la semana, el BEAT/MISS se actualiza aquí automáticamente.'
+                : 'Links your Monday Calendar Filter with mid-week Valuation updates: whenever you enter an Actual in Valuation, matching rows update BEAT/MISS here automatically.'
             }
             steps={
               language === 'es'
@@ -3861,12 +3861,12 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 <thead>
                   <tr className="text-[var(--ink-muted)] text-[10px] border-b border-[var(--line)] uppercase tracking-[0.08em] bg-[var(--surface-2)]">
                     <th className="p-3.5 pl-5 font-semibold">Time (UTC)</th>
-                    <th className="p-3.5 font-semibold">Jurisdiction</th>
-                    <th className="p-3.5 font-semibold">Economic Indicator</th>
+                    <th className="p-3.5 font-semibold">Currency</th>
+                    <th className="p-3.5 font-semibold">Indicator</th>
                     <th className="p-3.5 text-center font-semibold">Consensus</th>
                     <th className="p-3.5 text-center font-semibold">Actual / Range</th>
                     <th className="p-3.5 text-center font-semibold">Prior</th>
-                    <th className="p-3.5 text-center pr-5 font-semibold">Outcome Evaluator</th>
+                    <th className="p-3.5 text-center pr-5 font-semibold">Result</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]">
@@ -4006,7 +4006,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               <div className="flex items-center gap-2">
                 <span className={`w-2 h-2 ${uploadModal.type === 'success' ? 'bg-[#10B981]' : 'bg-[#EF4444]'}`} />
                 <span className={`text-[11px] font-semibold uppercase tracking-[0.08em] ${uploadModal.type === 'success' ? 'text-[#10B981]' : 'text-[#EF4444]'}`}>
-                  {uploadModal.type === 'success' ? '// CALENDAR INGESTION SUCCESS' : '// CALENDAR PARSING NOTICE'}
+                  {uploadModal.type === 'success' ? '// IMPORT COMPLETE' : '// IMPORT NOTICE'}
                 </span>
               </div>
               <button

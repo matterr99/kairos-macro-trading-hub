@@ -249,8 +249,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   if (sellingCcy === 'CHF') {
     pairAlerts.push(
       isEs
-        ? '⚠️ Corto en CHF: Riesgo de Short Squeeze en pánico + superávit comercial estructural.'
-        : '⚠️ Shorting CHF: Carries Risk-Off Short Squeeze & structural current-account surplus risk.'
+        ? '⚠️ Corto en CHF: Riesgo de Short Squeeze en pánico + superávit comercial constante.'
+        : '⚠️ Shorting CHF: Risk-Off Short Squeeze risk plus persistent current-account surplus.'
     );
   }
   if (ssiOpposes) {
@@ -277,8 +277,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   if (new Date().getDay() === 5) {
     pairAlerts.push(
       isEs
-        ? '⚠️ Regla de Viernes (Clases 46, 53): Evitar decisiones mayores los viernes (cierre semanal / reequilibrio de carteras a fin de mes).'
-        : '⚠️ Friday Caution (Classes 46, 53): Avoid major new trade decisions on Fridays (weekly close / month-end portfolio rebalancing).'
+        ? '⚠️ Regla de Viernes (Clases 46, 53): Evitar operaciones nuevas los viernes (cierre semanal / flujos de fin de mes).'
+        : '⚠️ Friday Caution (Classes 46, 53): Avoid major new trades on Fridays (weekly close / month-end flows).'
     );
   }
   if (cbOpposes) {
@@ -417,7 +417,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
 
   // Reset
   const handleReset = () => {
-    if (window.confirm(isEs ? '¿Reiniciar todos los datos de la Mesa Cuantitativa?' : 'Reset all Quant Desk sentiment data?')) {
+    if (window.confirm(isEs ? '¿Reiniciar todos los datos del Quant Desk?' : 'Reset all Quant Desk data?')) {
       hasPersistedDataRef.current = false;
       localStorage.removeItem('kairos_sentiment_definer_data');
       setBaseCurrency('EUR');
@@ -586,11 +586,11 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
             isEs ? 'MODELO 5 PILARES' : '5-PILLAR MODEL',
             isEs ? 'SENTIMIENTO G10' : 'G10 SENTIMENT',
           ]}
-          title={isEs ? 'Definidor Cuantitativo de Sentimiento' : 'Currency Sentiment Definer'}
+          title={isEs ? 'Definidor de Sentimiento' : 'Currency Sentiment Definer'}
           subtitle={
             isEs
-              ? 'Mesa cuantitativa de verificación de sentimiento. Evalúa catalizadores de noticias, filtro minorista contrario (SSI), ponderaciones macroeconómicas, sentimiento de riesgo y trayectoria de bancos centrales.'
-              : 'Quantitative sentiment verification desk. Evaluates Tier-1 news catalysts, retail crowd positioning (SSI), macro multi-factor weights, risk appetite, and central bank trajectory into directional verdicts.'
+              ? 'Evalúa noticias Tier-1, posicionamiento retail (SSI), valoración macro, sentimiento de riesgo y bancos centrales para decidir si el par es operable.'
+              : 'Score Tier-1 news, retail positioning (SSI), macro valuation, risk sentiment, and central banks to decide if a pair is tradable.'
           }
           actions={
             <>
@@ -632,26 +632,26 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
           title={isEs ? 'Quant Desk (5 Pilares)' : 'Quant Desk (5 Pillars)'}
           whatItDoes={
             isEs
-              ? 'Evalúa cualquier cruce G10 combinando noticias, posicionamiento contrario (SSI), valoración macro, sentimiento de riesgo y bancos centrales para dar un veredicto de APROBADO o NO OPERAR.'
-              : 'Scores any G10 pair across 5 institutional pillars (News, SSI Crowd, Valuation, Risk/VIX, and Central Banks) and enforces contradiction & A+ filters.'
+              ? 'Evalúa cualquier par G10 con 5 pilares (Noticias, SSI, Valoración, Riesgo/VIX y Bancos Centrales) y filtra contradicciones y setups A+.'
+              : 'Scores any G10 pair across 5 pillars (News, SSI, Valuation, Risk/VIX, and Central Banks) and applies contradiction and A+ filters.'
           }
           steps={
             isEs
               ? [
-                  'Elige el par Base/Cotizada o haz clic en "Auto-Fill desde Valoración y BC".',
-                  'Registra los eventos recientes (P1) y ajusta los pilares restantes (P2–P5).',
-                  'Verifica el Checklist Pre-Trade de 5 puntos antes de ejecutar tu entrada.',
+                  'Elige el par Base/Cotizada o pulsa "Auto-Fill desde Valoración y BC".',
+                  'Añade los eventos recientes (P1) y marca los otros pilares (P2–P5).',
+                  'Completa el checklist de 5 puntos antes de entrar.',
                 ]
               : [
-                  'Select your Base/Quote pair and click "Auto-Fill from Valuation & CB".',
-                  'Add recent Tier-1 event catalysts (P1) and confirm SSI & Risk alignment (P2–P4).',
-                  'Complete the 5-point Pre-Trade Gate before executing your entry.',
+                  'Pick your Base/Quote pair or click "Auto-Fill from Valuation & CB".',
+                  'Log recent Tier-1 events (P1) and set SSI, Valuation, Risk, and CB (P2–P5).',
+                  'Complete the 5-point Pre-Trade Checklist before taking the trade.',
                 ]
           }
           keyRule={
             isEs
               ? 'Regla 3-o-1: exige ≥3 razones claras o 1 catalizador mayor; datos contradictorios o BC en contra = NO OPERAR.'
-              : '3-or-1 Rule: require ≥3 clear reasons or 1 major unpriced catalyst; conflicting pillars or opposing CB = NO TRADE.'
+              : '3-or-1 Rule: need ≥3 clear reasons or 1 major unpriced catalyst; conflicting pillars or opposing CB = NO TRADE.'
           }
         />
 
@@ -666,7 +666,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               <div className="space-y-2 font-mono">
                 <div className="flex items-center gap-2">
                   <span className="text-[var(--accent)] font-bold text-[10px] tracking-widest uppercase">
-                    // {isEs ? 'PAR ACTIVO SELECCIONADO' : 'ACTIVE CURRENCY PAIR'}
+                    // {isEs ? 'PAR ACTIVO' : 'ACTIVE PAIR'}
                   </span>
                   <span className="text-[var(--ink-muted)]">|</span>
                   <span className="text-[10px] text-[var(--ink-muted)] uppercase">
@@ -762,16 +762,16 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
 
                 <div className="bg-[var(--bg)] border border-[var(--line)] rounded-sm p-3 min-w-[180px]">
                   <span className="text-[9px] text-[var(--ink-muted)] uppercase tracking-widest block font-bold">
-                    {isEs ? 'RÉGIMEN DE MERCADO' : 'REGIME CLASSIFICATION'}
+                    {isEs ? 'VOLATILIDAD / RIESGO' : 'RISK / VOLATILITY'}
                   </span>
                   <div className="mt-1">
                     {hasGeopolitics ? (
                       <span className="text-[10px] font-mono bg-rose-950/30 border border-rose-900/70 text-rose-400 px-2 py-0.5 rounded-sm inline-block font-bold">
-                        ⚠️ {isEs ? 'Alto Riesgo Geopolítico' : 'High Geopolitical Hazard'}
+                        ⚠️ {isEs ? 'Riesgo Geopolítico Alto' : 'High Geopolitical Risk'}
                       </span>
                     ) : (
                       <span className="text-[10px] font-mono bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink-muted)] px-2 py-0.5 rounded-sm inline-block">
-                        {isEs ? 'Perfil de Volatilidad Normal' : 'Normal Volatility Profile'}
+                        {isEs ? 'Volatilidad Normal' : 'Normal Volatility'}
                       </span>
                     )}
                   </div>
@@ -787,7 +787,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   : 'bg-[var(--bg)] border-[var(--line)]'
               }`}>
                 <span className="text-[10px] font-bold text-[var(--ink-muted)] uppercase tracking-widest">
-                  // {isEs ? 'VEREDICTO TÁCTICO DEL SISTEMA' : 'SYSTEM TACTICAL VERDICT'}
+                  // {isEs ? 'VEREDICTO DEL PAR' : 'TRADE VERDICT'}
                 </span>
                 
                 {isApproved && (
@@ -820,8 +820,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                         : !meets3Or1
                         ? (isEs ? 'No cumple regla 3-o-1 (requiere |peso| ≥ 2 o catalizador mayor).' : 'Fails 3-or-1 rule (needs |weight| ≥ 2 or major catalyst).')
                         : (isEs
-                            ? `Alineación insuficiente (${matchCount}/4 coincidieron).`
-                            : `Insufficient factor agreement (${matchCount}/4 agreed).`)}
+                            ? `Faltan pilares a favor (${matchCount}/4).`
+                            : `Not enough pillars aligned (${matchCount}/4).`)}
                     </span>
                   </>
                 )}
@@ -832,7 +832,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       {isEs ? 'SIN SESGO' : 'NO BIAS'}
                     </span>
                     <span className="text-[10px] text-[var(--ink-muted)] mt-1 font-sans">
-                      {isEs ? 'Añade un evento económico debajo para evaluar sesgo.' : 'Add an economic event below to evaluate direction.'}
+                      {isEs ? 'Añade un evento económico abajo para definir el sesgo.' : 'Add an economic event below to get a bias.'}
                     </span>
                   </>
                 )}
@@ -866,14 +866,14 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 <div className="flex justify-between items-center border-b border-[var(--line)] pb-3 font-mono">
                   <div>
                     <span className="text-[var(--accent)] font-bold text-[10px] tracking-widest uppercase block">
-                      // {isEs ? 'PUNTO 1: CATALIZADORES FUNDAMENTALES' : 'POINT 1: FUNDAMENTAL CATALYSTS'}
+                      // {isEs ? 'PUNTO 1: NOTICIAS Y CATALIZADORES' : 'POINT 1: NEWS & CATALYSTS'}
                     </span>
                     <h3 className="text-sm font-bold text-[var(--ink)] uppercase tracking-wider mt-0.5">
-                      {isEs ? 'Calendario Económico y Noticias Clave' : 'Economic Calendar & News Feed'}
+                      {isEs ? 'Calendario Económico y Noticias' : 'Economic Calendar & News'}
                     </h3>
                   </div>
                   <span className="text-[10px] text-[var(--ink-muted)] bg-[var(--bg)] border border-[var(--line)] px-2 py-1 rounded-sm">
-                    {isEs ? 'Regla: Eventos Tier-1' : 'Rule Base: Tier-1 Events'}
+                    {isEs ? 'Eventos Tier-1' : 'Tier-1 Events'}
                   </span>
                 </div>
 
@@ -961,7 +961,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                             type="text" 
                             value={evt.note} 
                             onChange={(e) => updateBaseEvent(evt.id, { note: e.target.value })}
-                            placeholder={isEs ? "Objetivo de consenso, métricas real vs pronóstico..." : "Consensus targets, actual vs prior metrics..."}
+                            placeholder={isEs ? "Dato real vs consenso, sorpresa, nota..." : "Actual vs consensus, beat/miss, notes..."}
                             className={`w-full text-[10px] sm:text-xs p-2 sm:p-1.5 rounded-sm font-mono focus:outline-none min-h-[36px] sm:min-h-[32px] ${
                               evt.type === 'Geopolitics' 
                                 ? 'bg-rose-950/20 border border-rose-900/60 text-rose-300 placeholder-rose-700/60 focus:border-rose-400' 
@@ -1055,7 +1055,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                             type="text" 
                             value={evt.note} 
                             onChange={(e) => updateQuoteEvent(evt.id, { note: e.target.value })}
-                            placeholder={isEs ? "Objetivo de consenso, métricas real vs pronóstico..." : "Consensus targets, actual vs prior metrics..."}
+                            placeholder={isEs ? "Dato real vs consenso, sorpresa, nota..." : "Actual vs consensus, beat/miss, notes..."}
                             className={`w-full text-[10px] sm:text-xs p-2 sm:p-1.5 rounded-sm font-mono focus:outline-none min-h-[36px] sm:min-h-[32px] ${
                               evt.type === 'Geopolitics' 
                                 ? 'bg-rose-950/20 border border-rose-900/60 text-rose-300 placeholder-rose-700/60 focus:border-rose-400' 
@@ -1071,45 +1071,45 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
 
                 <p className="text-[11px] text-[var(--ink-muted)] font-sans italic border-t border-[var(--line)] pt-3">
                   {isEs 
-                    ? '* Nota: Datos alcistas en la divisa Base suman (+), mientras que en la Cotizada restan (-). La selección de Geopolítica activa el régimen de riesgo de cola.'
-                    : '* Note: Base currency positive events add positive bias (+), while Quote currency positive events subtract from the pair ratio (-). Geopolitics flags high-volatility tail-risk regimes.'}
+                    ? '* Nota: Datos alcistas en la divisa Base suman (+), y en la Cotizada restan (-). Seleccionar Geopolítica activa la alerta de riesgo alto.'
+                    : '* Note: Bullish events on the Base currency add (+); bullish events on the Quote currency subtract (-). Selecting Geopolitics flags high volatility risk.'}
                 </p>
               </div>
 
-              {/* MACRO INTELLIGENCE DOSSIER (WEEKLY NOTES) */}
+              {/* MACRO & RISK NOTES */}
               <div className="bg-[var(--surface)] rounded-sm border border-[var(--line)] p-5 sm:p-6 shadow-2xl space-y-4 font-mono">
                 <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
                   <span className="text-[var(--accent)] font-bold text-[10px] tracking-widest uppercase">
-                    // {isEs ? 'DOSSIER MACRO Y REGISTRO DE RIESGOS' : 'MACRO RISK & DOSSIER LOGS'}
+                    // {isEs ? 'NOTAS MACRO Y RIESGO' : 'MACRO & RISK NOTES'}
                   </span>
                   <span className="text-[10px] text-[var(--ink-muted)]">
-                    {isEs ? 'AUTO-GUARDADO ACTIVO' : 'AUTO-SAVED TO PERSISTENCE'}
+                    {isEs ? 'AUTO-GUARDADO' : 'AUTO-SAVED'}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] font-bold text-[var(--ink-muted)] uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                      <span className="text-[var(--accent)]">🏛️</span> {isEs ? 'Política Monetaria y Bancos Centrales' : 'Central Bank Policy Trajectory'}
+                      <span className="text-[var(--accent)]">🏛️</span> {isEs ? 'Bancos Centrales y Tasas' : 'Central Banks & Rates'}
                     </label>
                     <textarea 
                       value={noteCB} 
                       onChange={(e) => setNoteCB(e.target.value)} 
                       rows={4}
                       className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-sm p-3 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 font-mono leading-relaxed transition resize-none" 
-                      placeholder={isEs ? "Registra expectativas de tasas de interés, forward guidance, conferencias de prensa y votos de gobernadores..." : "Track interest rate expectations, forward guidance, press conferences, and dissent counts..."}
+                      placeholder={isEs ? "Expectativas de tasas, forward guidance, conferencias y votos..." : "Rate expectations, forward guidance, pressers, and vote splits..."}
                     />
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold text-[var(--ink-muted)] uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                      <span className="text-rose-400">🛡️</span> {isEs ? 'Riesgo Geopolítico y Sucesos Extremos' : 'Geopolitical Risk & Tail Events'}
+                      <span className="text-rose-400">🛡️</span> {isEs ? 'Geopolítica y Riesgos de Cola' : 'Geopolitics & Tail Risks'}
                     </label>
                     <textarea 
                       value={noteGeo} 
                       onChange={(e) => setNoteGeo(e.target.value)} 
                       rows={4}
                       className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-sm p-3 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 font-mono leading-relaxed transition resize-none" 
-                      placeholder={isEs ? "Registra conflictos comerciales, aranceles, flujos a bonos refugio, escaladas y perturbaciones de suministro..." : "Track trade conflicts, tariffs, safe-haven bond flows, defense escalations, and supply chain shifts..."}
+                      placeholder={isEs ? "Conflictos comerciales, aranceles, flujos a refugios, shocks de oferta..." : "Trade conflicts, tariffs, safe-haven flows, supply shocks..."}
                     />
                   </div>
                 </div>
@@ -1128,11 +1128,11 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       // {isEs ? 'PUNTOS 2–5: PILARES DE APOYO' : 'POINTS 2–5: SUPPORTING PILLARS'}
                     </span>
                     <h4 className="text-xs font-bold text-[var(--ink)] uppercase tracking-wider mt-0.5">
-                      {isEs ? 'Matriz de Consenso Multifactorial' : 'Multi-Factor Consensus Matrix'}
+                      {isEs ? 'Confirmación de Pilares' : 'Pillar Confirmation'}
                     </h4>
                   </div>
                   <span className="text-[9px] bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/40 px-2 py-0.5 rounded-sm font-bold uppercase">
-                    {isEs ? 'REQUIERE ≥ 2 COINCIDENCIAS' : 'NEED ≥ 2 TO AGREE'}
+                    {isEs ? 'MÍNIMO ≥ 2 A FAVOR' : 'NEED ≥ 2 ALIGNED'}
                   </span>
                 </div>
 
@@ -1143,7 +1143,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       <span className="text-[9px] text-[var(--ink-muted)] font-bold uppercase tracking-wider block">// {isEs ? 'PILAR 2' : 'PILLAR 2'}</span>
                       <h5 className="text-xs font-bold text-[var(--ink)] uppercase">{isEs ? 'Sentimiento Minorista (SSI)' : 'Retail Sentiment (SSI)'}</h5>
                       <p className="text-[11px] text-[var(--ink-muted)] font-sans mt-0.5">
-                        {isEs ? 'Filtro contrario de posicionamiento minorista.' : 'Contrarian retail crowd positioning filter.'}
+                        {isEs ? 'Posicionamiento retail (filtro contrario).' : 'Contrarian retail positioning filter.'}
                       </p>
                     </div>
                     <div className="flex gap-1.5 w-full sm:w-auto shrink-0 justify-end">
@@ -1233,7 +1233,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       <span className="text-[9px] text-[var(--ink-muted)] font-bold uppercase tracking-wider block">// {isEs ? 'PILAR 4' : 'PILLAR 4'}</span>
                       <h5 className="text-xs font-bold text-[var(--ink)] uppercase">{isEs ? 'Sentimiento de Riesgo (Intermercados)' : 'Risk Sentiment (Cross-Asset)'}</h5>
                       <p className="text-[11px] text-[var(--ink-muted)] font-sans mt-0.5">
-                        {isEs ? 'Régimen general: bolsas, oro y materias primas.' : 'Market regime across equities, gold & commodities.'}
+                        {isEs ? 'Bolsas, oro y materias primas.' : 'Equities, gold & commodities.'}
                       </p>
                     </div>
                     <div className="flex gap-1.5 w-full sm:w-auto shrink-0 justify-end">
@@ -1310,13 +1310,13 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                     </div>
                     <div className="sm:col-span-3">
                       <label className="block text-[8px] font-bold text-[var(--ink-muted)] uppercase mb-1">
-                        {isEs ? 'Impulsores de Apetito por Riesgo' : 'Risk Appetite Drivers'}
+                        {isEs ? 'Notas de Riesgo' : 'Risk Sentiment Notes'}
                       </label>
                       <input 
                         type="text" 
                         value={p4Notes} 
                         onChange={(e) => setP4Notes(e.target.value)} 
-                        placeholder={isEs ? "ej. Rally en bolsas = Risk-ON que favorece divisas de alto beta..." : "e.g. Equity rally = Risk-ON environment favoring high-beta..."}
+                        placeholder={isEs ? "ej. Bolsas subiendo = Risk-On, apoya divisas de riesgo..." : "e.g. Stocks rallying = Risk-On, supports high-beta FX..."}
                         className="w-full bg-[var(--surface)] border border-[var(--line)] rounded-sm p-2 sm:p-1.5 text-xs focus:outline-none focus:border-[var(--accent)]/50 text-[var(--ink)] font-mono min-h-[36px] sm:min-h-[32px]"
                       />
                     </div>
@@ -1391,10 +1391,10 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[var(--line)] pb-3">
               <div>
                 <span className="text-[var(--accent)] font-bold text-[10px] tracking-widest uppercase block">
-                  // {isEs ? 'PROTOCOLO DE EJECUCIÓN Y GESTIÓN DE RIESGO' : 'EXECUTION PROTOCOL & PRE-TRADE RISK GATE'}
+                  // {isEs ? 'EJECUCIÓN Y GESTIÓN DE RIESGO' : 'EXECUTION & RISK CHECKLIST'}
                 </span>
                 <h3 className="text-sm font-bold text-[var(--ink)] uppercase tracking-wider mt-0.5">
-                  {isEs ? 'Modelo de Entrada, Riesgo de Cuenta y Checklist Final' : 'Entry Model, Account Risk Mode & Mandatory Gate'}
+                  {isEs ? 'Modelo de Entrada, Riesgo y Checklist' : 'Entry Model, Account Mode & Pre-Trade Checklist'}
                 </h3>
               </div>
               <span
@@ -1488,7 +1488,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               {/* Right 7 cols: 5 Mandatory Pre-Trade Checkboxes */}
               <div className="lg:col-span-7 bg-[var(--bg)] border border-[var(--line)] p-4 rounded-sm space-y-2.5">
                 <span className="text-[9px] text-[var(--ink-muted)] font-bold uppercase tracking-wider block">
-                  {isEs ? '3. Verificación Obligatoria Pre-Entrada (Clases 32, 34, 38, 46, 50)' : '3. Mandatory Pre-Entry Checklist (Classes 32, 34, 38, 46, 50)'}
+                  {isEs ? '3. Checklist Pre-Entrada (Clases 32, 34, 38, 46, 50)' : '3. Pre-Entry Checklist (Classes 32, 34, 38, 46, 50)'}
                 </span>
                 <div className="space-y-2 font-sans text-xs">
                   {[
@@ -1549,12 +1549,12 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
           <div className="bg-[var(--surface)] rounded-sm border border-[var(--line)] p-6 font-mono flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xl">
             <div className="space-y-1">
               <div className="text-xs font-bold text-[var(--accent)] uppercase tracking-wider flex items-center gap-2">
-                <span>📑</span> {isEs ? 'BRIEFING ESTRATÉGICO INSTITUCIONAL' : 'INSTITUTIONAL STRATEGY BRIEFING'}
+                <span>📑</span> {isEs ? 'REPORTE DE IDEA DE TRADING (PDF)' : 'TRADE IDEA SUMMARY (PDF)'}
               </div>
               <p className="text-[var(--ink-muted)] text-xs font-sans">
                 {isEs 
-                  ? 'Consolida los vectores de sentimiento, catalizadores de noticias y notas de dossier en un reporte ejecutivo profesional listo para imprimir en PDF.' 
-                  : 'Compile active currency sentiment vectors, event catalysts, and dossier notes into an audit-ready print/PDF briefing report.'}
+                  ? 'Reúne el sesgo de los 5 pilares, los eventos del calendario y tus notas en una hoja limpia lista para imprimir o guardar en PDF.' 
+                  : 'Exports your 5-pillar bias, calendar events, and notes into a clean one-page PDF summary.'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -1562,7 +1562,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 onClick={handlePrint}
                 className="bg-[var(--accent)] hover:bg-[var(--ink)] text-[var(--bg)] px-6 py-2.5 rounded-sm text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer"
               >
-                <span>🖨️</span> {isEs ? 'GENERAR REPORTE.PDF →' : 'GENERATE REPORT.PDF →'}
+                <span>🖨️</span> {isEs ? 'EXPORTAR PDF →' : 'EXPORT PDF →'}
               </button>
             </div>
           </div>
@@ -1584,7 +1584,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="text-[9px] font-black tracking-widest bg-slate-900 text-white px-2 py-0.5 uppercase font-mono">
-                {isEs ? 'IDEA DE TRADING // AUDITORÍA INSTITUCIONAL' : 'TRADE IDEA // INSTITUTIONAL AUDIT'}
+                {isEs ? 'IDEA DE TRADING // RESUMEN' : 'TRADE IDEA // SUMMARY'}
               </span>
               <span className="text-[9px] font-bold text-slate-500 font-mono tracking-wider">
                 DOC ID: KGR-QD-{baseCurrency}{quoteCurrency}-{new Date().toISOString().slice(0, 10).replace(/-/g, '')}
@@ -1594,7 +1594,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               TRADE IDEA — {baseCurrency}/{quoteCurrency} // {getTradeDirectionLabel()}
             </h1>
             <p className="text-[10px] text-slate-600 font-medium font-mono uppercase tracking-wider mt-0.5">
-              Kairos Global Research // {isEs ? 'Definidor de Sentimiento de Divisas · Modelo de 5 Pilares' : 'Currency Sentiment Definer · 5-Pillars Quantitative Macro Model'}
+              Kairos Macro Hub // {isEs ? 'Definidor de Sentimiento · Modelo 5 Pilares' : 'Currency Sentiment Definer · 5-Pillar Model'}
             </p>
           </div>
           <div className="text-right">
@@ -1609,16 +1609,16 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 day: 'numeric'
               })}
             </div>
-            <div className="text-[9px] text-slate-400 font-mono">EXECUTION TIME: {new Date().toISOString().slice(11, 19)} UTC</div>
+            <div className="text-[9px] text-slate-400 font-mono">TIME: {new Date().toISOString().slice(11, 19)} UTC</div>
           </div>
         </div>
 
-        {/* 1. EXECUTIVE STRATEGY VERDICT HERO CARD */}
+        {/* 1. VERDICT HERO CARD */}
         <div className="mb-5 border border-slate-300 bg-slate-50/80 p-4 rounded-sm">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-200">
             <div>
               <span className="text-[9px] font-bold uppercase tracking-widest text-slate-500 font-mono block">
-                {isEs ? '// VEREDICTO SISTÉMICO TÁCTICO' : '// SYSTEM TACTICAL VERDICT'}
+                {isEs ? '// VEREDICTO DEL PAR' : '// TRADE VERDICT'}
               </span>
               <div className="flex items-center gap-2.5 mt-1">
                 {isApproved ? (
@@ -1627,8 +1627,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   }`}>
                     <span>{step1Direction === 'buy' ? '▲' : '▼'}</span>
                     {isEs
-                      ? `APROBADO: OPERACIÓN ${step1Direction === 'buy' ? 'COMPRA (LONG)' : 'VENTA (SHORT)'}`
-                      : `APPROVED: ${step1Direction.toUpperCase()} POSITION`}
+                      ? `APROBADO: ${step1Direction === 'buy' ? 'COMPRA (LONG)' : 'VENTA (SHORT)'}`
+                      : `APPROVED: ${step1Direction.toUpperCase()}`}
                   </span>
                 ) : isNoTrade ? (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-black uppercase tracking-wider bg-slate-800 text-white">
@@ -1636,13 +1636,13 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-black uppercase tracking-wider bg-slate-600 text-white">
-                    <span>●</span> {isEs ? 'SIN SESGO DIRECCIONAL' : 'NEUTRAL / NO BIAS'}
+                    <span>●</span> {isEs ? 'SIN SESGO' : 'NEUTRAL / NO BIAS'}
                   </span>
                 )}
                 <span className="text-xs font-mono text-slate-600">
                   {isApproved
-                    ? (isEs ? 'Confluencia direccional confirmada' : 'Directional confluence confirmed')
-                    : (isEs ? 'Esperando convergencia de factores' : 'Awaiting factor convergence')}
+                    ? (isEs ? 'Pilares alineados' : 'Pillars aligned')
+                    : (isEs ? 'Sin suficiente confluencia' : 'Waiting for alignment')}
                 </span>
               </div>
             </div>
@@ -1689,24 +1689,24 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
           </div>
         </div>
 
-        {/* 2. SECTION: FUNDAMENTAL CALENDAR CORE CATALYST MATRIX */}
+        {/* 2. SECTION: CALENDAR EVENTS */}
         <div className="mb-5">
           <div className="flex justify-between items-center border-b-2 border-slate-900 pb-1 mb-2">
             <h2 className="text-xs font-black uppercase tracking-wider text-slate-950 font-sans">
-              1. {isEs ? 'Matriz de Catalizadores Fundamentales de Calendario' : 'Fundamental Calendar Catalyst Matrix'}
+              1. {isEs ? 'Eventos del Calendario (Pilar 1)' : 'Calendar Events (Pillar 1)'}
             </h2>
             <span className="text-[9px] font-mono text-slate-500 uppercase">
-              {activeEventsCount} {isEs ? 'Eventos Analizados' : 'Events Analyzed'}
+              {activeEventsCount} {isEs ? 'Eventos' : 'Events'}
             </span>
           </div>
 
           <table className="w-full border-collapse border border-slate-300 text-xs">
             <thead>
               <tr className="bg-slate-100 text-slate-800 text-[10px] uppercase font-bold text-left font-mono">
-                <th className="p-2 border border-slate-300 w-[16%]">{isEs ? 'Divisa' : 'Asset Focus'}</th>
-                <th className="p-2 border border-slate-300 w-[34%]">{isEs ? 'Evento Económico' : 'Economic Event'}</th>
-                <th className="p-2 border border-slate-300 w-[20%]">{isEs ? 'Sesgo Direccional' : 'Directional Bias'}</th>
-                <th className="p-2 border border-slate-300 w-[30%]">{isEs ? 'Notas del Analista / Rango' : 'Analyst Execution Notes'}</th>
+                <th className="p-2 border border-slate-300 w-[16%]">{isEs ? 'Divisa' : 'Currency'}</th>
+                <th className="p-2 border border-slate-300 w-[34%]">{isEs ? 'Evento' : 'Event'}</th>
+                <th className="p-2 border border-slate-300 w-[20%]">{isEs ? 'Sesgo' : 'Bias'}</th>
+                <th className="p-2 border border-slate-300 w-[30%]">{isEs ? 'Notas' : 'Notes'}</th>
               </tr>
             </thead>
             <tbody>
@@ -1741,7 +1741,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               {baseEvents.every(e => e.type === 'none' && e.bias === 'none') && quoteEvents.every(e => e.type === 'none' && e.bias === 'none') && (
                 <tr>
                   <td colSpan={4} className="p-4 text-center text-slate-400 italic">
-                    {isEs ? 'Sin eventos de catalizadores registrados para este par.' : 'No catalyst events registered for this asset pair.'}
+                    {isEs ? 'Sin eventos registrados para este par.' : 'No events logged for this pair.'}
                   </td>
                 </tr>
               )}
@@ -1749,29 +1749,29 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
           </table>
         </div>
 
-        {/* 3. SECTION: 5-PILLARS QUANTITATIVE SCORECARD VECTORS */}
+        {/* 3. SECTION: 5-PILLAR SUMMARY */}
         <div className="mb-5">
           <div className="flex justify-between items-center border-b-2 border-slate-900 pb-1 mb-2">
             <h2 className="text-xs font-black uppercase tracking-wider text-slate-950 font-sans">
-              2. {isEs ? 'Alineación de Factores del Modelo (5 Pilares Estratégicos)' : 'Strategic Quantitative Factor Alignment (5 Pillars)'}
+              2. {isEs ? 'Resumen de los 5 Pilares' : '5-Pillar Summary'}
             </h2>
             <span className="text-[9px] font-mono text-slate-500 uppercase">
-              {isEs ? 'Matriz de Confluencia Multivariada' : 'Multivariate Confluence Matrix'}
+              {isEs ? 'Alineación del Par' : 'Pair Alignment'}
             </span>
           </div>
 
           <table className="w-full border-collapse border border-slate-300 text-xs">
             <thead>
               <tr className="bg-slate-100 text-slate-800 text-[10px] uppercase font-bold text-left font-mono">
-                <th className="p-2 border border-slate-300 w-[65%]">{isEs ? 'Pilar Estratégico Cuantitativo' : 'Strategic Pillar Factor'}</th>
-                <th className="p-2 border border-slate-300 text-right w-[35%]">{isEs ? 'Estado / Alineación' : 'Pillar Alignment'}</th>
+                <th className="p-2 border border-slate-300 w-[65%]">{isEs ? 'Pilar' : 'Pillar'}</th>
+                <th className="p-2 border border-slate-300 text-right w-[35%]">{isEs ? 'Sesgo' : 'Bias'}</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td className="p-2 border border-slate-300">
-                  <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 1: Calendario Fundamental' : 'Pillar 1: Fundamental Calendar'}</span>
-                  <span className="text-[10px] text-slate-500 block">{isEs ? 'Catalizadores económicos semanales y diferenciales de datos' : 'Weekly economic catalysts and net scoring differential'}</span>
+                  <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 1: Calendario y Noticias' : 'Pillar 1: Calendar & News'}</span>
+                  <span className="text-[10px] text-slate-500 block">{isEs ? 'Eventos de la semana y balance neto' : 'Weekly events and net score'}</span>
                 </td>
                 <td className="p-2 border border-slate-300 text-right font-mono font-bold uppercase text-slate-900">
                   {formatBiasLabel(step1Direction)} ({netWeight > 0 ? `+${netWeight}` : netWeight})
@@ -1779,8 +1779,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               </tr>
               <tr className="bg-slate-50/40">
                 <td className="p-2 border border-slate-300">
-                  <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 2: Sentimiento Minorista (Filtro Contrarian SSI)' : 'Pillar 2: Retail SSI Sentiment (Contrarian)'}</span>
-                  <span className="text-[10px] text-slate-500 block">{isEs ? 'Posicionamiento especulativo y sesgo en contra de la multitud' : 'Speculative crowd positioning against extreme retail bias'}</span>
+                  <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 2: Sentimiento Retail (SSI)' : 'Pillar 2: Retail Sentiment (SSI)'}</span>
+                  <span className="text-[10px] text-slate-500 block">{isEs ? 'Filtro contrario de posicionamiento retail' : 'Contrarian retail positioning filter'}</span>
                 </td>
                 <td className="p-2 border border-slate-300 text-right font-mono font-bold uppercase text-slate-900">
                   {pillars.p2}
@@ -1788,8 +1788,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               </tr>
               <tr>
                 <td className="p-2 border border-slate-300">
-                  <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 3: Matriz de Ponderación de Divisas (Fuerza Macro)' : 'Pillar 3: Currency Weighting Scorecard (Macro Metrics)'}</span>
-                  <span className="text-[10px] text-slate-500 block">{isEs ? 'Salud económica subyacente, empleo, inflación y manufactura' : 'Underlying macro strength, labor market, inflation and PMIs'}</span>
+                  <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 3: Valoración de Divisas' : 'Pillar 3: Currency Weighting'}</span>
+                  <span className="text-[10px] text-slate-500 block">{isEs ? 'Inflación, empleo, PIB y PMIs' : 'Inflation, jobs, GDP, and PMIs'}</span>
                 </td>
                 <td className="p-2 border border-slate-300 text-right font-mono font-bold uppercase text-slate-900">
                   {pillars.p3}
@@ -1799,7 +1799,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 <td className="p-2 border border-slate-300">
                   <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 4: Sentimiento de Riesgo y Materias Primas' : 'Pillar 4: Risk Sentiment & Commodities'}</span>
                   <span className="text-[10px] text-slate-500 block">
-                    {isEs ? 'Entorno Risk-On / Risk-Off' : 'Risk-On / Risk-Off Regimes'} · VIX: {p4Vix || '—'} · {isEs ? 'Petróleo WTI' : 'WTI Crude'}: {p4Oil || '—'} · {isEs ? 'Oro' : 'Gold'}: {p4Gold || '—'}
+                    {isEs ? 'Risk-On / Risk-Off' : 'Risk-On / Risk-Off'} · VIX: {p4Vix || '—'} · WTI: {p4Oil || '—'} · {isEs ? 'Oro' : 'Gold'}: {p4Gold || '—'}
                   </span>
                 </td>
                 <td className="p-2 border border-slate-300 text-right font-mono font-bold uppercase text-slate-900">
@@ -1808,9 +1808,9 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               </tr>
               <tr>
                 <td className="p-2 border border-slate-300">
-                  <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 5: Bancos Centrales y Trayectoria de Tipos' : 'Pillar 5: Central Banks & Rate Trajectories'}</span>
+                  <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 5: Bancos Centrales y Tasas' : 'Pillar 5: Central Banks & Rates'}</span>
                   <span className="text-[10px] text-slate-500 block">
-                    {isEs ? 'Divergencia Hawkish / Dovish' : 'Hawkish / Dovish Divergence'} · {p5Notes ? `${isEs ? 'Nota' : 'Note'}: ${p5Notes}` : (isEs ? 'Sin divergencia crítica' : 'No critical divergence')}
+                    {isEs ? 'Divergencia Hawkish / Dovish' : 'Hawkish / Dovish Divergence'} · {p5Notes ? `${isEs ? 'Nota' : 'Note'}: ${p5Notes}` : (isEs ? 'Sin notas' : 'No notes')}
                   </span>
                 </td>
                 <td className="p-2 border border-slate-300 text-right font-mono font-bold uppercase text-slate-900">
@@ -1821,33 +1821,33 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
           </table>
         </div>
 
-        {/* 4. SECTION: CORE MACRO REGIME RISK INTELLIGENCE DOSSIER */}
+        {/* 4. SECTION: MACRO & RISK NOTES */}
         <div className="mb-6">
           <div className="flex justify-between items-center border-b-2 border-slate-900 pb-1 mb-2">
             <h2 className="text-xs font-black uppercase tracking-wider text-slate-950 font-sans">
-              3. {isEs ? 'Dossier de Inteligencia y Régimen Macro' : 'Core Macro Regime Risk Intelligence Dossier'}
+              3. {isEs ? 'Notas Macro y Riesgo' : 'Macro & Risk Notes'}
             </h2>
             <span className="text-[9px] font-mono text-slate-500 uppercase">
-              {isEs ? 'Evaluación Cualitativa de Riesgos de Cola' : 'Qualitative Tail-Risk Evaluation'}
+              {isEs ? 'Bancos Centrales y Geopolítica' : 'Central Banks & Geopolitics'}
             </span>
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div className="border border-slate-300 p-3 bg-slate-50/50">
               <div className="font-bold text-slate-900 uppercase font-mono text-[10px] pb-1 border-b border-slate-200 mb-2 flex items-center gap-1.5">
-                <span>🏛️</span> {isEs ? 'Trayectorias de Política Monetaria' : 'Monetary Policy Trajectories'}
+                <span>🏛️</span> {isEs ? 'Bancos Centrales y Tasas' : 'Central Banks & Rates'}
               </div>
               <p className="text-slate-700 text-[11px] font-serif leading-relaxed whitespace-pre-wrap">
-                {noteCB || (isEs ? 'Perfiles monetarios consolidados dentro de las bandas de guía institucionales.' : 'Monetary tracking profiles consolidated within official guidance bands.')}
+                {noteCB || (isEs ? 'Sin notas de bancos centrales.' : 'No central bank notes logged.')}
               </p>
             </div>
 
             <div className="border border-slate-300 p-3 bg-slate-50/50">
               <div className="font-bold text-slate-900 uppercase font-mono text-[10px] pb-1 border-b border-slate-200 mb-2 flex items-center gap-1.5">
-                <span>🌐</span> {isEs ? 'Riesgos Geopolíticos y Eventos de Cola' : 'Geopolitical Hazards & Tail Risks'}
+                <span>🌐</span> {isEs ? 'Geopolítica y Riesgos de Cola' : 'Geopolitics & Tail Risks'}
               </div>
               <p className="text-slate-700 text-[11px] font-serif leading-relaxed whitespace-pre-wrap">
-                {noteGeo || (isEs ? 'Sin parámetros de riesgo geopolítico material registrados para este ciclo.' : 'No material geopolitical tail risk logged for the current trading cycle.')}
+                {noteGeo || (isEs ? 'Sin riesgos geopolíticos registrados.' : 'No geopolitical risks logged.')}
               </p>
             </div>
           </div>
@@ -1855,15 +1855,15 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
           <div className="mt-3 border border-slate-300 bg-slate-50 p-3 text-[10px] font-mono flex flex-wrap justify-between gap-2">
             <span><strong>{isEs ? 'MODELO:' : 'MODEL:'}</strong> {executionModel.toUpperCase()}</span>
             <span><strong>{isEs ? 'CUENTA:' : 'ACCOUNT:'}</strong> {accountMode === 'funded' ? 'FUNDED (0.5-1% / A+ / 2% WITHDRAWAL)' : 'CHALLENGE (2% / 4-ACCT ROTATION)'}</span>
-            <span><strong>{isEs ? 'CHECKLIST:' : 'GATE:'}</strong> {checkedCount}/5</span>
+            <span><strong>{isEs ? 'CHECKLIST:' : 'CHECKLIST:'}</strong> {checkedCount}/5</span>
           </div>
         </div>
 
-        {/* INSTITUTIONAL AUDIT FOOTER */}
+        {/* REPORT FOOTER */}
         <div className="border-t border-slate-300 pt-3 flex justify-between items-center text-[9px] text-slate-400 font-mono">
-          <span>KAIROS QUANTITATIVE TRADING INTELLIGENCE SYSTEM™</span>
-          <span>RESTRICTED DISTRIBUTION // INSTITUTIONAL AUDIT COPY</span>
-          <span>PAGE 1 OF 1</span>
+          <span>KAIROS MACRO TRADING HUB</span>
+          <span>{isEs ? 'RESUMEN DE TRADE IDEA' : 'TRADE IDEA SUMMARY'}</span>
+          <span>{isEs ? 'PÁGINA 1 DE 1' : 'PAGE 1 OF 1'}</span>
         </div>
 
       </div>

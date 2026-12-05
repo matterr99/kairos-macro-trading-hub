@@ -5,10 +5,10 @@ interface ChannelsBarProps {
 export function ChannelsBar({ onChannelClick }: ChannelsBarProps) {
   const channels = [
     { id: "majors", label: "G10 Currency Majors" },
-    { id: "volatility", label: "Relative Pip Volatility" },
-    { id: "risk", label: "Macro Event Risk Feeds" },
+    { id: "volatility", label: "Pip Volatility" },
+    { id: "risk", label: "Macro Event Risk" },
     { id: "rates", label: "Interest Rate Differentials" },
-    { id: "central-banks", label: "Central Bank Dockets" }
+    { id: "central-banks", label: "Central Bank Meetings" }
   ];
 
   return (

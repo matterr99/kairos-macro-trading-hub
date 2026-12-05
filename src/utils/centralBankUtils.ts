@@ -516,7 +516,7 @@ export function calculateCyclePolicyStance(
       label: 'Hiking Cycle',
       badgeClass: 'text-[#10B981] bg-[#10B981]/10 border-[#10B981]/30',
       score: 2,
-      description: 'Active tightening regime driven by recent policy rate increases.',
+      description: 'Actively hiking rates.',
     };
   }
 
@@ -526,7 +526,7 @@ export function calculateCyclePolicyStance(
       label: 'Cutting Cycle',
       badgeClass: 'text-[#EF4444] bg-[#EF4444]/10 border-[#EF4444]/30',
       score: -2,
-      description: 'Active easing phase with recent policy rate reductions.',
+      description: 'Actively cutting rates.',
     };
   }
 
@@ -536,7 +536,7 @@ export function calculateCyclePolicyStance(
       label: 'Easing Pause',
       badgeClass: 'text-[#F59E0B] bg-[#F59E0B]/10 border-[#F59E0B]/30',
       score: -1,
-      description: 'Net rate cuts over the past 12 months with current policy on hold.',
+      description: 'Paused after net rate cuts over the past 12 months.',
     };
   }
 
@@ -546,7 +546,7 @@ export function calculateCyclePolicyStance(
       label: 'Restrictive Hold',
       badgeClass: 'text-[#3B82F6] bg-[#3B82F6]/10 border-[#3B82F6]/30',
       score: 1,
-      description: 'Elevated benchmark rate maintained in restrictive territory.',
+      description: 'Holding rates high in restrictive territory.',
     };
   }
 
@@ -555,7 +555,7 @@ export function calculateCyclePolicyStance(
     label: 'On Hold',
     badgeClass: 'text-[var(--ink-secondary)] bg-[var(--surface-2)] border-[var(--line-strong)]',
     score: 0,
-    description: 'Neutral steady policy posture awaiting fresh inflation and labor prints.',
+    description: 'Holding steady while waiting for fresh CPI and jobs data.',
   };
 }
 
