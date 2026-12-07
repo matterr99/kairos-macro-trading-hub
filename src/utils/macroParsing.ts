@@ -66,7 +66,7 @@ export function parseTimeToMinutes(timeStr?: string): number {
     return 9999;
   }
 
-  const ampm = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)$/i);
+  const ampm = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)\b/i);
   if (ampm) {
     let h = parseInt(ampm[1], 10);
     const min = parseInt(ampm[2], 10);

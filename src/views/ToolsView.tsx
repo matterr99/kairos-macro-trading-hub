@@ -19,7 +19,7 @@ import {
   Lock,
   Unlock
 } from 'lucide-react';
-import { parseCmeConsensusJson, loadCmeEvents, saveCmeEvents } from '../utils/cmeConsensus';
+import { parseCmeConsensusJson, loadCmeEvents, saveCmeEvents, groupConsensusEventsByDay } from '../utils/cmeConsensus';
 import { fetchWeeklyCalendar, parseRawInvestingPaste, rowsToCsvFile, downloadRowsAsCsv } from '../utils/weeklyCalendarSync';
 import { ToolSubTab, MacroIndicator, Language, ConsensusEvent } from '../types';
 import {
@@ -260,6 +260,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     return {};
   });
   const [consensusSearch, setConsensusSearch] = useState<string>('');
+  const [consensusDayFilter, setConsensusDayFilter] = useState<string>('ALL');
   const [consensusViewMode, setConsensusViewMode] = useState<'auto' | 'weekly' | 'valuation' | 'cme'>('auto');
   const [cmeEvents, setCmeEvents] = useState<ConsensusEvent[]>(() => loadCmeEvents());
   const [isCmePasteOpen, setIsCmePasteOpen] = useState<boolean>(false);
@@ -1468,7 +1469,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               prior: displayPrior || '—',
               status: consensusEvals[id] !== undefined ? consensusEvals[id] : autoStatus,
               dateIso: calIso || dayKey,
-              dayLabel: dayKey.split(',')[0] || dayKey,
+              dayLabel: dayKey,
               source: 'calendar',
               valuationSynced,
             });
@@ -1622,6 +1623,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       saveCmeEvents(result.events);
       setCmeEvents(result.events);
       setConsensusViewMode('cme');
+      setConsensusDayFilter('ALL');
       setCmePasteText('');
       setCmePasteError('');
       setIsCmePasteOpen(false);
@@ -1633,6 +1635,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
   const handleCmeClear = () => {
     saveCmeEvents([]);
     setCmeEvents([]);
+    setConsensusDayFilter('ALL');
     setConsensusViewMode('auto');
   };
 
@@ -3916,110 +3919,242 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           />
           <section className="w-full py-8 sm:py-10 border-b border-[var(--line)] bg-[var(--bg)] transition-colors">
             <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6 font-mono">
+            {(() => {
+              const q = consensusSearch.trim().toLowerCase();
+              const filteredConsensus = consensusList.filter(
+                (e) =>
+                  !q ||
+                  e.indicator.toLowerCase().includes(q) ||
+                  e.country.toLowerCase().includes(q) ||
+                  e.dayLabel.toLowerCase().includes(q)
+              );
+              const dayGroups = groupConsensusEventsByDay(
+                filteredConsensus,
+                language,
+                consensusSource === 'valuation'
+              );
+              const activeDayKey =
+                consensusDayFilter !== 'ALL' && dayGroups.some((g) => g.dayKey === consensusDayFilter)
+                  ? consensusDayFilter
+                  : 'ALL';
+              const visibleGroups =
+                activeDayKey === 'ALL' ? dayGroups : dayGroups.filter((g) => g.dayKey === activeDayKey);
+              const todayIso = new Date().toISOString().slice(0, 10);
 
-            <div className="bg-[var(--surface)] border border-[var(--line)] rounded-[2px] overflow-x-auto touch-scroll">
-              <table className="w-full text-left font-mono text-xs min-w-[720px]">
-                <thead>
-                  <tr className="text-[var(--ink-muted)] text-[10px] border-b border-[var(--line)] uppercase tracking-[0.08em] bg-[var(--surface-2)]">
-                    <th className="p-3.5 pl-5 font-semibold">{consensusSource === 'cme' ? 'Time (CT)' : 'Time (UTC)'}</th>
-                    <th className="p-3.5 font-semibold">Currency</th>
-                    <th className="p-3.5 font-semibold">Indicator</th>
-                    <th className="p-3.5 text-center font-semibold">Consensus</th>
-                    <th className="p-3.5 text-center font-semibold">{consensusSource === 'cme' ? 'Actual / Low – High' : 'Actual / Range'}</th>
-                    <th className="p-3.5 text-center font-semibold">Prior</th>
-                    <th className="p-3.5 text-center pr-5 font-semibold">Result</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--line)]">
-                  {consensusList
-                    .filter((e) =>
-                      !consensusSearch.trim() ||
-                      e.indicator.toLowerCase().includes(consensusSearch.toLowerCase()) ||
-                      e.country.toLowerCase().includes(consensusSearch.toLowerCase())
-                    )
-                    .map((e) => (
-                    <tr
-                      key={e.id}
-                      className={`transition-colors ${
-                        e.status === 'green'
-                          ? 'bg-[#10B981]/[0.07]'
-                          : e.status === 'red'
-                          ? 'bg-[#EF4444]/[0.07]'
-                          : 'hover:bg-[var(--surface-2)]/60'
-                      }`}
-                    >
-                      <td className="p-3.5 pl-5 text-[var(--ink-muted)] tabular-nums">
-                        <div>{e.time}</div>
-                        {e.dayLabel && (
-                          <div className="text-[10px] text-[var(--ink-faint)] mt-0.5 uppercase">
-                            {e.dayLabel}
-                          </div>
-                        )}
-                      </td>
-                      <td className="p-3.5 font-semibold text-[var(--accent)]">{e.country}</td>
-                      <td className="p-3.5 font-sans font-medium text-[var(--ink)]">{e.indicator}</td>
-                      <td className="p-3.5 text-center text-[var(--ink)] font-semibold tabular-nums">{e.consensus}</td>
-                      <td className="p-3.5 text-center text-[var(--ink-muted)] tabular-nums">
-                        <div className="inline-flex flex-col items-center justify-center gap-0.5">
-                          {e.source === 'cme' && (
-                            <span className="inline-flex items-center gap-1.5">
-                              <span className="text-[var(--ink)] font-semibold">{e.actual || '—'}</span>
-                              {e.rangeFlag && (
-                                <span
-                                  className={`px-1 py-0.5 rounded-[2px] text-[9px] font-bold uppercase tracking-wider border ${
-                                    e.rangeFlag === 'above'
-                                      ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/40'
-                                      : 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/40'
-                                  }`}
-                                >
-                                  {e.rangeFlag === 'above'
-                                    ? language === 'es' ? 'SOBRE RANGO' : 'ABOVE RANGE'
-                                    : language === 'es' ? 'BAJO RANGO' : 'BELOW RANGE'}
-                                </span>
-                              )}
-                            </span>
-                          )}
-                          <span>{e.range}</span>
-                          {e.valuationSynced && e.source === 'calendar' && (
-                            <span
-                              title={
-                                language === 'es'
-                                  ? 'Actualizado automáticamente desde Herramienta de Valoración'
-                                  : 'Auto-updated from Valuation Tool'
-                              }
-                              className="px-1 py-0.5 rounded-[2px] text-[9px] font-bold uppercase tracking-wider bg-[#3B82F6]/15 text-[var(--accent)] border border-[#3B82F6]/30"
-                            >
-                              VAL
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="p-3.5 text-center text-[var(--ink-muted)] tabular-nums">{e.prior}</td>
-                      <td className="p-3.5 text-center pr-5">
+              if (dayGroups.length === 0) {
+                return (
+                  <div className="bg-[var(--surface)] border border-[var(--line)] rounded-[2px] p-10 text-center text-xs text-[var(--ink-muted)]">
+                    {language === 'es'
+                      ? 'No se encontraron indicadores para los filtros actuales.'
+                      : 'No matching indicators found for the current filters.'}
+                  </div>
+                );
+              }
+
+              return (
+                <>
+                  {/* Day-of-week filter strip */}
+                  {dayGroups.length > 1 && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setConsensusDayFilter('ALL')}
+                        className={`px-3 py-1.5 rounded-[2px] text-[10px] font-semibold uppercase tracking-wider border cursor-pointer transition-colors ${
+                          activeDayKey === 'ALL'
+                            ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)]'
+                            : 'bg-[var(--surface)] text-[var(--ink-muted)] border-[var(--line)] hover:text-[var(--ink)] hover:border-[var(--line-strong)]'
+                        }`}
+                      >
+                        {language === 'es' ? 'Todos los días' : 'All Days'} ({filteredConsensus.length})
+                      </button>
+                      {dayGroups.map((group) => (
                         <button
-                          onClick={() => {
-                            const nextStatus = e.status === 'none' ? 'green' : e.status === 'green' ? 'red' : 'none';
-                            setConsensusEvals((prev) => ({
-                              ...prev,
-                              [e.id]: nextStatus,
-                            }));
-                          }}
-                          className={`h-8 px-3 rounded-[2px] text-[10px] font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer border inline-flex items-center justify-center ${
-                            e.status === 'green'
-                              ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/40'
-                              : e.status === 'red'
-                              ? 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/40'
-                              : 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--line)] hover:text-[var(--ink)] hover:border-[var(--line-strong)]'
+                          key={group.dayKey}
+                          type="button"
+                          onClick={() => setConsensusDayFilter(group.dayKey)}
+                          className={`px-3 py-1.5 rounded-[2px] text-[10px] font-semibold uppercase tracking-wider border cursor-pointer transition-colors tabular-nums ${
+                            activeDayKey === group.dayKey
+                              ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)]'
+                              : 'bg-[var(--surface)] text-[var(--ink-muted)] border-[var(--line)] hover:text-[var(--ink)] hover:border-[var(--line-strong)]'
                           }`}
                         >
-                          {e.status === 'green' ? 'BEAT' : e.status === 'red' ? 'MISS' : 'EVALUATE'}
+                          {group.shortLabel} ({group.events.length})
                         </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Separate Day Cards by Date of the Week */}
+                  <div className="space-y-6">
+                    {visibleGroups.map((group, groupIdx) => {
+                      const headingId = `consensus-day-${groupIdx}`;
+                      const isToday = group.dayKey === todayIso;
+                      return (
+                        <div
+                          key={group.dayKey}
+                          className="day-card bg-[var(--surface)] border border-[var(--line)] rounded-[2px] overflow-hidden"
+                        >
+                          {/* Day Header */}
+                          <div className="bg-[var(--surface-2)] border-b border-[var(--line)] px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <div className="inline-flex items-center gap-2 bg-[var(--accent)]/10 border border-[var(--accent)]/40 px-3 py-1 rounded-[2px] text-[var(--accent)] font-bold text-xs tracking-wider uppercase">
+                                <Calendar size={13} className="shrink-0" />
+                                <span id={headingId}>{group.fullLabel}</span>
+                              </div>
+                              {isToday && (
+                                <span className="px-2 py-0.5 rounded-[2px] text-[9px] font-bold uppercase tracking-wider bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/40">
+                                  {language === 'es' ? 'HOY' : 'TODAY'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase">
+                              {group.beatCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-[2px] bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/35 tabular-nums">
+                                  {group.beatCount} BEAT
+                                </span>
+                              )}
+                              {group.missCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-[2px] bg-[#EF4444]/15 text-[#EF4444] border border-[#EF4444]/35 tabular-nums">
+                                  {group.missCount} MISS
+                                </span>
+                              )}
+                              <span className="text-[var(--ink-muted)] bg-[var(--bg)] px-2.5 py-0.5 border border-[var(--line-strong)] rounded-[2px] tabular-nums">
+                                {group.events.length}{' '}
+                                {language === 'es'
+                                  ? group.events.length === 1 ? 'Evento' : 'Eventos'
+                                  : group.events.length === 1 ? 'Event' : 'Events'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Day Table */}
+                          <div
+                            tabIndex={0}
+                            role="region"
+                            aria-labelledby={headingId}
+                            className="overflow-x-auto touch-scroll"
+                          >
+                            <table className="w-full text-left font-mono text-xs min-w-[720px]">
+                              <thead className="sticky top-0 z-10">
+                                <tr className="text-[var(--ink-muted)] text-[10px] border-b border-[var(--line)] uppercase tracking-[0.08em] bg-[var(--bg-subtle)]">
+                                  <th scope="col" className="p-3 pl-5 font-semibold w-[115px] whitespace-nowrap">
+                                    {consensusSource === 'cme' ? 'Time (CT)' : 'Time (UTC)'}
+                                  </th>
+                                  <th scope="col" className="p-3 font-semibold w-[88px] whitespace-nowrap">
+                                    Currency
+                                  </th>
+                                  <th scope="col" className="p-3 font-semibold min-w-[220px]">
+                                    Indicator
+                                  </th>
+                                  <th scope="col" className="p-3 text-center font-semibold w-[105px] whitespace-nowrap">
+                                    Consensus
+                                  </th>
+                                  <th scope="col" className="p-3 text-center font-semibold w-[185px] whitespace-nowrap">
+                                    {consensusSource === 'cme' ? 'Actual / Low – High' : 'Actual / Range'}
+                                  </th>
+                                  <th scope="col" className="p-3 text-center font-semibold w-[95px] whitespace-nowrap">
+                                    Prior
+                                  </th>
+                                  <th scope="col" className="p-3 text-center pr-5 font-semibold w-[115px] whitespace-nowrap">
+                                    Result
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-[var(--line)]">
+                                {group.events.map((e) => (
+                                  <tr
+                                    key={e.id}
+                                    className={`transition-colors ${
+                                      e.status === 'green'
+                                        ? 'bg-[#10B981]/[0.07]'
+                                        : e.status === 'red'
+                                        ? 'bg-[#EF4444]/[0.07]'
+                                        : 'hover:bg-[var(--surface-2)]/60'
+                                    }`}
+                                  >
+                                    <td className="p-3.5 pl-5 text-[var(--ink-muted)] tabular-nums whitespace-nowrap">
+                                      {e.time || '—'}
+                                    </td>
+                                    <td className="p-3.5 font-semibold text-[var(--accent)] whitespace-nowrap">
+                                      {e.country}
+                                    </td>
+                                    <td className="p-3.5 font-sans font-medium text-[var(--ink)]">
+                                      {e.indicator}
+                                    </td>
+                                    <td className="p-3.5 text-center text-[var(--ink)] font-semibold tabular-nums whitespace-nowrap">
+                                      {e.consensus}
+                                    </td>
+                                    <td className="p-3.5 text-center text-[var(--ink-muted)] tabular-nums whitespace-nowrap">
+                                      <div className="inline-flex flex-col items-center justify-center gap-0.5">
+                                        {e.source === 'cme' && (
+                                          <span className="inline-flex items-center gap-1.5">
+                                            <span className="text-[var(--ink)] font-semibold">{e.actual || '—'}</span>
+                                            {e.rangeFlag && (
+                                              <span
+                                                className={`px-1 py-0.5 rounded-[2px] text-[9px] font-bold uppercase tracking-wider border ${
+                                                  e.rangeFlag === 'above'
+                                                    ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/40'
+                                                    : 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/40'
+                                                }`}
+                                              >
+                                                {e.rangeFlag === 'above'
+                                                  ? language === 'es' ? 'SOBRE RANGO' : 'ABOVE RANGE'
+                                                  : language === 'es' ? 'BAJO RANGO' : 'BELOW RANGE'}
+                                              </span>
+                                            )}
+                                          </span>
+                                        )}
+                                        <span>{e.range}</span>
+                                        {e.valuationSynced && e.source === 'calendar' && (
+                                          <span
+                                            title={
+                                              language === 'es'
+                                                ? 'Actualizado automáticamente desde Herramienta de Valoración'
+                                                : 'Auto-updated from Valuation Tool'
+                                            }
+                                            className="px-1 py-0.5 rounded-[2px] text-[9px] font-bold uppercase tracking-wider bg-[#3B82F6]/15 text-[var(--accent)] border border-[#3B82F6]/30"
+                                          >
+                                            VAL
+                                          </span>
+                                        )}
+                                      </div>
+                                    </td>
+                                    <td className="p-3.5 text-center text-[var(--ink-muted)] tabular-nums whitespace-nowrap">
+                                      {e.prior}
+                                    </td>
+                                    <td className="p-3.5 text-center pr-5 whitespace-nowrap">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const nextStatus = e.status === 'none' ? 'green' : e.status === 'green' ? 'red' : 'none';
+                                          setConsensusEvals((prev) => ({
+                                            ...prev,
+                                            [e.id]: nextStatus,
+                                          }));
+                                        }}
+                                        className={`h-8 px-3 rounded-[2px] text-[10px] font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer border inline-flex items-center justify-center ${
+                                          e.status === 'green'
+                                            ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/40'
+                                            : e.status === 'red'
+                                            ? 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/40'
+                                            : 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--line)] hover:text-[var(--ink)] hover:border-[var(--line-strong)]'
+                                        }`}
+                                      >
+                                        {e.status === 'green' ? 'BEAT' : e.status === 'red' ? 'MISS' : 'EVALUATE'}
+                                      </button>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              );
+            })()}
           </div>
           </section>
         </div>
