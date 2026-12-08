@@ -20,6 +20,7 @@ import {
   formatCanonicalFxPair,
 } from '../utils/macroParsing';
 import { readStoredValuationTotals } from '../utils/valuationScoring';
+import { translateMacroEvent, translateDaySubtitle } from '../utils/eventTranslator';
 
 export interface WeeklyEventSchemeProps {
   language?: Language;
@@ -198,6 +199,24 @@ export function resolveDaySlot(dayKey: string): { slot: number; shortEn: string;
   }
 
   return { slot: 7, shortEn: raw.toUpperCase(), shortEs: raw.toUpperCase(), rest: '' };
+}
+
+function getCategoryLabel(cat: EventCategory, isEs: boolean): string {
+  if (!isEs) return cat;
+  switch (cat) {
+    case 'CB KING':
+      return 'BANCO CENTRAL';
+    case 'INFLATION':
+      return 'INFLACIÓN';
+    case 'JOBS':
+      return 'EMPLEO';
+    case 'GROWTH':
+      return 'CRECIMIENTO';
+    case 'PMI':
+      return 'PMI';
+    default:
+      return 'MACRO';
+  }
 }
 
 function getCategoryBadgeClass(cat: EventCategory): string {
@@ -383,36 +402,47 @@ export function WeeklyEventScheme({
         ideas.push({
           pair,
           bias,
-          reason: `${strongCcy} (${strongScore > 0 ? `+${strongScore}` : strongScore}) vs ${weakCcy} (${weakScore}) · Catalyst: ${activeLegs.join(', ')}`,
+          reason: `${strongCcy} (${strongScore > 0 ? `+${strongScore}` : strongScore}) vs ${weakCcy} (${weakScore}) · ${isEs ? 'Catalizador' : 'Catalyst'}: ${activeLegs.join(', ')}`,
         });
       }
     }
     return ideas.slice(0, 4);
-  }, [valuationTotals, summary.landmines]);
+  }, [valuationTotals, summary.landmines, isEs]);
 
   const handleCopyMarkdown = useCallback(async () => {
-    const lines: string[] = [
-      `# KAIROS WEEKLY MACRO SCHEME`,
-      `Filter: ${tier1Only ? 'Tier-1 Core Catalysts' : 'All Events'} | Currency: ${currencyFilter}`,
-      `Peak Volatility Day: ${summary.peakDay}`,
-      `Key Catalyst Currencies: ${summary.landmines.join(', ') || 'None'}`,
-      '',
-    ];
+    const lines: string[] = isEs
+      ? [
+          `# ESQUEMA MACRO SEMANAL KAIROS`,
+          `Filtro: ${tier1Only ? 'Solo Catalizadores Tier-1' : 'Todos los Eventos'} | Divisa: ${currencyFilter === 'ALL' ? 'TODAS' : currencyFilter}`,
+          `Día de Mayor Riesgo: ${summary.peakDay}`,
+          `Divisas con Catalizadores Clave: ${summary.landmines.join(', ') || 'Ninguna'}`,
+          '',
+        ]
+      : [
+          `# KAIROS WEEKLY MACRO SCHEME`,
+          `Filter: ${tier1Only ? 'Tier-1 Core Catalysts' : 'All Events'} | Currency: ${currencyFilter}`,
+          `Peak Volatility Day: ${summary.peakDay}`,
+          `Key Catalyst Currencies: ${summary.landmines.join(', ') || 'None'}`,
+          '',
+        ];
 
     for (const bucket of [...weekdayBuckets.weekdays, ...weekdayBuckets.extras]) {
-      lines.push(`## ${bucket.title}${bucket.subtitle ? ` (${bucket.subtitle})` : ''}`);
+      const sub = bucket.subtitle ? translateDaySubtitle(bucket.subtitle, language) : '';
+      lines.push(`## ${bucket.title}${sub ? ` (${sub})` : ''}`);
       if (bucket.items.length === 0) {
-        lines.push(`- No scheduled ${tier1Only ? 'Tier-1 ' : ''}events`);
+        lines.push(isEs ? `- Sin eventos ${tier1Only ? 'Tier-1 ' : ''}programados` : `- No scheduled ${tier1Only ? 'Tier-1 ' : ''}events`);
       } else {
         for (const ev of bucket.items) {
           const stats = [
-            ev.actual ? `Act: ${ev.actual}` : null,
-            ev.forecast ? `Fcst: ${ev.forecast}` : null,
+            ev.actual ? `${isEs ? 'Act' : 'Act'}: ${ev.actual}` : null,
+            ev.forecast ? `${isEs ? 'Pron' : 'Fcst'}: ${ev.forecast}` : null,
             ev.previous ? `Prev: ${ev.previous}` : null,
           ]
             .filter(Boolean)
             .join(' | ');
-          lines.push(`- [${ev.time}] **${ev.ccy}** (${ev.category}) — ${ev.event}${stats ? ` (${stats})` : ''}`);
+          const evTitle = translateMacroEvent(ev.event, language);
+          const evTime = translateMacroEvent(ev.time, language);
+          lines.push(`- [${evTime}] **${ev.ccy}** (${getCategoryLabel(ev.category, isEs)}) — ${evTitle}${stats ? ` (${stats})` : ''}`);
         }
       }
       lines.push('');
@@ -425,15 +455,15 @@ export function WeeklyEventScheme({
     } catch {
       // ignore clipboard errors
     }
-  }, [weekdayBuckets, tier1Only, currencyFilter, summary]);
+  }, [weekdayBuckets, tier1Only, currencyFilter, summary, isEs, language]);
 
   return (
     <div className="w-full bg-[var(--bg)] text-[var(--ink)] font-sans antialiased min-h-screen pb-16 transition-colors">
       <ToolHeader
         onReturnToHub={onReturnToHub}
         language={language}
-        eyebrow="WEEKLY SCHEME"
-        tags={['AUTO-GENERATED', 'CALENDAR LINKED']}
+        eyebrow={isEs ? 'ESQUEMA SEMANAL' : 'WEEKLY SCHEME'}
+        tags={isEs ? ['AUTO-GENERADO', 'VINCULADO AL CALENDARIO'] : ['AUTO-GENERATED', 'CALENDAR LINKED']}
         title={isEs ? 'Esquema Semanal de Eventos Clave' : 'Weekly Key-Events Scheme'}
         subtitle={
           isEs
@@ -582,7 +612,7 @@ export function WeeklyEventScheme({
                         key={ccy}
                         className="px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold bg-[#EF4444]/10 text-[#EF4444] border border-[#EF4444]/30"
                       >
-                        {ccy}
+                        {ccy === 'ALL' ? (isEs ? 'TODAS' : 'ALL') : ccy}
                       </span>
                     ))
                   ) : (
@@ -617,7 +647,7 @@ export function WeeklyEventScheme({
                       : 'bg-[var(--surface)] text-[var(--ink-muted)] border-[var(--line)] hover:text-[var(--ink)]'
                   }`}
                 >
-                  {ccy}
+                  {ccy === 'ALL' ? (isEs ? 'TODAS' : 'ALL') : ccy}
                 </button>
               ))}
             </div>
@@ -653,7 +683,13 @@ export function WeeklyEventScheme({
                           ) : (
                             <TrendingDown className="w-2.5 h-2.5" />
                           )}
-                          {item.bias} SPREAD
+                          {item.bias === 'BULLISH'
+                            ? isEs
+                              ? 'SESGO ALCISTA'
+                              : 'BULLISH SPREAD'
+                            : isEs
+                            ? 'SESGO BAJISTA'
+                            : 'BEARISH SPREAD'}
                         </span>
                       </div>
                       <p className="text-[10px] text-[var(--ink-muted)] font-sans">{item.reason}</p>
@@ -673,7 +709,7 @@ export function WeeklyEventScheme({
                         {bucket.title}
                       </div>
                       {bucket.subtitle && (
-                        <div className="text-[10px] text-[var(--ink-muted)]">{bucket.subtitle}</div>
+                        <div className="text-[10px] text-[var(--ink-muted)]">{translateDaySubtitle(bucket.subtitle, language)}</div>
                       )}
                     </div>
                     <span className="chip text-[10px]">{bucket.items.length}</span>
@@ -693,7 +729,7 @@ export function WeeklyEventScheme({
                           <div className="flex items-center justify-between gap-1.5">
                             <div className="flex items-center gap-1.5">
                               <span className="text-[10px] text-[var(--ink-muted)] tabular-nums">
-                                {ev.time}
+                                {translateMacroEvent(ev.time, language)}
                               </span>
                               <span className="px-1.5 py-0.5 rounded-[2px] text-[10px] font-bold bg-[var(--surface)] border border-[var(--line-strong)] text-[var(--ink)]">
                                 {ev.ccy}
@@ -704,18 +740,18 @@ export function WeeklyEventScheme({
                                 ev.category
                               )}`}
                             >
-                              {ev.category}
+                              {getCategoryLabel(ev.category, isEs)}
                             </span>
                           </div>
 
                           <div className="text-[11px] font-sans font-medium text-[var(--ink)] leading-snug">
-                            {ev.event}
+                            {translateMacroEvent(ev.event, language)}
                           </div>
 
                           <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-[var(--ink-muted)] tabular-nums pt-0.5">
                             <span>
-                              {ev.forecast ? `F: ${ev.forecast}` : 'F: —'}{' '}
-                              {ev.previous ? `· P: ${ev.previous}` : ''}
+                              {ev.forecast ? `${isEs ? 'Pron' : 'F'}: ${ev.forecast}` : `${isEs ? 'Pron' : 'F'}: —`}{' '}
+                              {ev.previous ? `· ${isEs ? 'Prev' : 'P'}: ${ev.previous}` : ''}
                             </span>
                             {ev.actual && (
                               <span
@@ -729,7 +765,7 @@ export function WeeklyEventScheme({
                               >
                                 {ev.evalStatus === 'beat' && <TrendingUp className="w-2.5 h-2.5" />}
                                 {ev.evalStatus === 'miss' && <TrendingDown className="w-2.5 h-2.5" />}
-                                A: {ev.actual}
+                                {isEs ? 'Act' : 'A'}: {ev.actual}
                               </span>
                             )}
                           </div>
@@ -748,7 +784,7 @@ export function WeeklyEventScheme({
                   <div key={bucket.slot} className="macro-panel p-4 space-y-3">
                     <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
                       <span className="text-xs font-bold text-[var(--ink)]">
-                        {bucket.title} {bucket.subtitle ? `· ${bucket.subtitle}` : ''}
+                        {bucket.title} {bucket.subtitle ? `· ${translateDaySubtitle(bucket.subtitle, language)}` : ''}
                       </span>
                       <span className="chip text-[10px]">{bucket.items.length}</span>
                     </div>
@@ -759,16 +795,16 @@ export function WeeklyEventScheme({
                           className="flex items-center justify-between gap-2 text-xs bg-[var(--bg-subtle)] border border-[var(--line)] px-3 py-2 rounded-[2px]"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-[10px] text-[var(--ink-muted)]">{ev.time}</span>
+                            <span className="text-[10px] text-[var(--ink-muted)]">{translateMacroEvent(ev.time, language)}</span>
                             <span className="font-bold text-[var(--accent)]">{ev.ccy}</span>
-                            <span className="font-sans text-[var(--ink)] truncate">{ev.event}</span>
+                            <span className="font-sans text-[var(--ink)] truncate">{translateMacroEvent(ev.event, language)}</span>
                           </div>
                           <span
                             className={`px-1.5 py-0.5 rounded-[2px] text-[9px] border shrink-0 ${getCategoryBadgeClass(
                               ev.category
                             )}`}
                           >
-                            {ev.category}
+                            {getCategoryLabel(ev.category, isEs)}
                           </span>
                         </div>
                       ))}

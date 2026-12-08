@@ -201,7 +201,7 @@ export function CentralBankTerminal({
       <ToolHeader
         onReturnToHub={onReturnToHub}
         language={language}
-        eyebrow="G10 RATES"
+        eyebrow={isEs ? 'TASAS G10' : 'G10 RATES'}
         tags={[
           'G10 CENTRAL BANKS',
           isLiveConnected

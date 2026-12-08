@@ -13,6 +13,8 @@ import {
   Calendar,
   Clock,
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   RefreshCw,
   ClipboardPaste,
   X,
@@ -85,6 +87,37 @@ interface ToolsViewProps {
 
 export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'en' }: ToolsViewProps) {
   const [activeTab, setActiveTab] = useState<ToolSubTab>(initialSubTab);
+
+  // Horizontal scroll buttons for the sticky tools menu on narrow desktop/laptop screens
+  const tabsScrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollTabsLeft, setCanScrollTabsLeft] = useState(false);
+  const [canScrollTabsRight, setCanScrollTabsRight] = useState(false);
+
+  const updateTabsScrollState = () => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    setCanScrollTabsLeft(el.scrollLeft > 2);
+    setCanScrollTabsRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+  };
+
+  useEffect(() => {
+    updateTabsScrollState();
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => updateTabsScrollState());
+    ro.observe(el);
+    window.addEventListener('resize', updateTabsScrollState);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', updateTabsScrollState);
+    };
+  }, [language]);
+
+  const scrollTabsBy = (delta: number) => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: delta, behavior: 'smooth' });
+  };
 
   // Keep activeTab in sync when parent Header/Footer navigates to a different sub-tab
   useEffect(() => {
@@ -2905,7 +2938,23 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       {/* ARCHITECTURAL STICKY TABS BAR (MATCHES HEADER) */}
       <div className="w-full bg-[var(--bg)] border-b border-[var(--line)] sticky top-12 z-30 print:hidden transition-colors">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="w-fit max-w-full h-11 flex items-stretch overflow-x-auto no-scrollbar touch-scroll divide-x divide-[var(--line)] border-x border-[var(--line)]">
+          <div className="relative flex items-center">
+            {canScrollTabsLeft && (
+              <button
+                type="button"
+                onClick={() => scrollTabsBy(-240)}
+                aria-label={language === 'es' ? 'Desplazar herramientas a la izquierda' : 'Scroll tools left'}
+                title={language === 'es' ? 'Desplazar a la izquierda' : 'Scroll left'}
+                className="shrink-0 h-11 w-9 flex items-center justify-center bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink)] border-l border-[var(--line)] transition-colors cursor-pointer z-10"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            )}
+            <div
+              ref={tabsScrollRef}
+              onScroll={updateTabsScrollState}
+              className="min-w-0 w-fit max-w-full h-11 flex items-stretch overflow-x-auto no-scrollbar touch-scroll divide-x divide-[var(--line)] border-x border-[var(--line)] scroll-smooth"
+            >
             {[
               { id: 'all', label: t.tools.subTabs.all },
               { id: 'calendar-filter', label: t.tools.subTabs.calendarFilter },
@@ -2942,6 +2991,18 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 </button>
               )
             ))}
+            </div>
+            {canScrollTabsRight && (
+              <button
+                type="button"
+                onClick={() => scrollTabsBy(240)}
+                aria-label={language === 'es' ? 'Desplazar herramientas a la derecha' : 'Scroll tools right'}
+                title={language === 'es' ? 'Desplazar a la derecha' : 'Scroll right'}
+                className="shrink-0 h-11 w-9 flex items-center justify-center bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink)] border-r border-[var(--line)] transition-colors cursor-pointer z-10"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -2998,7 +3059,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           <ToolHeader
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
-            eyebrow="VALUATION"
+            eyebrow={language === 'es' ? 'VALUACIÓN' : 'VALUATION'}
             tags={['G10 SCOREBOARD', '28 FX CROSSES']}
             title={language === 'es' ? 'Fuerza de Divisas' : 'Currency Strength'}
             subtitle={
@@ -3523,7 +3584,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           <ToolHeader
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
-            eyebrow="POSITION SIZING"
+            eyebrow={language === 'es' ? 'GESTIÓN DE RIESGO' : 'POSITION SIZING'}
             tags={[
               'LOT SIZING',
               liveFxDate
@@ -3799,7 +3860,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           <ToolHeader
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
-            eyebrow="CONSENSUS"
+            eyebrow={language === 'es' ? 'CONSENSO' : 'CONSENSUS'}
             tags={[
               'BEAT / MISS',
               consensusSource === 'cme'

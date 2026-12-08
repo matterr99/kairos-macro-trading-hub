@@ -123,7 +123,7 @@ export function IntermarketPanel({ language = 'en', onReturnToHub }: Intermarket
       <ToolHeader
         onReturnToHub={onReturnToHub}
         language={language}
-        eyebrow="INTERMARKET & YIELDS"
+        eyebrow={isEs ? 'INTERMERCADO Y RENDIMIENTOS' : 'INTERMARKET & YIELDS'}
         tags={[
           'FRED LIVE',
           snapshot ? (isEs ? 'CONECTADO' : 'LIVE') : isLoading ? 'SYNCING...' : 'STANDBY',

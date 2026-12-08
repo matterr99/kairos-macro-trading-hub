@@ -4,6 +4,7 @@ import { Printer, Download, Upload, RotateCcw, Pin, Copy, Check, X, AlertTriangl
 import { Language } from '../types';
 import { normalizeCurrencyCode, isG10Currency } from '../utils/currencyUtils';
 import { fetchWeeklyCalendar, parseRawInvestingPaste, downloadRowsAsCsv } from '../utils/weeklyCalendarSync';
+import { translateMacroEvent } from '../utils/eventTranslator';
 import { ToolHeader } from './ToolHeader';
 import { ToolGuide } from './ToolGuide';
 import { SpreadsheetDropZone } from './SpreadsheetDropZone';
@@ -338,7 +339,8 @@ function getSmartGroupTitle(ccy: string, events: MacroEvent[], isEs: boolean): s
   const baseCategory = getCategorySentimentTitle(ccy, events[0].event, isEs);
   const coreEvent = events.find(e => e.isCore);
   if (coreEvent) {
-    return `${coreEvent.event} + ${isEs ? 'Bloque de Datos' : 'Data Block'} (${ccy})`;
+    const localizedCoreName = translateMacroEvent(coreEvent.event, isEs ? 'es' : 'en');
+    return `${localizedCoreName} + ${isEs ? 'Bloque de Datos' : 'Data Block'} (${ccy})`;
   }
   return `${baseCategory} [${events.length} ${isEs ? 'indicadores' : 'indicators'}]`;
 }
@@ -1729,8 +1731,8 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
       <ToolHeader
         onReturnToHub={onReturnToHub}
         language={language}
-        eyebrow="CALENDAR FILTER"
-        tags={['11 ECONOMIES', 'TIER-1 MACRO']}
+        eyebrow={isEs ? 'FILTRO DE CALENDARIO' : 'CALENDAR FILTER'}
+        tags={isEs ? ['11 ECONOMÍAS', 'MACRO TIER-1'] : ['11 ECONOMIES', 'TIER-1 MACRO']}
         title={isEs ? 'Filtro de Calendario' : 'Calendar Filter'}
         subtitle={
           isEs
@@ -2287,11 +2289,11 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
 
             {/* Score scale legend */}
             <div className="flex items-center gap-1.5 text-[9px] font-mono flex-wrap">
-              <span className="px-2 py-0.5 bg-emerald-950/80 text-emerald-300 border border-emerald-500/50 font-bold">+4 a +10</span>
-              <span className="px-2 py-0.5 bg-yellow-950/70 text-yellow-300 border border-yellow-500/50 font-bold">+1 a +3</span>
+              <span className="px-2 py-0.5 bg-emerald-950/80 text-emerald-300 border border-emerald-500/50 font-bold">{isEs ? '+4 a +10' : '+4 to +10'}</span>
+              <span className="px-2 py-0.5 bg-yellow-950/70 text-yellow-300 border border-yellow-500/50 font-bold">{isEs ? '+1 a +3' : '+1 to +3'}</span>
               <span className="px-2 py-0.5 bg-[var(--surface-2)] text-[var(--ink)] border border-[var(--line-strong)] font-bold">0</span>
-              <span className="px-2 py-0.5 bg-orange-950/70 text-orange-300 border border-orange-500/50 font-bold">-1 a -3</span>
-              <span className="px-2 py-0.5 bg-rose-950/80 text-rose-300 border border-rose-500/50 font-bold">-4 a -10</span>
+              <span className="px-2 py-0.5 bg-orange-950/70 text-orange-300 border border-orange-500/50 font-bold">{isEs ? '-1 a -3' : '-1 to -3'}</span>
+              <span className="px-2 py-0.5 bg-rose-950/80 text-rose-300 border border-rose-500/50 font-bold">{isEs ? '-4 a -10' : '-4 to -10'}</span>
             </div>
           </div>
 
@@ -2471,7 +2473,10 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
               .map(block => {
                 if (!q) return block;
                 const matchingEvents = block.events.filter(
-                  e => (e.event || '').toLowerCase().includes(q) || (e.ccy || '').toLowerCase().includes(q)
+                  e =>
+                    (e.event || '').toLowerCase().includes(q) ||
+                    translateMacroEvent(e.event || '', language).toLowerCase().includes(q) ||
+                    (e.ccy || '').toLowerCase().includes(q)
                 );
                 return { ...block, events: matchingEvents };
               })
@@ -2528,7 +2533,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
 
                               return (
                                 <tr key={`${item.event}-${itemIdx}`} className={`${rowClass} hover:bg-[var(--surface-2)]/40 transition`}>
-                                  <td className="p-2.5 text-[var(--ink-muted)] font-mono text-[11px] font-bold">{item.time || '—'}</td>
+                                  <td className="p-2.5 text-[var(--ink-muted)] font-mono text-[11px] font-bold">{item.time ? translateMacroEvent(item.time, language) : '—'}</td>
                                   <td className="p-2.5">
                                     <span className={`${getCurrencyBadgeClass(item.ccy)} px-2 py-0.5 font-bold text-[9px] tracking-wide`}>
                                       {item.ccy}
@@ -2536,7 +2541,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
                                   </td>
                                   <td className="p-2.5 font-sans text-xs font-medium truncate pr-2">
                                     <span className="text-[var(--ink)] truncate">
-                                      {item.event}
+                                      {translateMacroEvent(item.event, language)}
                                     </span>
                                   </td>
                                   <td className="p-2.5 font-bold text-[var(--ink)] font-mono truncate">{item.actual || '—'}</td>
