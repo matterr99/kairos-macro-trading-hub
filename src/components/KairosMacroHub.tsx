@@ -334,7 +334,7 @@ function getCategorySentimentTitle(ccy: string, eventName: string, isEs: boolean
 
 function getSmartGroupTitle(ccy: string, events: MacroEvent[], isEs: boolean): string {
   if (events.length === 1) {
-    return `${events[0].event} (${ccy})`;
+    return `${translateMacroEvent(events[0].event, isEs ? 'es' : 'en')} (${ccy})`;
   }
   const baseCategory = getCategorySentimentTitle(ccy, events[0].event, isEs);
   const coreEvent = events.find(e => e.isCore);
@@ -671,8 +671,9 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
             .replace(new RegExp(`^${ccy}\\s*-\\s*`, 'i'), '')
             .replace(new RegExp(`\\s*\\(${ccy}\\)$`, 'i'), '')
             .trim();
+          const localizedLabel = translateMacroEvent(cleanName, language);
           list.push({
-            label: cleanName || (isEs ? 'Evento evaluado' : 'Evaluated event'),
+            label: localizedLabel || (isEs ? 'Evento evaluado' : 'Evaluated event'),
             score: entry.score
           });
         }
@@ -687,8 +688,9 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
           .replace(new RegExp(`^${ccy}\\s*-\\s*`, 'i'), '')
           .replace(new RegExp(`\\s*\\(${ccy}\\)$`, 'i'), '')
           .trim();
+        const localizedLabel = translateMacroEvent(cleanName, language);
         list.push({
-          label: cleanName || (isEs ? 'Evento evaluado' : 'Evaluated event'),
+          label: localizedLabel || (isEs ? 'Evento evaluado' : 'Evaluated event'),
           score: entry.score
         });
       }
@@ -697,7 +699,11 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
   };
 
   const getFullCurrencyBreakdownGrouped = (ccy: string) => {
-    const prevList = globalState.matrixPrevBreakdown?.[ccy] || [];
+    const rawPrevList = globalState.matrixPrevBreakdown?.[ccy] || [];
+    const prevList = rawPrevList.map(item => ({
+      ...item,
+      label: translateMacroEvent(item.label, language)
+    }));
     const prevTotal = globalState.matrixPrev?.[ccy] !== undefined ? globalState.matrixPrev[ccy] : 0;
     const currList = getCurrencyEvaluatedEventsList(ccy);
 
@@ -1105,7 +1111,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
             <tr style="border-bottom: 1px solid #e2e8f0;">
               <td style="padding: 5px 6px; font-family: monospace; font-size: 10px;">${escapeHtml(item.time)}</td>
               <td style="padding: 5px 6px; font-weight: bold; font-size: 10px;">${escapeHtml(item.ccy)}</td>
-              <td style="padding: 5px 6px; font-size: 10px; color: #0f172a;">${escapeHtml(item.event)}</td>
+              <td style="padding: 5px 6px; font-size: 10px; color: #0f172a;">${escapeHtml(translateMacroEvent(item.event, language))}</td>
               <td style="padding: 5px 6px; font-weight: bold; font-size: 10px; text-align: right;">${escapeHtml(item.actual || '—')}</td>
               <td style="padding: 5px 6px; font-size: 10px; text-align: right; color: #64748b;">${escapeHtml(item.forecast || '—')}</td>
               <td style="padding: 5px 6px; font-size: 10px; text-align: right; color: #64748b;">${escapeHtml(item.previous || '—')}</td>
