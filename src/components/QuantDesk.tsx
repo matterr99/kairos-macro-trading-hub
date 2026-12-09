@@ -1143,7 +1143,9 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       <span className="text-[9px] text-[var(--ink-muted)] font-bold uppercase tracking-wider block">// {isEs ? 'PILAR 2' : 'PILLAR 2'}</span>
                       <h5 className="text-xs font-bold text-[var(--ink)] uppercase">{isEs ? 'Sentimiento Minorista (SSI)' : 'Retail Sentiment (SSI)'}</h5>
                       <p className="text-[11px] text-[var(--ink-muted)] font-sans mt-0.5">
-                        {isEs ? 'Posicionamiento retail (filtro contrario).' : 'Contrarian retail positioning filter.'}
+                        {isEs
+                          ? 'Tu sesgo contrario (elige VENTA si el retail está muy comprado, COMPRA si está vendido).'
+                          : 'Your contrarian trade bias (select SELL if retail is heavily long, BUY if heavily short).'}
                       </p>
                     </div>
                     <div className="flex gap-1.5 w-full sm:w-auto shrink-0 justify-end">
