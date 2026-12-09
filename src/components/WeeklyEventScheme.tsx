@@ -397,12 +397,16 @@ export function WeeklyEventScheme({
         const hasCatalyst =
           summary.landmines.includes(strongCcy) || summary.landmines.includes(weakCcy);
         if (!hasCatalyst) continue;
-        const activeLegs = [strongCcy, weakCcy].filter((c) => summary.landmines.includes(c));
         const { pair, bias } = formatCanonicalFxPair(strongCcy, weakCcy);
+        const [baseCcy, quoteCcy] = pair.split('/');
+        const baseScore = baseCcy === strongCcy ? strongScore : weakScore;
+        const quoteScore = quoteCcy === strongCcy ? strongScore : weakScore;
+        const formatSigned = (s: number) => (s > 0 ? `+${s}` : `${s}`);
+        const activeLegs = [baseCcy, quoteCcy].filter((c) => summary.landmines.includes(c));
         ideas.push({
           pair,
           bias,
-          reason: `${strongCcy} (${strongScore > 0 ? `+${strongScore}` : strongScore}) vs ${weakCcy} (${weakScore}) · ${isEs ? 'Catalizador' : 'Catalyst'}: ${activeLegs.join(', ')}`,
+          reason: `${baseCcy} (${formatSigned(baseScore)}) vs ${quoteCcy} (${formatSigned(quoteScore)}) · ${isEs ? 'Catalizador' : 'Catalyst'}: ${activeLegs.join(', ')}`,
         });
       }
     }
