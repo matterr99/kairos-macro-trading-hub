@@ -144,8 +144,8 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
         <div className="absolute left-0 right-0 top-1/2 border-b border-[var(--line-strong)] pointer-events-none z-10" />
 
         {/* Bars Columns Grid */}
-        <div className="absolute inset-0 grid grid-cols-8 gap-2 sm:gap-4 px-2 sm:px-6">
-          {currencies.map(curr => {
+        <div className="absolute inset-0 grid grid-cols-8 px-1 sm:px-4">
+          {currencies.map((curr, idx) => {
             const score = totals[curr] !== undefined ? totals[curr] : 0;
             const prevScore = previousTotals && previousTotals[curr] !== undefined ? previousTotals[curr] : null;
             const isSelected = selectedCurrency === curr;
@@ -154,84 +154,104 @@ export const ValuationRankingChart: React.FC<ValuationRankingChartProps> = ({
 
             const barPx = getBarHeightPx(score);
             const prevBarPx = prevScore !== null ? getBarHeightPx(prevScore) : 0;
+            const hasDivider = idx < currencies.length - 1;
 
             return (
               <div
                 key={curr}
                 onClick={() => onSelectCurrency && onSelectCurrency(curr)}
-                className={`relative h-full flex flex-col items-center cursor-pointer group transition-opacity ${
+                className={`relative h-full flex items-stretch justify-center gap-1.5 px-1 sm:px-2 cursor-pointer group transition-opacity ${
                   isSelected ? 'opacity-100' : 'opacity-85 hover:opacity-100'
-                }`}
+                } ${hasDivider ? 'border-r border-dashed border-[var(--line)]/70' : ''}`}
               >
-                {/* Top Half (Positive / Bullish — 112px) */}
-                <div className="w-full h-[112px] flex items-end justify-center gap-1.5 pb-[2px]">
-                  {prevScore !== null && prevScore > 0 && (
-                    <div
-                      className="flex flex-col items-center justify-end"
-                      title={`${isEs ? 'Semana Previa' : 'Prior Week'}: +${prevScore}`}
-                    >
-                      <span className="text-[9px] sm:text-[10px] font-semibold text-[#F59E0B] tabular-nums leading-none mb-1">
-                        +{prevScore}
-                      </span>
-                      <div
-                        className="w-3 sm:w-4 bg-[#F59E0B]/80 transition-all duration-300"
-                        style={{ height: `${prevBarPx}px` }}
-                      />
+                {/* Left Slot: Prior Week (always left when locked) */}
+                {prevScore !== null && (
+                  <div className="flex flex-col items-center">
+                    <div className="h-[112px] flex flex-col items-center justify-end pb-[2px]">
+                      {prevScore > 0 && (
+                        <div
+                          className="flex flex-col items-center justify-end"
+                          title={`${isEs ? 'Semana Previa' : 'Prior Week'}: +${prevScore}`}
+                        >
+                          <span className="text-[9px] sm:text-[10px] font-semibold text-[#F59E0B] tabular-nums leading-none mb-1">
+                            +{prevScore}
+                          </span>
+                          <div
+                            className="w-3 sm:w-4 bg-[#F59E0B]/80 transition-all duration-300"
+                            style={{ height: `${prevBarPx}px` }}
+                          />
+                        </div>
+                      )}
                     </div>
-                  )}
-                  {isPositive && (
-                    <div
-                      className="flex flex-col items-center justify-end"
-                      title={`${isEs ? 'Actual' : 'Current'}: +${score}`}
-                    >
-                      <span className="text-[10px] sm:text-[11px] font-semibold text-[#10B981] tabular-nums leading-none mb-1">
-                        +{score}
-                      </span>
-                      <div
-                        className={`${isLocked ? 'w-3.5 sm:w-5' : 'w-5 sm:w-6'} bg-[#10B981] group-hover:brightness-110 transition-all duration-300`}
-                        style={{ height: `${barPx}px` }}
-                      />
+                    <div className="h-[112px] flex flex-col items-center justify-start pt-[2px]">
+                      {prevScore < 0 && (
+                        <div
+                          className="flex flex-col items-center justify-start"
+                          title={`${isEs ? 'Semana Previa' : 'Prior Week'}: ${prevScore}`}
+                        >
+                          <div
+                            className="w-3 sm:w-4 bg-[#F59E0B]/80 transition-all duration-300"
+                            style={{ height: `${prevBarPx}px` }}
+                          />
+                          <span className="text-[9px] sm:text-[10px] font-semibold text-[#F59E0B] tabular-nums leading-none mt-1">
+                            {prevScore}
+                          </span>
+                        </div>
+                      )}
+                      {prevScore === 0 && (
+                        <span
+                          className="text-[9px] sm:text-[10px] font-semibold text-[#F59E0B]/70 leading-none mt-1 tabular-nums"
+                          title={`${isEs ? 'Semana Previa' : 'Prior Week'}: 0`}
+                        >
+                          0
+                        </span>
+                      )}
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
 
-                {/* Bottom Half (Negative / Bearish — 112px) */}
-                <div className="w-full h-[112px] flex items-start justify-center gap-1.5 pt-[2px]">
-                  {prevScore !== null && prevScore < 0 && (
-                    <div
-                      className="flex flex-col items-center justify-start"
-                      title={`${isEs ? 'Semana Previa' : 'Prior Week'}: ${prevScore}`}
-                    >
+                {/* Right Slot: Current Week (always right) */}
+                <div className="flex flex-col items-center">
+                  <div className="h-[112px] flex flex-col items-center justify-end pb-[2px]">
+                    {isPositive && (
                       <div
-                        className="w-3 sm:w-4 bg-[#F59E0B]/80 transition-all duration-300"
-                        style={{ height: `${prevBarPx}px` }}
-                      />
-                      <span className="text-[9px] sm:text-[10px] font-semibold text-[#F59E0B] tabular-nums leading-none mt-1">
-                        {prevScore}
-                      </span>
-                    </div>
-                  )}
-                  {isNegative && (
-                    <div
-                      className="flex flex-col items-center justify-start"
-                      title={`${isEs ? 'Actual' : 'Current'}: ${score}`}
-                    >
+                        className="flex flex-col items-center justify-end"
+                        title={`${isEs ? 'Actual' : 'Current'}: +${score}`}
+                      >
+                        <span className="text-[10px] sm:text-[11px] font-semibold text-[#10B981] tabular-nums leading-none mb-1">
+                          +{score}
+                        </span>
+                        <div
+                          className={`${isLocked ? 'w-3.5 sm:w-5' : 'w-5 sm:w-6'} bg-[#10B981] group-hover:brightness-110 transition-all duration-300`}
+                          style={{ height: `${barPx}px` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <div className="h-[112px] flex flex-col items-center justify-start pt-[2px]">
+                    {isNegative && (
                       <div
-                        className={`${isLocked ? 'w-3.5 sm:w-5' : 'w-5 sm:w-6'} bg-[#EF4444] group-hover:brightness-110 transition-all duration-300`}
-                        style={{ height: `${barPx}px` }}
-                      />
-                      <span className="text-[10px] sm:text-[11px] font-semibold text-[#EF4444] tabular-nums leading-none mt-1">
-                        {score}
-                      </span>
-                    </div>
-                  )}
-                  {score === 0 && (
-                    <div className="flex flex-col items-center justify-start">
-                      <span className="text-[10px] font-semibold text-[var(--ink-muted)] leading-none mt-1 tabular-nums">
+                        className="flex flex-col items-center justify-start"
+                        title={`${isEs ? 'Actual' : 'Current'}: ${score}`}
+                      >
+                        <div
+                          className={`${isLocked ? 'w-3.5 sm:w-5' : 'w-5 sm:w-6'} bg-[#EF4444] group-hover:brightness-110 transition-all duration-300`}
+                          style={{ height: `${barPx}px` }}
+                        />
+                        <span className="text-[10px] sm:text-[11px] font-semibold text-[#EF4444] tabular-nums leading-none mt-1">
+                          {score}
+                        </span>
+                      </div>
+                    )}
+                    {score === 0 && (
+                      <span
+                        className="text-[10px] font-semibold text-[var(--ink-muted)] leading-none mt-1 tabular-nums"
+                        title={`${isEs ? 'Actual' : 'Current'}: 0`}
+                      >
                         0
                       </span>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               </div>
             );
