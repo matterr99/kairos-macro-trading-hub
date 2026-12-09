@@ -353,6 +353,21 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     return null;
   });
   const [currencyActiveTab, setCurrencyActiveTab] = useState<string>('dashboard');
+  const [recentIndicatorChanges, setRecentIndicatorChanges] = useState<
+    Record<string, { oldScore: number; newScore: number; delta: number; updatedAt: string }>
+  >(() => {
+    try {
+      const saved = localStorage.getItem('forex_dashboard_recent_changes_v1');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return {};
+  });
+  const clearRecentIndicatorChanges = () => {
+    setRecentIndicatorChanges({});
+    try {
+      localStorage.removeItem('forex_dashboard_recent_changes_v1');
+    } catch {}
+  };
   const [currencySort, setCurrencySort] = useState<'divergence' | 'bullish' | 'bearish' | 'default'>('divergence');
   const [currencyFilter, setCurrencyFilter] = useState<'all' | 'strong' | 'bullish' | 'bearish'>('all');
   const [isValuationDragOver, setIsValuationDragOver] = useState<boolean>(false);
@@ -2261,6 +2276,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
       let updatedCount = 0;
       const updatedCurrencies = new Set<string>();
+      const batchChanges: Record<string, { oldScore: number; newScore: number; delta: number; updatedAt: string }> = {};
+      const todayIso = new Date().toISOString().slice(0, 10);
 
       // Compute updated state synchronously BEFORE setCurrencyIndicators so the modal
       // reports the real updatedCount & updatedCurrencies (React 18 batches state updaters asynchronously).
@@ -2322,6 +2339,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             continue;
           }
 
+          const oldScore = evaluateIndicator(item).score || 0;
           const isNewerRelease = Boolean(chosenCandidate.date && item.date && chosenCandidate.date > item.date);
           const priorActual = item.actual;
 
@@ -2348,6 +2366,23 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           item.netChange = evalRes.netChange;
           item.score = evalRes.score;
 
+          if (!isBaselineMode) {
+            const newScore = evalRes.score || 0;
+            const delta = parseFloat((newScore - oldScore).toFixed(1));
+            const valueChanged =
+              isNewerRelease ||
+              priorActual !== item.actual ||
+              oldScore !== newScore;
+            if (valueChanged) {
+              batchChanges[`${curr}::${item.name}`] = {
+                oldScore,
+                newScore,
+                delta,
+                updatedAt: todayIso,
+              };
+            }
+          }
+
           list[slotIdx] = item;
           updatedCount++;
           updatedCurrencies.add(curr);
@@ -2361,6 +2396,16 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         try {
           localStorage.setItem('forex_dashboard_data_v3', JSON.stringify(nextState));
         } catch {}
+
+        if (isBaselineMode) {
+          clearRecentIndicatorChanges();
+        } else if (Object.keys(batchChanges).length > 0) {
+          const mergedChanges = { ...recentIndicatorChanges, ...batchChanges };
+          setRecentIndicatorChanges(mergedChanges);
+          try {
+            localStorage.setItem('forex_dashboard_recent_changes_v1', JSON.stringify(mergedChanges));
+          } catch {}
+        }
 
         const totalSlots = Object.values(nextState).reduce((acc, arr) => acc + (arr?.length || 0), 0);
         const unaffectedCount = Math.max(0, totalSlots - updatedCount);
@@ -3458,20 +3503,41 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                   </h2>
                 </div>
 
-                <div className="flex items-center border border-[var(--line)] rounded-[2px] divide-x divide-[var(--line)] overflow-x-auto no-scrollbar touch-scroll text-xs">
-                  {['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF'].map((c) => (
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center border border-[var(--line)] rounded-[2px] divide-x divide-[var(--line)] overflow-x-auto no-scrollbar touch-scroll text-xs">
+                    {['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF'].map((c) => {
+                      const hasChanges = Object.keys(recentIndicatorChanges).some((k) => k.startsWith(`${c}::`));
+                      return (
+                        <button
+                          key={c}
+                          onClick={() => setCurrencyActiveTab(c)}
+                          className={`relative px-3.5 h-9 uppercase tracking-[0.08em] text-[11px] transition cursor-pointer flex items-center justify-center gap-1.5 font-semibold ${
+                            (currencyActiveTab === c || (currencyActiveTab === 'dashboard' && c === 'USD'))
+                              ? 'bg-[var(--ink)] text-[var(--bg)]'
+                              : 'bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)]'
+                          }`}
+                        >
+                          <span>{c}</span>
+                          {hasChanges && (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] shrink-0"
+                              title={language === 'es' ? 'Eventos actualizados recientemente' : 'Recently updated events'}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {Object.keys(recentIndicatorChanges).length > 0 && (
                     <button
-                      key={c}
-                      onClick={() => setCurrencyActiveTab(c)}
-                      className={`px-3.5 h-9 uppercase tracking-[0.08em] text-[11px] transition cursor-pointer flex items-center justify-center font-semibold ${
-                        (currencyActiveTab === c || (currencyActiveTab === 'dashboard' && c === 'USD'))
-                          ? 'bg-[var(--ink)] text-[var(--bg)]'
-                          : 'bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)]'
-                      }`}
+                      type="button"
+                      onClick={clearRecentIndicatorChanges}
+                      className="h-9 px-2.5 text-[10px] font-mono uppercase tracking-wider border border-amber-500/40 bg-amber-500/10 text-[#F59E0B] hover:bg-amber-500/20 rounded-[2px] transition cursor-pointer"
+                      title={language === 'es' ? 'Quitar avisos de eventos actualizados' : 'Dismiss updated event badges'}
                     >
-                      {c}
+                      {language === 'es' ? 'Limpiar avisos' : 'Clear badges'}
                     </button>
-                  ))}
+                  )}
                 </div>
               </div>
 
@@ -3508,10 +3574,37 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                     {(currencyIndicators[currencyActiveTab === 'dashboard' ? 'USD' : currencyActiveTab] || []).map((ind, idx) => {
                       const evaluated = evaluateIndicator(ind);
                       const curr = currencyActiveTab === 'dashboard' ? 'USD' : currencyActiveTab;
+                      const recentChange = recentIndicatorChanges[`${curr}::${ind.name}`];
 
                       return (
-                        <tr key={ind.name} className="hover:bg-[var(--surface-2)]/60 transition-colors">
-                          <td className="p-3 pl-5 font-semibold text-[var(--ink)]">{ind.name}</td>
+                        <tr
+                          key={ind.name}
+                          className={`hover:bg-[var(--surface-2)]/60 transition-colors ${
+                            recentChange ? 'bg-amber-500/[0.06] border-l-2 border-l-[#F59E0B]' : ''
+                          }`}
+                        >
+                          <td className="p-3 pl-5 font-semibold text-[var(--ink)]">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span>{ind.name}</span>
+                              {recentChange && (
+                                <span
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider rounded-[2px] border ${
+                                    recentChange.delta > 0
+                                      ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/40'
+                                      : recentChange.delta < 0
+                                      ? 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/40'
+                                      : 'bg-amber-500/15 text-[#F59E0B] border-amber-500/40'
+                                  }`}
+                                  title={`${language === 'es' ? 'Score anterior' : 'Prior score'}: ${recentChange.oldScore > 0 ? `+${recentChange.oldScore}` : recentChange.oldScore} → ${recentChange.newScore > 0 ? `+${recentChange.newScore}` : recentChange.newScore} (${recentChange.updatedAt})`}
+                                >
+                                  <span>{language === 'es' ? 'ACT' : 'NEW'}</span>
+                                  <span>
+                                    Δ{recentChange.delta > 0 ? `+${recentChange.delta}` : recentChange.delta}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                          </td>
                           <td className="p-3">
                             <input
                               type="date"
