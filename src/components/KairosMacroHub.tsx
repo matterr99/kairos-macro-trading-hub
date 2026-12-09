@@ -2149,99 +2149,107 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
                     )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-sans">
-                      {/* STRONG CURRENCY CARD */}
-                      <div className="bg-[var(--surface)] border border-emerald-500/30 p-3 space-y-2">
-                        <div className="flex justify-between items-center border-b border-emerald-500/20 pb-1 font-mono">
-                          <span className="font-bold text-emerald-400 text-xs">
-                            {d.strong} ({d.strongScore > 0 ? `+${d.strongScore}` : d.strongScore})
-                          </span>
-                          <span className="text-[9px] text-emerald-500 font-bold uppercase">{isEs ? 'Fuerte' : 'Strong'}</span>
-                        </div>
-                        <div className="space-y-1.5">
-                          <div className="space-y-1">
-                            <span className="text-[9px] text-amber-300 font-mono font-bold uppercase tracking-wider block">
-                              📌 {isEs ? 'Sem. Previa' : 'Prior Week'} ({strongData.prevTotal > 0 ? '+' : ''}{strongData.prevTotal}):
-                            </span>
-                            {strongData.prevList.length > 0 ? (
-                              strongData.prevList.map((b, idx) => (
-                                <div key={idx} className="flex items-center justify-between text-[10px] text-[var(--ink)] bg-[var(--surface-2)]/60 px-2 py-0.5 border border-[var(--line)]">
-                                  <span className="pr-1 truncate">{b.label}</span>
-                                  <span className={`font-mono font-bold ${b.score > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                    {b.score > 0 ? '+' : ''}{b.score}
-                                  </span>
-                                </div>
-                              ))
-                            ) : (
-                              <span className="text-[9px] text-[var(--ink-muted)] italic block pl-1">{isEs ? 'Sin eventos previos' : 'No prior events'}</span>
-                            )}
-                          </div>
+                      {(() => {
+                        const strongCard = (
+                          <div key={`strong-${d.strong}`} className="bg-[var(--surface)] border border-emerald-500/30 p-3 space-y-2">
+                            <div className="flex justify-between items-center border-b border-emerald-500/20 pb-1 font-mono">
+                              <span className="font-bold text-emerald-400 text-xs">
+                                {d.strong} ({d.strongScore > 0 ? `+${d.strongScore}` : d.strongScore})
+                              </span>
+                              <span className="text-[9px] text-emerald-500 font-bold uppercase">{isEs ? 'Fuerte' : 'Strong'}</span>
+                            </div>
+                            <div className="space-y-1.5">
+                              <div className="space-y-1">
+                                <span className="text-[9px] text-amber-300 font-mono font-bold uppercase tracking-wider block">
+                                  📌 {isEs ? 'Sem. Previa' : 'Prior Week'} ({strongData.prevTotal > 0 ? '+' : ''}{strongData.prevTotal}):
+                                </span>
+                                {strongData.prevList.length > 0 ? (
+                                  strongData.prevList.map((b, idx) => (
+                                    <div key={idx} className="flex items-center justify-between text-[10px] text-[var(--ink)] bg-[var(--surface-2)]/60 px-2 py-0.5 border border-[var(--line)]">
+                                      <span className="pr-1 truncate">{b.label}</span>
+                                      <span className={`font-mono font-bold ${b.score > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                        {b.score > 0 ? '+' : ''}{b.score}
+                                      </span>
+                                    </div>
+                                  ))
+                                ) : (
+                                  <span className="text-[9px] text-[var(--ink-muted)] italic block pl-1">{isEs ? 'Sin eventos previos' : 'No prior events'}</span>
+                                )}
+                              </div>
 
-                          <div className="space-y-1 pt-1 border-t border-[var(--line)]">
-                            <span className="text-[9px] text-[var(--accent)] font-mono font-bold uppercase tracking-wider block">
-                              ⚡ {isEs ? 'Esta Semana:' : 'This Week:'}
-                            </span>
-                            {strongData.currList.length > 0 ? (
-                              strongData.currList.map((b, idx) => (
-                                <div key={idx} className="flex items-center justify-between text-[10px] text-[var(--ink)] bg-[var(--surface-2)] px-2 py-0.5 border border-[var(--line-strong)]">
-                                  <span className="pr-1 truncate">{b.label}</span>
-                                  <span className={`font-mono font-bold ${b.score > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                    {b.score > 0 ? '+' : ''}{b.score}
-                                  </span>
-                                </div>
-                              ))
-                            ) : (
-                              <span className="text-[9px] text-[var(--ink-muted)] italic block pl-1">{isEs ? 'Pendiente evaluar' : 'Pending evaluation'}</span>
-                            )}
+                              <div className="space-y-1 pt-1 border-t border-[var(--line)]">
+                                <span className="text-[9px] text-[var(--accent)] font-mono font-bold uppercase tracking-wider block">
+                                  ⚡ {isEs ? 'Esta Semana:' : 'This Week:'}
+                                </span>
+                                {strongData.currList.length > 0 ? (
+                                  strongData.currList.map((b, idx) => (
+                                    <div key={idx} className="flex items-center justify-between text-[10px] text-[var(--ink)] bg-[var(--surface-2)] px-2 py-0.5 border border-[var(--line-strong)]">
+                                      <span className="pr-1 truncate">{b.label}</span>
+                                      <span className={`font-mono font-bold ${b.score > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                        {b.score > 0 ? '+' : ''}{b.score}
+                                      </span>
+                                    </div>
+                                  ))
+                                ) : (
+                                  <span className="text-[9px] text-[var(--ink-muted)] italic block pl-1">{isEs ? 'Pendiente evaluar' : 'Pending evaluation'}</span>
+                                )}
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      </div>
+                        );
 
-                      {/* WEAK CURRENCY CARD */}
-                      <div className="bg-[var(--surface)] border border-rose-500/30 p-3 space-y-2">
-                        <div className="flex justify-between items-center border-b border-rose-500/20 pb-1 font-mono">
-                          <span className="font-bold text-rose-400 text-xs">
-                            {d.weak} ({d.weakScore > 0 ? `+${d.weakScore}` : d.weakScore})
-                          </span>
-                          <span className="text-[9px] text-rose-500 font-bold uppercase">{isEs ? 'Débil' : 'Weak'}</span>
-                        </div>
-                        <div className="space-y-1.5">
-                          <div className="space-y-1">
-                            <span className="text-[9px] text-amber-300 font-mono font-bold uppercase tracking-wider block">
-                              📌 {isEs ? 'Sem. Previa' : 'Prior Week'} ({weakData.prevTotal > 0 ? '+' : ''}{weakData.prevTotal}):
-                            </span>
-                            {weakData.prevList.length > 0 ? (
-                              weakData.prevList.map((b, idx) => (
-                                <div key={idx} className="flex items-center justify-between text-[10px] text-[var(--ink)] bg-[var(--surface-2)]/60 px-2 py-0.5 border border-[var(--line)]">
-                                  <span className="pr-1 truncate">{b.label}</span>
-                                  <span className={`font-mono font-bold ${b.score > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                    {b.score > 0 ? '+' : ''}{b.score}
-                                  </span>
-                                </div>
-                              ))
-                            ) : (
-                              <span className="text-[9px] text-[var(--ink-muted)] italic block pl-1">{isEs ? 'Sin eventos previos' : 'No prior events'}</span>
-                            )}
-                          </div>
+                        const weakCard = (
+                          <div key={`weak-${d.weak}`} className="bg-[var(--surface)] border border-rose-500/30 p-3 space-y-2">
+                            <div className="flex justify-between items-center border-b border-rose-500/20 pb-1 font-mono">
+                              <span className="font-bold text-rose-400 text-xs">
+                                {d.weak} ({d.weakScore > 0 ? `+${d.weakScore}` : d.weakScore})
+                              </span>
+                              <span className="text-[9px] text-rose-500 font-bold uppercase">{isEs ? 'Débil' : 'Weak'}</span>
+                            </div>
+                            <div className="space-y-1.5">
+                              <div className="space-y-1">
+                                <span className="text-[9px] text-amber-300 font-mono font-bold uppercase tracking-wider block">
+                                  📌 {isEs ? 'Sem. Previa' : 'Prior Week'} ({weakData.prevTotal > 0 ? '+' : ''}{weakData.prevTotal}):
+                                </span>
+                                {weakData.prevList.length > 0 ? (
+                                  weakData.prevList.map((b, idx) => (
+                                    <div key={idx} className="flex items-center justify-between text-[10px] text-[var(--ink)] bg-[var(--surface-2)]/60 px-2 py-0.5 border border-[var(--line)]">
+                                      <span className="pr-1 truncate">{b.label}</span>
+                                      <span className={`font-mono font-bold ${b.score > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                        {b.score > 0 ? '+' : ''}{b.score}
+                                      </span>
+                                    </div>
+                                  ))
+                                ) : (
+                                  <span className="text-[9px] text-[var(--ink-muted)] italic block pl-1">{isEs ? 'Sin eventos previos' : 'No prior events'}</span>
+                                )}
+                              </div>
 
-                          <div className="space-y-1 pt-1 border-t border-[var(--line)]">
-                            <span className="text-[9px] text-[var(--accent)] font-mono font-bold uppercase tracking-wider block">
-                              ⚡ {isEs ? 'Esta Semana:' : 'This Week:'}
-                            </span>
-                            {weakData.currList.length > 0 ? (
-                              weakData.currList.map((b, idx) => (
-                                <div key={idx} className="flex items-center justify-between text-[10px] text-[var(--ink)] bg-[var(--surface-2)] px-2 py-0.5 border border-[var(--line-strong)]">
-                                  <span className="pr-1 truncate">{b.label}</span>
-                                  <span className={`font-mono font-bold ${b.score > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                    {b.score > 0 ? '+' : ''}{b.score}
-                                  </span>
-                                </div>
-                              ))
-                            ) : (
-                              <span className="text-[9px] text-[var(--ink-muted)] italic block pl-1">{isEs ? 'Pendiente evaluar' : 'Pending evaluation'}</span>
-                            )}
+                              <div className="space-y-1 pt-1 border-t border-[var(--line)]">
+                                <span className="text-[9px] text-[var(--accent)] font-mono font-bold uppercase tracking-wider block">
+                                  ⚡ {isEs ? 'Esta Semana:' : 'This Week:'}
+                                </span>
+                                {weakData.currList.length > 0 ? (
+                                  weakData.currList.map((b, idx) => (
+                                    <div key={idx} className="flex items-center justify-between text-[10px] text-[var(--ink)] bg-[var(--surface-2)] px-2 py-0.5 border border-[var(--line-strong)]">
+                                      <span className="pr-1 truncate">{b.label}</span>
+                                      <span className={`font-mono font-bold ${b.score > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                        {b.score > 0 ? '+' : ''}{b.score}
+                                      </span>
+                                    </div>
+                                  ))
+                                ) : (
+                                  <span className="text-[9px] text-[var(--ink-muted)] italic block pl-1">{isEs ? 'Pendiente evaluar' : 'Pending evaluation'}</span>
+                                )}
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      </div>
+                        );
+
+                        // Match canonical pair order (BASE on left, QUOTE on right)
+                        const baseCcy = d.pair.split('/')[0];
+                        return baseCcy === d.strong ? [strongCard, weakCard] : [weakCard, strongCard];
+                      })()}
                     </div>
                   </div>
                 );
