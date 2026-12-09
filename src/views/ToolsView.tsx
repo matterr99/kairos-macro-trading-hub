@@ -1086,7 +1086,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         }
         if (iname === "ism services pmi") {
           if ((clean.includes("ism services") || clean.includes("ism non-manufacturing")) &&
-              !clean.includes("employment") && !clean.includes("orders") && !clean.includes("prices")) return i;
+              clean.includes("pmi") &&
+              !clean.includes("employment") && !clean.includes("orders") && !clean.includes("prices") && !clean.includes("business activity")) return i;
         }
         if (iname === "nfp") {
           if (!clean.includes("adp") && !clean.includes("private") && !clean.includes("manufacturing") &&
@@ -1117,7 +1118,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           if (clean.includes("cb consumer confidence") || clean.includes("conference board consumer confidence")) return i;
         }
         if (iname.includes("uom consumer sentiment")) {
-          if (!clean.includes("expectation") && !clean.includes("inflation") && (clean.includes("michigan consumer sentiment") || clean.includes("u-mich") || clean.includes("michigan"))) return i;
+          if (!clean.includes("expectation") && !clean.includes("inflation") && !clean.includes("current condition") && (clean.includes("michigan consumer sentiment") || clean.includes("u-mich") || clean.includes("michigan"))) return i;
         }
       }
 
@@ -1182,11 +1183,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       if (targetCurr === "JPY") {
         if (iname.includes("tokyo cpi") && (clean.includes("tokyo cpi") || clean.includes("tokyo core cpi") || clean.includes("national core cpi") || clean.includes("national cpi") || (clean.includes("cpi") && clean.includes("mom")))) return i;
         if (iname.includes("cash earnings") && (clean.includes("cash earnings") || clean.includes("wage income") || clean.includes("overall wage") || clean.includes("labor cash earnings"))) return i;
-        if (iname.includes("tankan") && clean.includes("tankan")) return i;
+        if (iname.includes("tankan") && clean.includes("tankan") && !clean.includes("non-manufacturing") && !clean.includes("non-mfg") && !clean.includes("outlook") && !clean.includes("capex") && !clean.includes("all big")) return i;
         if (iname === "jibun mfg pmi" && clean.includes("manufacturing pmi")) return i;
         if (iname === "jibun services pmi" && (clean.includes("services pmi") || clean.includes("manufacturing & services pmi"))) return i;
         if (iname.includes("ppi") && !clean.includes("yoy") && (clean.includes("ppi") || clean.includes("cgpi") || clean.includes("producer price"))) return i;
-        if (iname.includes("household spending") && !clean.includes("large") && (clean.includes("household spending") || clean.includes("retail sales (mom)") || clean.includes("retail sales"))) return i;
+        if (iname.includes("household spending") && !clean.includes("large") && !clean.includes("yoy") && (clean.includes("household spending") || clean.includes("retail sales (mom)") || clean.includes("retail sales"))) return i;
         if (iname === "trade balance" && (clean.includes("trade balance") || clean.includes("balanza comercial"))) return i;
         if (iname === "unemployment rate" && (clean === "unemployment rate" || clean.startsWith("unemployment rate ("))) return i;
         if (iname === "consumer confidence" && (clean.includes("household confidence") || clean.includes("consumer survey") || clean.includes("consumer confidence"))) return i;
@@ -1198,9 +1199,9 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname === "employment change" && (clean === "employment change" || clean.startsWith("employment change ("))) return i;
         if (iname === "unemployment rate" && (clean === "unemployment rate" || clean.startsWith("unemployment rate ("))) return i;
         if (iname.includes("wage price index") && (clean.includes("wage price index") || clean.includes("wpi"))) return i;
-        if (iname.includes("retail sales") && (clean.includes("retail sales") || clean.includes("household spending"))) return i;
+        if (iname.includes("retail sales") && !clean.includes("yoy") && !clean.includes("qoq") && (clean.includes("retail sales") || clean.includes("household spending"))) return i;
         if (iname === "trade balance" && (clean.includes("trade balance") || clean.includes("balanza comercial"))) return i;
-        if (iname.includes("china mfg pmi") && (clean.includes("china") || clean.includes("caixin") || ctry === 'cn' || ctry === 'cnh' || ctry === 'cny') && (clean.includes("manufacturing pmi") || clean.includes("ppi"))) return i;
+        if (iname.includes("china mfg pmi") && (clean.includes("china") || clean.includes("caixin") || ctry === 'cn' || ctry === 'cnh' || ctry === 'cny') && clean.includes("manufacturing pmi") && !clean.includes("non-manufacturing")) return i;
         if (iname === "judo mfg pmi" && clean.includes("manufacturing pmi") && !clean.includes("china") && !clean.includes("caixin")) return i;
         if (iname === "judo services pmi" && (clean.includes("services pmi") || clean.includes("manufacturing & services pmi"))) return i;
         if (iname === "nab business confidence" && clean.includes("nab business confidence")) return i;
@@ -1216,7 +1217,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname.includes("employment change") && !clean.includes("migration") && (clean.includes("mei jobs") || clean.includes("employment change") || clean.includes("filled jobs") || clean.includes("jobs change"))) return i;
         if (iname === "busnz mfg pmi" && (clean.includes("business nz pmi") || clean.includes("businessnz") || clean.includes("mfg pmi") || (clean.includes("manufacturing") && clean.includes("pmi")))) return i;
         if (iname.includes("busnz services pmi") && (clean.includes("performance of services") || clean.includes("services index") || clean.includes("psi") || clean.includes("services pmi"))) return i;
-        if (iname.includes("card transactions") && (clean.includes("electronic card") || clean.includes("card transactions") || clean.includes("card retail"))) return i;
+        if (iname.includes("card transactions") && !clean.includes("yoy") && (clean.includes("electronic card") || clean.includes("card transactions") || clean.includes("card retail"))) return i;
         if (iname === "anz business confidence" && (clean.includes("anz business confidence") || clean.includes("business confidence"))) return i;
         if (iname === "anz consumer confidence" && (clean.includes("anz consumer confidence") || clean.includes("westpac consumer sentiment") || clean.includes("consumer confidence"))) return i;
       }
@@ -2150,10 +2151,12 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         const safeStr = typeof rawCur === 'string' ? rawCur.trim().toUpperCase() : String(rawCur || '').trim().toUpperCase();
         let normalizedCurrency = INVESTING_COM_MAP[safeStr] || safeStr;
 
-        // Route China Manufacturing PMI / PPI releases to AUD's China Proxy indicator
+        // Route China Manufacturing PMI releases (NOT PPI % or Non-Manufacturing PMI) to AUD's China PMI slot
         if (
           ['CN', 'CNY', 'CNH', 'CHN', 'CHINA'].includes(safeStr) &&
-          (rawEvent.toLowerCase().includes('pmi') || rawEvent.toLowerCase().includes('ppi'))
+          rawEvent.toLowerCase().includes('manufacturing') &&
+          rawEvent.toLowerCase().includes('pmi') &&
+          !rawEvent.toLowerCase().includes('non-manufacturing')
         ) {
           normalizedCurrency = 'AUD';
         }
