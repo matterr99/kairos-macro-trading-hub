@@ -186,7 +186,52 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   let hasGeopolitics = false;
   let hasMajorCatalyst = false;
 
-  const isMajorType = (t: string) => ['CB Press', 'Central Bank', 'Geopolitics', 'Fiscal / Bond Yields', 'Inflation', 'Employment'].includes(t);
+  const isMajorType = (t: string) => ['CB Press', 'Central Bank', 'Monetary Policy Report', 'Geopolitics', 'Fiscal / Bond Yields', 'Inflation', 'Employment'].includes(t);
+
+  const renderEventOptions = () => (
+    <>
+      <option value="none">-- {isEs ? 'SELECCIONAR EVENTO' : 'SELECT EVENT'} --</option>
+      <optgroup label={isEs ? "Bancos Centrales" : "Central Banks"} className="bg-[var(--bg)]">
+        <option value="CB Press">{isEs ? 'Decisión / Conferencia B.C.' : 'C.B. Decisions / Press Conf'}</option>
+        <option value="Central Bank">{isEs ? 'Minutas de Banco Central' : 'Central Bank Minutes'}</option>
+        <option value="Monetary Policy Report">{isEs ? 'Informe Política Monetaria / Proyecciones' : 'Monetary Policy / Projections / Dot Plot'}</option>
+        <option value="CB Speech">{isEs ? 'Discurso Banco Central / VIP' : 'Central Bank / VIP Speech'}</option>
+      </optgroup>
+      <optgroup label={isEs ? "Actividad Económica" : "Economic Activity & Growth"} className="bg-[var(--bg)]">
+        <option value="GDP">{isEs ? 'PIB (Crecimiento)' : 'GDP (Growth Rate)'}</option>
+        <option value="PMIs">{isEs ? 'PMIs (Mfg/Servicios)' : 'PMIs (Mfg/Services)'}</option>
+        <option value="Retail Sales">{isEs ? 'Ventas Minoristas' : 'Retail Sales'}</option>
+        <option value="Household Spending">{isEs ? 'Gasto Personal / Hogares / Tarjetas' : 'Household / Personal Spending & Card Sales'}</option>
+        <option value="Consumer Sentiment">{isEs ? 'Confianza Consumidor' : 'Consumer Sentiment'}</option>
+        <option value="Business Confidence">{isEs ? 'Confianza Empresarial (IFO/ZEW/Tankan/NAB/ANZ/CFIB/KOF)' : 'Business Confidence (IFO/ZEW/Tankan/NAB/ANZ/CFIB/KOF)'}</option>
+        <option value="Industrial Production">{isEs ? 'Producción Industrial' : 'Industrial Prod.'}</option>
+        <option value="Building Permits">{isEs ? 'Permisos de Construcción' : 'Building Permits'}</option>
+        <option value="Trade Balance">{isEs ? 'Balanza Comercial' : 'Trade Balance'}</option>
+        <option value="GDT Dairy">{isEs ? 'Índice Lácteo GDT (NZD)' : 'GDT Dairy Price Index (NZD)'}</option>
+        <option value="Crude Oil Inventories">{isEs ? 'Inventarios de Crudo EIA' : 'EIA Crude Oil Inventories'}</option>
+        <option value="China Credit / Loans">{isEs ? 'Crédito China / Préstamos / TSF' : 'China Credit / New Loans / TSF'}</option>
+      </optgroup>
+      <optgroup label={isEs ? "Inflación y Precios" : "Inflation & Prices"} className="bg-[var(--bg)]">
+        <option value="Inflation">{isEs ? 'Inflación (IPC/PCE)' : 'Inflation (CPI/PCE)'}</option>
+        <option value="PPI">{isEs ? 'IPP (Inflación Mayorista)' : 'PPI (Producer Inflation)'}</option>
+        <option value="Food Prices">{isEs ? 'Índice de Precios de Alimentos (FPI)' : 'Food Price Index (FPI)'}</option>
+        <option value="Inflation Expectations">{isEs ? 'Expectativas de Inflación' : 'Inflation Expectations'}</option>
+      </optgroup>
+      <optgroup label={isEs ? "Empleo y Salarios" : "Labor Market & Earnings"} className="bg-[var(--bg)]">
+        <option value="Employment">{isEs ? 'NFP / Desempleo' : 'Employment (NFP/UR)'}</option>
+        <option value="ADP Employment">{isEs ? 'Empleo Privado ADP' : 'ADP Nonfarm Employment'}</option>
+        <option value="JOLTS">{isEs ? 'JOLTS (Ofertas de Empleo)' : 'JOLTS Job Openings'}</option>
+        <option value="Jobless Claims">{isEs ? 'Peticiones Desempleo (4-sem)' : 'Jobless Claims (4-wk)'}</option>
+        <option value="Claimant Count">{isEs ? 'Solicitudes Desempleo (GBP)' : 'Claimant Count Change (GBP)'}</option>
+        <option value="Average Earnings">{isEs ? 'Salarios / Ingresos' : 'Average Earnings / Wages'}</option>
+        <option value="Labor Productivity">{isEs ? 'Productividad Laboral / ECI' : 'Labor Productivity / ECI'}</option>
+      </optgroup>
+      <optgroup label={isEs ? "Geopolítica y Deuda" : "Risk, Geopolitics & Debt"} className="bg-[var(--bg)]">
+        <option value="Geopolitics">{isEs ? 'Geopolítica / Guerra / Aranceles' : 'Geopolitics / War Risk'}</option>
+        <option value="Fiscal / Bond Yields">{isEs ? 'Deuda Soberana / Bonos / Fiscal' : 'Sovereign Debt / Bond Yields / Fiscal'}</option>
+      </optgroup>
+    </>
+  );
 
   baseEvents.forEach(evt => {
     if (evt.type === 'Geopolitics' && evt.bias !== 'none') hasGeopolitics = true;
@@ -903,34 +948,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                               onChange={(e) => updateBaseEvent(evt.id, { type: e.target.value })}
                               className="w-full sm:flex-grow bg-[var(--bg)] border border-[var(--line)] text-[10px] sm:text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 cursor-pointer min-w-0 font-mono min-h-[38px] sm:min-h-[34px]"
                             >
-                              <option value="none">-- {isEs ? 'SELECCIONAR EVENTO' : 'SELECT EVENT'} --</option>
-                              <optgroup label={isEs ? "Bancos Centrales" : "Central Banks"} className="bg-[var(--bg)]">
-                                <option value="CB Press">{isEs ? 'Decisión / Conferencia B.C.' : 'C.B. Decisions / Press Conf'}</option>
-                                <option value="Central Bank">{isEs ? 'Minutas de Banco Central' : 'Central Bank Minutes'}</option>
-                              </optgroup>
-                              <optgroup label={isEs ? "Actividad Económica" : "Economic Activity & Growth"} className="bg-[var(--bg)]">
-                                <option value="GDP">{isEs ? 'PIB (Crecimiento)' : 'GDP (Growth Rate)'}</option>
-                                <option value="PMIs">{isEs ? 'PMIs (Mfg/Servicios)' : 'PMIs (Mfg/Services)'}</option>
-                                <option value="Retail Sales">{isEs ? 'Ventas Minoristas' : 'Retail Sales'}</option>
-                                <option value="Consumer Sentiment">{isEs ? 'Confianza Consumidor' : 'Consumer Sentiment'}</option>
-                                <option value="Industrial Production">{isEs ? 'Producción Industrial' : 'Industrial Prod.'}</option>
-                                <option value="Building Permits">{isEs ? 'Permisos de Construcción' : 'Building Permits'}</option>
-                                <option value="Trade Balance">{isEs ? 'Balanza Comercial' : 'Trade Balance'}</option>
-                              </optgroup>
-                              <optgroup label={isEs ? "Inflación y Precios" : "Inflation & Prices"} className="bg-[var(--bg)]">
-                                <option value="Inflation">{isEs ? 'Inflación (IPC/PCE)' : 'Inflation (CPI/PCE)'}</option>
-                                <option value="PPI">{isEs ? 'IPP (Inflación Mayorista)' : 'PPI (Producer Inflation)'}</option>
-                              </optgroup>
-                              <optgroup label={isEs ? "Empleo y Salarios" : "Labor Market & Earnings"} className="bg-[var(--bg)]">
-                                <option value="Employment">{isEs ? 'NFP / Desempleo' : 'Employment (NFP/UR)'}</option>
-                                <option value="JOLTS">{isEs ? 'JOLTS (Ofertas de Empleo)' : 'JOLTS Job Openings'}</option>
-                                <option value="Jobless Claims">{isEs ? 'Peticiones Desempleo (4-sem)' : 'Jobless Claims (4-wk)'}</option>
-                                <option value="Average Earnings">{isEs ? 'Salarios / Ingresos' : 'Average Earnings / Wages'}</option>
-                              </optgroup>
-                              <optgroup label={isEs ? "Geopolítica y Deuda" : "Risk, Geopolitics & Debt"} className="bg-[var(--bg)]">
-                                <option value="Geopolitics">{isEs ? 'Geopolítica / Guerra / Aranceles' : 'Geopolitics / War Risk'}</option>
-                                <option value="Fiscal / Bond Yields">{isEs ? 'Deuda Soberana / Bonos / Fiscal' : 'Sovereign Debt / Bond Yields / Fiscal'}</option>
-                              </optgroup>
+                              {renderEventOptions()}
                             </select>
 
                             <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
@@ -997,34 +1015,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                               onChange={(e) => updateQuoteEvent(evt.id, { type: e.target.value })}
                               className="w-full sm:flex-grow bg-[var(--bg)] border border-[var(--line)] text-[10px] sm:text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 cursor-pointer min-w-0 font-mono min-h-[38px] sm:min-h-[34px]"
                             >
-                              <option value="none">-- {isEs ? 'SELECCIONAR EVENTO' : 'SELECT EVENT'} --</option>
-                              <optgroup label={isEs ? "Bancos Centrales" : "Central Banks"} className="bg-[var(--bg)]">
-                                <option value="CB Press">{isEs ? 'Decisión / Conferencia B.C.' : 'C.B. Decisions / Press Conf'}</option>
-                                <option value="Central Bank">{isEs ? 'Minutas de Banco Central' : 'Central Bank Minutes'}</option>
-                              </optgroup>
-                              <optgroup label={isEs ? "Actividad Económica" : "Economic Activity & Growth"} className="bg-[var(--bg)]">
-                                <option value="GDP">{isEs ? 'PIB (Crecimiento)' : 'GDP (Growth Rate)'}</option>
-                                <option value="PMIs">{isEs ? 'PMIs (Mfg/Servicios)' : 'PMIs (Mfg/Services)'}</option>
-                                <option value="Retail Sales">{isEs ? 'Ventas Minoristas' : 'Retail Sales'}</option>
-                                <option value="Consumer Sentiment">{isEs ? 'Confianza Consumidor' : 'Consumer Sentiment'}</option>
-                                <option value="Industrial Production">{isEs ? 'Producción Industrial' : 'Industrial Prod.'}</option>
-                                <option value="Building Permits">{isEs ? 'Permisos de Construcción' : 'Building Permits'}</option>
-                                <option value="Trade Balance">{isEs ? 'Balanza Comercial' : 'Trade Balance'}</option>
-                              </optgroup>
-                              <optgroup label={isEs ? "Inflación y Precios" : "Inflation & Prices"} className="bg-[var(--bg)]">
-                                <option value="Inflation">{isEs ? 'Inflación (IPC/PCE)' : 'Inflation (CPI/PCE)'}</option>
-                                <option value="PPI">{isEs ? 'IPP (Inflación Mayorista)' : 'PPI (Producer Inflation)'}</option>
-                              </optgroup>
-                              <optgroup label={isEs ? "Empleo y Salarios" : "Labor Market & Earnings"} className="bg-[var(--bg)]">
-                                <option value="Employment">{isEs ? 'NFP / Desempleo' : 'Employment (NFP/UR)'}</option>
-                                <option value="JOLTS">{isEs ? 'JOLTS (Ofertas de Empleo)' : 'JOLTS Job Openings'}</option>
-                                <option value="Jobless Claims">{isEs ? 'Peticiones Desempleo (4-sem)' : 'Jobless Claims (4-wk)'}</option>
-                                <option value="Average Earnings">{isEs ? 'Salarios / Ingresos' : 'Average Earnings / Wages'}</option>
-                              </optgroup>
-                              <optgroup label={isEs ? "Geopolítica y Deuda" : "Risk, Geopolitics & Debt"} className="bg-[var(--bg)]">
-                                <option value="Geopolitics">{isEs ? 'Geopolítica / Guerra / Aranceles' : 'Geopolitics / War Risk'}</option>
-                                <option value="Fiscal / Bond Yields">{isEs ? 'Deuda Soberana / Bonos / Fiscal' : 'Sovereign Debt / Bond Yields / Fiscal'}</option>
-                              </optgroup>
+                              {renderEventOptions()}
                             </select>
 
                             <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">

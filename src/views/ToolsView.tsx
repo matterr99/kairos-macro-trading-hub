@@ -1115,7 +1115,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           if (!clean.includes("yoy") && (clean.includes("average hourly earnings") || clean.includes("ingresos medios por hora"))) return i;
         }
         if (iname.includes("core pce")) {
-          if (!clean.includes("yoy") && (clean.includes("core pce price index") || clean.includes("core pce"))) return i;
+          if (!clean.includes("yoy") && !clean.includes("qoq") && (clean.includes("core pce price index") || clean.includes("core pce"))) return i;
         }
         if (iname === "cpi mom") {
           if (!clean.includes("core") && !clean.includes("subyacente") && !clean.includes("yoy") && !clean.includes("anual") &&
@@ -1140,40 +1140,41 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       // EUR Indicators (Normalized ±20)
       if (targetCurr === "EUR") {
         const isEurozoneWide = clean.includes("eurozone") || clean.includes("euro zone") || clean.includes("zona euro") || /\bea\b/.test(clean) || /\bemu\b/.test(clean) || ctry === 'eu' || ctry === 'eur' || ctry === 'eurozone' || ctry === 'zona euro';
+        const isGermany = clean.includes("german") || clean.includes("germany") || clean.includes("alemania") || ctry === 'de' || ctry === 'ger';
         const isOtherCountry = clean.includes("spanish") || clean.includes("spain") || clean.includes("españa") || clean.includes("french") || clean.includes("france") || clean.includes("francia") || clean.includes("italian") || clean.includes("italy") || clean.includes("italia") || ctry === 'es' || ctry === 'fr' || ctry === 'it';
 
         if (iname === "cpi mom") {
-          if (!isOtherCountry && !clean.includes("german") && !clean.includes("core") && !clean.includes("yoy") &&
+          if (!isOtherCountry && !isGermany && !clean.includes("core") && !clean.includes("yoy") &&
               (clean === "cpi (mom)" || clean.startsWith("cpi (mom)") || clean.includes("eurozone cpi (mom)") || clean.includes("hicp (mom)"))) return i;
         }
         if (iname === "hcob mfg pmi") {
-          if (!isOtherCountry && !clean.includes("german") && !clean.includes("final") &&
+          if (!isOtherCountry && !isGermany && !clean.includes("final") &&
               (clean.includes("eurozone manufacturing") || (clean.includes("hcob eurozone") && clean.includes("manufacturing")) || (clean.includes("manufacturing pmi") && isEurozoneWide))) return i;
         }
         if (iname === "hcob services pmi") {
-          if (!isOtherCountry && !clean.includes("german") && !clean.includes("final") &&
+          if (!isOtherCountry && !isGermany && !clean.includes("final") &&
               (clean.includes("eurozone services") || (clean.includes("hcob eurozone") && clean.includes("services")) || (clean.includes("services pmi") && isEurozoneWide))) return i;
         }
         if (iname === "unemployment rate") {
-          if (!isOtherCountry && !clean.includes("german") && !clean.includes("change") &&
+          if (!isOtherCountry && !isGermany && !clean.includes("change") &&
               (clean === "unemployment rate" || clean.startsWith("unemployment rate (") || clean.includes("eurozone unemployment rate"))) return i;
         }
         if (iname.includes("wage growth")) {
           if (clean.includes("wages") || clean.includes("negotiated wages") || clean.includes("salarios") || clean.includes("labor cost")) return i;
         }
         if (iname === "retail sales mom") {
-          if (!isOtherCountry && !clean.includes("yoy") &&
-              (clean === "retail sales (mom)" || clean.startsWith("retail sales (mom)") || clean.includes("german retail sales (mom)"))) return i;
+          if (!isOtherCountry && !isGermany && !clean.includes("yoy") &&
+              (clean === "retail sales (mom)" || clean.startsWith("retail sales (mom)"))) return i;
         }
         if (iname.includes("zew")) {
           if (clean.includes("zew economic sentiment") || clean.includes("zew")) return i;
         }
         if (iname === "industrial production mom") {
-          if (!isOtherCountry && !clean.includes("yoy") &&
-              (clean.includes("industrial production (mom)") || clean.includes("german industrial production (mom)"))) return i;
+          if (!isOtherCountry && !isGermany && !clean.includes("yoy") &&
+              clean.includes("industrial production (mom)")) return i;
         }
         if (iname === "consumer confidence") {
-          if (!isOtherCountry && !clean.includes("german") &&
+          if (!isOtherCountry && !isGermany &&
               (clean === "consumer confidence" || clean.startsWith("consumer confidence (") || clean.includes("eurozone consumer confidence"))) return i;
         }
         if (iname === "ifo business climate") {
@@ -1189,7 +1190,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname === "s&p services pmi" && clean.includes("services pmi") && !clean.includes("final")) return i;
         if (iname === "unemployment rate" && (clean === "unemployment rate" || clean.startsWith("unemployment rate ("))) return i;
         if (iname.includes("claimant count") && clean.includes("claimant count")) return i;
-        if (iname === "retail sales mom" && !clean.includes("core") && !clean.includes("ex") && !clean.includes("yoy") && (clean === "retail sales (mom)" || clean.startsWith("retail sales (mom)"))) return i;
+        if (iname === "retail sales mom" && !clean.includes("core") && !clean.includes("ex") && !clean.includes("yoy") && !clean.includes("brc") && (clean === "retail sales (mom)" || clean.startsWith("retail sales (mom)"))) return i;
         if (iname.includes("labor productivity") && (clean.includes("labour productivity") || clean.includes("labor productivity") || clean.includes("productividad"))) return i;
         if (iname === "gfk consumer confidence" && (clean.includes("gfk consumer confidence") || clean.includes("gfk"))) return i;
       }
@@ -1201,9 +1202,9 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname.includes("tankan") && clean.includes("tankan") && !clean.includes("non-manufacturing") && !clean.includes("non-mfg") && !clean.includes("outlook") && !clean.includes("capex") && !clean.includes("all big")) return i;
         if (iname === "jibun mfg pmi" && clean.includes("manufacturing pmi")) return i;
         if (iname === "jibun services pmi" && (clean.includes("services pmi") || clean.includes("manufacturing & services pmi"))) return i;
-        if (iname.includes("ppi") && !clean.includes("yoy") && (clean.includes("ppi") || clean.includes("cgpi") || clean.includes("producer price"))) return i;
+        if (iname.includes("ppi") && !clean.includes("yoy") && !clean.includes("services") && !clean.includes("sppi") && (clean.includes("ppi") || clean.includes("cgpi") || clean.includes("producer price"))) return i;
         if (iname.includes("household spending") && !clean.includes("large") && !clean.includes("yoy") && (clean.includes("household spending") || clean.includes("retail sales (mom)") || clean.includes("retail sales"))) return i;
-        if (iname === "trade balance" && (clean.includes("trade balance") || clean.includes("balanza comercial"))) return i;
+        if (iname === "trade balance" && !clean.includes("adjusted") && (clean.includes("trade balance") || clean.includes("balanza comercial"))) return i;
         if (iname === "unemployment rate" && (clean === "unemployment rate" || clean.startsWith("unemployment rate ("))) return i;
         if (iname === "consumer confidence" && (clean.includes("household confidence") || clean.includes("consumer survey") || clean.includes("consumer confidence"))) return i;
       }
@@ -1213,12 +1214,12 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname.includes("trimmed mean") && (clean.includes("trimmed mean cpi") || clean.includes("cpi indicator") || clean.includes("monthly cpi") || clean.includes("cpi (qoq)"))) return i;
         if (iname === "employment change" && (clean === "employment change" || clean.startsWith("employment change ("))) return i;
         if (iname === "unemployment rate" && (clean === "unemployment rate" || clean.startsWith("unemployment rate ("))) return i;
-        if (iname.includes("wage price index") && (clean.includes("wage price index") || clean.includes("wpi"))) return i;
+        if (iname.includes("wage price index") && !clean.includes("qoq") && (clean.includes("wage price index") || clean.includes("wpi"))) return i;
         if (iname.includes("retail sales") && !clean.includes("yoy") && !clean.includes("qoq") && (clean.includes("retail sales") || clean.includes("household spending"))) return i;
         if (iname === "trade balance" && (clean.includes("trade balance") || clean.includes("balanza comercial"))) return i;
         if (iname.includes("china mfg pmi") && (clean.includes("china") || clean.includes("caixin") || ctry === 'cn' || ctry === 'cnh' || ctry === 'cny') && clean.includes("manufacturing pmi") && !clean.includes("non-manufacturing")) return i;
         if (iname === "judo mfg pmi" && clean.includes("manufacturing pmi") && !clean.includes("china") && !clean.includes("caixin")) return i;
-        if (iname === "judo services pmi" && (clean.includes("services pmi") || clean.includes("manufacturing & services pmi"))) return i;
+        if (iname === "judo services pmi" && (clean.includes("services pmi") || clean.includes("manufacturing & services pmi")) && !clean.includes("china") && !clean.includes("caixin")) return i;
         if (iname === "nab business confidence" && clean.includes("nab business confidence")) return i;
         if (iname.includes("westpac") && (clean.includes("westpac consumer sentiment") || clean.includes("westpac sentiment"))) return i;
       }
@@ -1259,7 +1260,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname === "procure mfg pmi" && clean.includes("manufacturing pmi")) return i;
         if (iname.includes("kof") && clean.includes("kof")) return i;
         if (iname === "ppi mom" && !clean.includes("yoy") && (clean.includes("ppi") || clean.includes("producer"))) return i;
-        if (iname === "gdp qoq" && (clean.includes("gdp (qoq)") || clean.includes("gdp"))) return i;
+        if (iname === "gdp qoq" && !clean.includes("yoy") && (clean.includes("gdp (qoq)") || clean.includes("gdp"))) return i;
         if (iname.includes("real retail sales") && (clean.includes("retail sales"))) return i;
         if (iname === "unemployment rate" && clean.includes("unemployment rate") && !clean.includes("change")) return i;
       }
