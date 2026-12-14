@@ -7,7 +7,7 @@ import { G10_CENTRAL_BANK_CONFIGS } from '../utils/centralBankUtils';
 import { readStoredValuationTotals } from '../utils/valuationScoring';
 import { CB_LIVE_RATES_CACHE_KEY } from '../hooks/useCentralBankRates';
 import { INTERMARKET_CACHE_KEY } from '../hooks/useIntermarketData';
-import { CalendarWeekScope, readCurrencyCalendarEvents } from '../utils/calendarToQuantDesk';
+import { CalendarWeekScope, readCurrencyCalendarEvents, localizeCalendarNote } from '../utils/calendarToQuantDesk';
 
 interface QuantDeskProps {
   onReturnToHub: () => void;
@@ -170,7 +170,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
             id: `b_${idx}_${Date.now()}`,
             type: e.type || 'none',
             bias: e.bias || 'none',
-            note: e.note || ''
+            note: localizeCalendarNote(e.note || '', language)
           }));
           hasSavedBaseEvents = mappedBase.some((e) => e.type !== 'none' || e.bias !== 'none' || Boolean(e.note));
           setBaseEvents(mappedBase);
@@ -180,7 +180,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
             id: `q_${idx}_${Date.now()}`,
             type: e.type || 'none',
             bias: e.bias || 'none',
-            note: e.note || ''
+            note: localizeCalendarNote(e.note || '', language)
           }));
           hasSavedQuoteEvents = mappedQuote.some((e) => e.type !== 'none' || e.bias !== 'none' || Boolean(e.note));
           setQuoteEvents(mappedQuote);
@@ -200,6 +200,29 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       setHasHydrated(true);
     }
   }, []);
+
+  // Re-localize Calendar-synced event notes when language toggles (EN <-> ES)
+  useEffect(() => {
+    if (!hasHydrated) return;
+    setBaseEvents((prev) => {
+      let changed = false;
+      const next = prev.map((e) => {
+        const localized = localizeCalendarNote(e.note, language);
+        if (localized !== e.note) changed = true;
+        return localized !== e.note ? { ...e, note: localized } : e;
+      });
+      return changed ? next : prev;
+    });
+    setQuoteEvents((prev) => {
+      let changed = false;
+      const next = prev.map((e) => {
+        const localized = localizeCalendarNote(e.note, language);
+        if (localized !== e.note) changed = true;
+        return localized !== e.note ? { ...e, note: localized } : e;
+      });
+      return changed ? next : prev;
+    });
+  }, [language, hasHydrated]);
 
   // Save to localStorage whenever state changes (only after initial hydration and non-default edits)
   useEffect(() => {

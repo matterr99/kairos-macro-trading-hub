@@ -184,7 +184,8 @@ function cleanEventLabel(rawLabel: string, ccy: string): string {
 function findActualForecastSnippet(
   daysData: Record<string, RawCalendarEvent[]> | undefined,
   ccy: string,
-  summaryText: string
+  summaryText: string,
+  isEs: boolean
 ): string {
   if (!daysData || !summaryText) return '';
   const summaryNorm = normalizeLabel(summaryText);
@@ -202,10 +203,43 @@ function findActualForecastSnippet(
     const fcst = String(ev.forecast ?? '').trim();
     const isEmptyVal = (v: string) => !v || v === '—' || v === '-' || v === '--';
     if (!isEmptyVal(act)) {
-      return !isEmptyVal(fcst) ? ` (Act: ${act} | Fcst: ${fcst})` : ` (Act: ${act})`;
+      const fcstLabel = isEs ? 'Prev' : 'Fcst';
+      return !isEmptyVal(fcst) ? ` (Act: ${act} | ${fcstLabel}: ${fcst})` : ` (Act: ${act})`;
     }
   }
   return '';
+}
+
+export function localizeCalendarNote(note: string, language: Language): string {
+  if (!note) return note;
+  const match = note.match(/^\[(Prev|Ant|Curr|Act)\]\s*(.*)$/i);
+  if (!match) return note;
+
+  const isEs = language === 'es';
+  const rawTag = match[1].toLowerCase();
+  const isPrev = rawTag === 'prev' || rawTag === 'ant';
+  const nextPrefix = isPrev ? (isEs ? '[Ant]' : '[Prev]') : (isEs ? '[Act]' : '[Curr]');
+  const rest = match[2] || '';
+
+  // Preserve trailing (Act: ... | Fcst/Prev: ...) reading snippet if present
+  const snippetMatch = rest.match(/^(.*?)(\s*\(Act:[^)]*\))$/);
+  const body = snippetMatch ? snippetMatch[1] : rest;
+  let snippet = snippetMatch ? snippetMatch[2] : '';
+
+  if (snippet) {
+    snippet = isEs
+      ? snippet.replace(/\|\s*Fcst:/g, '| Prev:')
+      : snippet.replace(/\|\s*Prev:/g, '| Fcst:');
+  }
+
+  const localizedBody = isEs
+    ? body
+        .split(' / ')
+        .map((part) => translateMacroEvent(part.trim(), 'es'))
+        .join(' / ')
+    : body;
+
+  return `${nextPrefix} ${localizedBody}${snippet}`;
 }
 
 function splitScoreIntoChunks(score: number): number[] {
@@ -318,7 +352,7 @@ export function readCurrencyCalendarEvents(
       const localized = cleaned
         ? translateMacroEvent(cleaned, language)
         : (isEs ? 'Evento Evaluado' : 'Evaluated Event');
-      const readingSnippet = findActualForecastSnippet(parsed?.daysData, ccy, cleaned || rawLabel);
+      const readingSnippet = findActualForecastSnippet(parsed?.daysData, ccy, cleaned || rawLabel, isEs);
       const prefix = isEs ? '[Act]' : '[Curr]';
       currScore += entry.score;
       events.push({
