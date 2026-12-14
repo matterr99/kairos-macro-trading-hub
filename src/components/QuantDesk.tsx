@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { FileText, Download, Upload, RotateCcw, Sparkles } from 'lucide-react';
+import { FileText, Download, Upload, RotateCcw, Sparkles, RefreshCw } from 'lucide-react';
 import { Language } from '../types';
 import { ToolHeader } from './ToolHeader';
 import { ToolGuide } from './ToolGuide';
@@ -7,6 +7,7 @@ import { G10_CENTRAL_BANK_CONFIGS } from '../utils/centralBankUtils';
 import { readStoredValuationTotals } from '../utils/valuationScoring';
 import { CB_LIVE_RATES_CACHE_KEY } from '../hooks/useCentralBankRates';
 import { INTERMARKET_CACHE_KEY } from '../hooks/useIntermarketData';
+import { CalendarWeekScope, readCurrencyCalendarEvents } from '../utils/calendarToQuantDesk';
 
 interface QuantDeskProps {
   onReturnToHub: () => void;
@@ -32,6 +33,10 @@ const G10_CURRENCIES = ['EUR', 'USD', 'GBP', 'AUD', 'NZD', 'CAD', 'CHF', 'JPY'];
 export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   const isEs = language === 'es';
   const [autoFillNotice, setAutoFillNotice] = useState<string | null>(null);
+  const [calendarScope, setCalendarScope] = useState<CalendarWeekScope>('both');
+  const [calendarSyncNotice, setCalendarSyncNotice] = useState<string | null>(null);
+  const autoFillTimerRef = useRef<number | null>(null);
+  const calendarNoticeTimerRef = useRef<number | null>(null);
 
   const [baseCurrency, setBaseCurrency] = useState<string>('EUR');
   const [quoteCurrency, setQuoteCurrency] = useState<string>('AUD');
@@ -75,15 +80,71 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   const [hasHydrated, setHasHydrated] = useState<boolean>(false);
   const hasPersistedDataRef = useRef<boolean>(false);
 
+  const showAutoFillNotice = (msg: string) => {
+    if (autoFillTimerRef.current !== null) window.clearTimeout(autoFillTimerRef.current);
+    setAutoFillNotice(msg);
+    autoFillTimerRef.current = window.setTimeout(() => {
+      setAutoFillNotice(null);
+      autoFillTimerRef.current = null;
+    }, 4000);
+  };
+
+  const showCalendarSyncNotice = (msg: string) => {
+    if (calendarNoticeTimerRef.current !== null) window.clearTimeout(calendarNoticeTimerRef.current);
+    setCalendarSyncNotice(msg);
+    calendarNoticeTimerRef.current = window.setTimeout(() => {
+      setCalendarSyncNotice(null);
+      calendarNoticeTimerRef.current = null;
+    }, 4000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (autoFillTimerRef.current !== null) window.clearTimeout(autoFillTimerRef.current);
+      if (calendarNoticeTimerRef.current !== null) window.clearTimeout(calendarNoticeTimerRef.current);
+    };
+  }, []);
+
+  const buildEventRowsFromCalendar = (ccy: string, scope: CalendarWeekScope, prefix: 'b' | 'q') => {
+    const summary = readCurrencyCalendarEvents(ccy, scope, language);
+    const ts = Date.now();
+    const rows: EventRow[] =
+      summary.events.length > 0
+        ? summary.events.map((ev, idx) => ({
+            id: `${prefix}_cal_${idx}_${ts}_${Math.random().toString(36).slice(2, 6)}`,
+            type: ev.type,
+            bias: ev.bias,
+            note: ev.note
+          }))
+        : [{ id: `${prefix}_${ts}_${Math.random().toString(36).slice(2, 6)}`, type: 'none', bias: 'none', note: '' }];
+    return { rows, summary };
+  };
+
   // Load from localStorage on mount
   useEffect(() => {
+    let resolvedBase = 'EUR';
+    let resolvedQuote = 'AUD';
+    let resolvedScope: CalendarWeekScope = 'both';
+    let hasSavedBaseEvents = false;
+    let hasSavedQuoteEvents = false;
+
     try {
       const saved = localStorage.getItem('kairos_sentiment_definer_data');
       if (saved) {
         hasPersistedDataRef.current = true;
         const data = JSON.parse(saved);
-        if (data.baseCurrency) setBaseCurrency(data.baseCurrency);
-        if (data.quoteCurrency) setQuoteCurrency(data.quoteCurrency);
+        if (data.baseCurrency) {
+          resolvedBase = data.baseCurrency;
+          setBaseCurrency(data.baseCurrency);
+        }
+        if (data.quoteCurrency) {
+          resolvedQuote = data.quoteCurrency;
+          setQuoteCurrency(data.quoteCurrency);
+        }
+        if (data.calendarScope === 'current' || data.calendarScope === 'previous' || data.calendarScope === 'both') {
+          resolvedScope = data.calendarScope;
+          setCalendarScope(data.calendarScope);
+        }
         if (data.noteCB !== undefined) setNoteCB(data.noteCB);
         if (data.noteGeo !== undefined) setNoteGeo(data.noteGeo);
         if (data.p4Vix !== undefined) setP4Vix(data.p4Vix);
@@ -105,25 +166,37 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
           });
         }
         if (Array.isArray(data.baseEvents) && data.baseEvents.length > 0) {
-          setBaseEvents(data.baseEvents.map((e: any, idx: number) => ({
+          const mappedBase: EventRow[] = data.baseEvents.map((e: any, idx: number) => ({
             id: `b_${idx}_${Date.now()}`,
             type: e.type || 'none',
             bias: e.bias || 'none',
             note: e.note || ''
-          })));
+          }));
+          hasSavedBaseEvents = mappedBase.some((e) => e.type !== 'none' || e.bias !== 'none' || Boolean(e.note));
+          setBaseEvents(mappedBase);
         }
         if (Array.isArray(data.quoteEvents) && data.quoteEvents.length > 0) {
-          setQuoteEvents(data.quoteEvents.map((e: any, idx: number) => ({
+          const mappedQuote: EventRow[] = data.quoteEvents.map((e: any, idx: number) => ({
             id: `q_${idx}_${Date.now()}`,
             type: e.type || 'none',
             bias: e.bias || 'none',
             note: e.note || ''
-          })));
+          }));
+          hasSavedQuoteEvents = mappedQuote.some((e) => e.type !== 'none' || e.bias !== 'none' || Boolean(e.note));
+          setQuoteEvents(mappedQuote);
         }
       }
     } catch (e) {
       console.error('Failed to parse saved Quant Desk state', e);
     } finally {
+      if (!hasSavedBaseEvents) {
+        const { rows, summary } = buildEventRowsFromCalendar(resolvedBase, resolvedScope, 'b');
+        if (summary.events.length > 0) setBaseEvents(rows);
+      }
+      if (!hasSavedQuoteEvents) {
+        const { rows, summary } = buildEventRowsFromCalendar(resolvedQuote, resolvedScope, 'q');
+        if (summary.events.length > 0) setQuoteEvents(rows);
+      }
       setHasHydrated(true);
     }
   }, []);
@@ -134,6 +207,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     const isDefaultState =
       baseCurrency === 'EUR' &&
       quoteCurrency === 'AUD' &&
+      calendarScope === 'both' &&
       !noteCB &&
       !noteGeo &&
       !p4Vix &&
@@ -159,6 +233,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     const data = {
       baseCurrency,
       quoteCurrency,
+      calendarScope,
       noteCB,
       noteGeo,
       p4Vix,
@@ -178,10 +253,11 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     } catch {
       // ignore
     }
-  }, [hasHydrated, baseCurrency, quoteCurrency, noteCB, noteGeo, p4Vix, p4Oil, p4Gold, p4Notes, p5Notes, executionModel, accountMode, preTradeChecks, pillars, baseEvents, quoteEvents]);
+  }, [hasHydrated, baseCurrency, quoteCurrency, calendarScope, noteCB, noteGeo, p4Vix, p4Oil, p4Gold, p4Notes, p5Notes, executionModel, accountMode, preTradeChecks, pillars, baseEvents, quoteEvents]);
 
   // Mathematical Score Calculation (Aligned with Finanstrading Course Rules: 3-or-1, CB King, Contradiction Veto)
-  let netWeight = 0;
+  let baseScore = 0;
+  let quoteScore = 0;
   let activeEventsCount = 0;
   let hasGeopolitics = false;
   let hasMajorCatalyst = false;
@@ -236,20 +312,22 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   baseEvents.forEach(evt => {
     if (evt.type === 'Geopolitics' && evt.bias !== 'none') hasGeopolitics = true;
     if ((evt.bias === 'very_bullish' || evt.bias === 'very_bearish') && isMajorType(evt.type)) hasMajorCatalyst = true;
-    if (evt.bias === 'very_bullish') { netWeight += 2; activeEventsCount++; }
-    else if (evt.bias === 'bullish') { netWeight += 1; activeEventsCount++; }
-    else if (evt.bias === 'bearish') { netWeight -= 1; activeEventsCount++; }
-    else if (evt.bias === 'very_bearish') { netWeight -= 2; activeEventsCount++; }
+    if (evt.bias === 'very_bullish') { baseScore += 2; activeEventsCount++; }
+    else if (evt.bias === 'bullish') { baseScore += 1; activeEventsCount++; }
+    else if (evt.bias === 'bearish') { baseScore -= 1; activeEventsCount++; }
+    else if (evt.bias === 'very_bearish') { baseScore -= 2; activeEventsCount++; }
   });
 
   quoteEvents.forEach(evt => {
     if (evt.type === 'Geopolitics' && evt.bias !== 'none') hasGeopolitics = true;
     if ((evt.bias === 'very_bullish' || evt.bias === 'very_bearish') && isMajorType(evt.type)) hasMajorCatalyst = true;
-    if (evt.bias === 'very_bullish') { netWeight -= 2; activeEventsCount++; }
-    else if (evt.bias === 'bullish') { netWeight -= 1; activeEventsCount++; }
-    else if (evt.bias === 'bearish') { netWeight += 1; activeEventsCount++; }
-    else if (evt.bias === 'very_bearish') { netWeight += 2; activeEventsCount++; }
+    if (evt.bias === 'very_bullish') { quoteScore += 2; activeEventsCount++; }
+    else if (evt.bias === 'bullish') { quoteScore += 1; activeEventsCount++; }
+    else if (evt.bias === 'bearish') { quoteScore -= 1; activeEventsCount++; }
+    else if (evt.bias === 'very_bearish') { quoteScore -= 2; activeEventsCount++; }
   });
+
+  const netWeight = baseScore - quoteScore;
 
   const step1Direction = netWeight > 0 ? 'buy' : netWeight < 0 ? 'sell' : 'none';
   const oppositeDirection = step1Direction === 'buy' ? 'sell' : step1Direction === 'sell' ? 'buy' : 'none';
@@ -373,20 +451,105 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     setPillars(prev => ({ ...prev, [pKey]: val }));
   };
 
+  const formatSignedScore = (val: number) => (val > 0 ? `+${val}` : `${val}`);
+
+  const handleSelectBaseCurrency = (next: string) => {
+    if (next === quoteCurrency) {
+      handleSwapCurrencies();
+      return;
+    }
+    setBaseCurrency(next);
+    const { rows, summary } = buildEventRowsFromCalendar(next, calendarScope, 'b');
+    setBaseEvents(rows);
+    const msg =
+      summary.events.length > 0
+        ? isEs
+          ? `${next}: ${summary.events.length} evento(s) del Calendario (${formatSignedScore(summary.totalScore)})`
+          : `${next}: ${summary.events.length} event(s) from Calendar (${formatSignedScore(summary.totalScore)})`
+        : isEs
+        ? `${next}: sin eventos puntuados en el Calendario`
+        : `${next}: no scored Calendar events`;
+    showCalendarSyncNotice(msg);
+  };
+
+  const handleSelectQuoteCurrency = (next: string) => {
+    if (next === baseCurrency) {
+      handleSwapCurrencies();
+      return;
+    }
+    setQuoteCurrency(next);
+    const { rows, summary } = buildEventRowsFromCalendar(next, calendarScope, 'q');
+    setQuoteEvents(rows);
+    const msg =
+      summary.events.length > 0
+        ? isEs
+          ? `${next}: ${summary.events.length} evento(s) del Calendario (${formatSignedScore(summary.totalScore)})`
+          : `${next}: ${summary.events.length} event(s) from Calendar (${formatSignedScore(summary.totalScore)})`
+        : isEs
+        ? `${next}: sin eventos puntuados en el Calendario`
+        : `${next}: no scored Calendar events`;
+    showCalendarSyncNotice(msg);
+  };
+
+  const syncBothLegsFromCalendar = (scope: CalendarWeekScope, baseCcy = baseCurrency, quoteCcy = quoteCurrency) => {
+    const baseRes = buildEventRowsFromCalendar(baseCcy, scope, 'b');
+    const quoteRes = buildEventRowsFromCalendar(quoteCcy, scope, 'q');
+    setBaseEvents(baseRes.rows);
+    setQuoteEvents(quoteRes.rows);
+    return { baseSummary: baseRes.summary, quoteSummary: quoteRes.summary };
+  };
+
+  const handleCalendarScopeChange = (nextScope: CalendarWeekScope) => {
+    setCalendarScope(nextScope);
+    const { baseSummary, quoteSummary } = syncBothLegsFromCalendar(nextScope);
+    const totalCount = baseSummary.events.length + quoteSummary.events.length;
+    const msg =
+      totalCount > 0
+        ? isEs
+          ? `Calendario: ${baseCurrency} (${formatSignedScore(baseSummary.totalScore)}) · ${quoteCurrency} (${formatSignedScore(quoteSummary.totalScore)})`
+          : `Calendar: ${baseCurrency} (${formatSignedScore(baseSummary.totalScore)}) · ${quoteCurrency} (${formatSignedScore(quoteSummary.totalScore)})`
+        : isEs
+        ? 'Sin eventos puntuados para este par en el filtro seleccionado.'
+        : 'No scored Calendar events for this pair in selected scope.';
+    showCalendarSyncNotice(msg);
+  };
+
+  const handleSyncCalendarEvents = () => {
+    const { baseSummary, quoteSummary } = syncBothLegsFromCalendar(calendarScope);
+    const totalCount = baseSummary.events.length + quoteSummary.events.length;
+    const msg =
+      totalCount > 0
+        ? isEs
+          ? `Sincronizado: ${baseCurrency} (${formatSignedScore(baseSummary.totalScore)}) · ${quoteCurrency} (${formatSignedScore(quoteSummary.totalScore)})`
+          : `Synced: ${baseCurrency} (${formatSignedScore(baseSummary.totalScore)}) · ${quoteCurrency} (${formatSignedScore(quoteSummary.totalScore)})`
+        : isEs
+        ? 'No se encontraron eventos puntuados en el Calendario.'
+        : 'No scored Calendar events found.';
+    showCalendarSyncNotice(msg);
+  };
+
   const handleAutoFillFromHub = () => {
     const filled: string[] = [];
+
+    // 0. Calendar Filter (Point 1) — sync Base & Quote events for active week scope
+    const { baseSummary, quoteSummary } = syncBothLegsFromCalendar(calendarScope);
+    if (baseSummary.events.length > 0 || quoteSummary.events.length > 0) {
+      filled.push(
+        `P1 Cal (${baseCurrency} ${formatSignedScore(baseSummary.totalScore)} vs ${quoteCurrency} ${formatSignedScore(quoteSummary.totalScore)})`
+      );
+    }
 
     // 1. Valuation Tool (Pillar 3) — computed dynamically from saved indicators
     const totals = readStoredValuationTotals();
     if (Object.keys(totals).length > 0) {
-      const baseScore = totals[baseCurrency] ?? 0;
-      const quoteScore = totals[quoteCurrency] ?? 0;
-      const diff = baseScore - quoteScore;
+      const baseValScore = totals[baseCurrency] ?? 0;
+      const quoteValScore = totals[quoteCurrency] ?? 0;
+      const diff = baseValScore - quoteValScore;
       const p3Next: 'buy' | 'sell' | 'neutral' =
         diff >= 2 ? 'buy' : diff <= -2 ? 'sell' : 'neutral';
       setPillars((prev) => ({ ...prev, p3: p3Next }));
       filled.push(
-        `P3 Val (${baseCurrency} ${baseScore.toFixed(1)} vs ${quoteCurrency} ${quoteScore.toFixed(1)})`
+        `P3 Val (${baseCurrency} ${baseValScore.toFixed(1)} vs ${quoteCurrency} ${quoteValScore.toFixed(1)})`
       );
     }
 
@@ -438,10 +601,9 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
           ? `Importado: ${filled.join(' · ')}`
           : `Auto-filled: ${filled.join(' · ')}`
         : isEs
-        ? 'No se encontraron datos guardados en Valoración/CB todavía.'
-        : 'No saved Valuation/CB data found yet.';
-    setAutoFillNotice(msg);
-    setTimeout(() => setAutoFillNotice(null), 4000);
+        ? 'No se encontraron datos guardados en Calendario/Valoración/CB todavía.'
+        : 'No saved Calendar/Valuation/CB data found yet.';
+    showAutoFillNotice(msg);
   };
 
   const handleSwapCurrencies = () => {
@@ -467,6 +629,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       localStorage.removeItem('kairos_sentiment_definer_data');
       setBaseCurrency('EUR');
       setQuoteCurrency('AUD');
+      setCalendarScope('both');
       setBaseEvents([{ id: `b_${Date.now()}`, type: 'none', bias: 'none', note: '' }]);
       setQuoteEvents([{ id: `q_${Date.now()}`, type: 'none', bias: 'none', note: '' }]);
       setPillars({ p2: 'neutral', p3: 'neutral', p4: 'neutral', p5: 'neutral' });
@@ -727,14 +890,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                     </span>
                     <select 
                       value={baseCurrency} 
-                      onChange={(e) => {
-                        const next = e.target.value;
-                        if (next === quoteCurrency) {
-                          handleSwapCurrencies();
-                        } else {
-                          setBaseCurrency(next);
-                        }
-                      }} 
+                      onChange={(e) => handleSelectBaseCurrency(e.target.value)} 
                       className="bg-transparent text-xl font-black text-[var(--ink)] hover:text-[var(--accent)] transition font-mono focus:outline-none cursor-pointer"
                     >
                       {G10_CURRENCIES.map(c => <option key={c} value={c} className="bg-[var(--surface)]">{c}</option>)}
@@ -757,14 +913,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                     </span>
                     <select 
                       value={quoteCurrency} 
-                      onChange={(e) => {
-                        const next = e.target.value;
-                        if (next === baseCurrency) {
-                          handleSwapCurrencies();
-                        } else {
-                          setQuoteCurrency(next);
-                        }
-                      }} 
+                      onChange={(e) => handleSelectQuoteCurrency(e.target.value)} 
                       className="bg-transparent text-xl font-black text-[var(--ink)] hover:text-[var(--accent)] transition font-mono focus:outline-none cursor-pointer"
                     >
                       {G10_CURRENCIES.map(c => <option key={c} value={c} className="bg-[var(--surface)]">{c}</option>)}
@@ -908,7 +1057,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               
               <div className="bg-[var(--surface)] rounded-sm border border-[var(--line)] p-5 sm:p-6 shadow-2xl space-y-5">
                 
-                <div className="flex justify-between items-center border-b border-[var(--line)] pb-3 font-mono">
+                <div className="flex flex-wrap justify-between items-center gap-3 border-b border-[var(--line)] pb-3 font-mono">
                   <div>
                     <span className="text-[var(--accent)] font-bold text-[10px] tracking-widest uppercase block">
                       // {isEs ? 'PUNTO 1: NOTICIAS Y CATALIZADORES' : 'POINT 1: NEWS & CATALYSTS'}
@@ -917,19 +1066,67 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       {isEs ? 'Calendario Económico y Noticias' : 'Economic Calendar & News'}
                     </h3>
                   </div>
-                  <span className="text-[10px] text-[var(--ink-muted)] bg-[var(--bg)] border border-[var(--line)] px-2 py-1 rounded-sm">
-                    {isEs ? 'Eventos Tier-1' : 'Tier-1 Events'}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center bg-[var(--bg)] border border-[var(--line)] rounded-sm p-0.5">
+                      {(
+                        [
+                          { id: 'previous', en: 'Previous', es: 'Anterior' },
+                          { id: 'current', en: 'Current', es: 'Actual' },
+                          { id: 'both', en: 'Both', es: 'Ambas' }
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleCalendarScopeChange(opt.id)}
+                          className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-[2px] transition cursor-pointer ${
+                            calendarScope === opt.id
+                              ? 'bg-[var(--accent)]/20 text-[var(--accent)] border border-[var(--accent)]/40'
+                              : 'text-[var(--ink-muted)] hover:text-[var(--ink)] border border-transparent'
+                          }`}
+                        >
+                          {isEs ? opt.es : opt.en}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSyncCalendarEvents}
+                      title={isEs ? 'Sincronizar eventos desde el Calendario' : 'Sync events from Calendar'}
+                      className="px-2 py-1.5 rounded-sm bg-[var(--bg)] hover:bg-[var(--accent)]/15 border border-[var(--line)] hover:border-[var(--accent)]/40 text-[var(--ink-muted)] hover:text-[var(--accent)] text-[10px] font-bold uppercase tracking-wider transition cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <RefreshCw size={11} />
+                      <span>{isEs ? 'Sync' : 'Sync'}</span>
+                    </button>
+                  </div>
                 </div>
+                {calendarSyncNotice && (
+                  <div className="text-[11px] font-mono text-[#10B981] bg-emerald-950/20 border border-emerald-800/40 px-3 py-1.5 rounded-sm">
+                    {calendarSyncNotice}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   
                   {/* BASE CURRENCY EVENTS PANEL */}
                   <div className="bg-[var(--bg)] p-4 rounded-sm border border-[var(--line)] space-y-3 font-mono">
-                    <div className="flex justify-between items-center border-b border-[var(--line)] pb-2">
-                      <span className="text-xs font-bold text-[var(--accent)] uppercase">
-                        {isEs ? `Eventos ${baseCurrency} (Base)` : `${baseCurrency} Events (Base)`}
-                      </span>
+                    <div className="flex justify-between items-center border-b border-[var(--line)] pb-2 gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xs font-bold text-[var(--accent)] uppercase truncate">
+                          {isEs ? `Eventos ${baseCurrency} (Base)` : `${baseCurrency} Events (Base)`}
+                        </span>
+                        <span
+                          className={`text-[10px] font-black px-1.5 py-0.5 rounded-[2px] border shrink-0 ${
+                            baseScore > 0
+                              ? 'bg-emerald-950/30 border-emerald-700/50 text-emerald-400'
+                              : baseScore < 0
+                              ? 'bg-rose-950/30 border-rose-700/50 text-rose-400'
+                              : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-muted)]'
+                          }`}
+                        >
+                          {formatSignedScore(baseScore)}
+                        </span>
+                      </div>
                       <button 
                         type="button" 
                         onClick={addBaseEvent} 
@@ -993,10 +1190,23 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
 
                   {/* QUOTE CURRENCY EVENTS PANEL */}
                   <div className="bg-[var(--bg)] p-4 rounded-sm border border-[var(--line)] space-y-3 font-mono">
-                    <div className="flex justify-between items-center border-b border-[var(--line)] pb-2">
-                      <span className="text-xs font-bold text-[var(--accent)] uppercase">
-                        {isEs ? `Eventos ${quoteCurrency} (Cotizada)` : `${quoteCurrency} Events (Quote)`}
-                      </span>
+                    <div className="flex justify-between items-center border-b border-[var(--line)] pb-2 gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xs font-bold text-[var(--accent)] uppercase truncate">
+                          {isEs ? `Eventos ${quoteCurrency} (Cotizada)` : `${quoteCurrency} Events (Quote)`}
+                        </span>
+                        <span
+                          className={`text-[10px] font-black px-1.5 py-0.5 rounded-[2px] border shrink-0 ${
+                            quoteScore > 0
+                              ? 'bg-emerald-950/30 border-emerald-700/50 text-emerald-400'
+                              : quoteScore < 0
+                              ? 'bg-rose-950/30 border-rose-700/50 text-rose-400'
+                              : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-muted)]'
+                          }`}
+                        >
+                          {formatSignedScore(quoteScore)}
+                        </span>
+                      </div>
                       <button 
                         type="button" 
                         onClick={addQuoteEvent} 
