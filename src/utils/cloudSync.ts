@@ -223,9 +223,19 @@ function hasMeaningfulValue(key: SyncedStorageKey, raw: string | null): boolean 
           parsed.matrixTotals &&
           typeof parsed.matrixTotals === 'object' &&
           Object.values(parsed.matrixTotals).some((v) => Number(v) !== 0);
+        const hasPrev =
+          parsed.matrixPrev &&
+          typeof parsed.matrixPrev === 'object' &&
+          Object.values(parsed.matrixPrev).some((v) => Number(v) !== 0);
+        const hasCategoryScores =
+          parsed.categoryScores &&
+          typeof parsed.categoryScores === 'object' &&
+          Object.values(parsed.categoryScores).some(
+            (entry) => Boolean(entry && typeof entry === 'object' && Number((entry as { score?: unknown }).score) !== 0)
+          );
         const hasNotes =
           parsed.dailyNotes && typeof parsed.dailyNotes === 'object' && Object.keys(parsed.dailyNotes).length > 0;
-        return Boolean(hasDays || hasTotals || hasNotes);
+        return Boolean(hasDays || hasTotals || hasPrev || hasCategoryScores || hasNotes);
       }
       case 'forex_dashboard_data_v3':
         return Object.values(parsed).some((arr) => Array.isArray(arr) && arr.length > 0);
@@ -239,11 +249,12 @@ function hasMeaningfulValue(key: SyncedStorageKey, raw: string | null): boolean 
         const entries = parsed.entries && typeof parsed.entries === 'object' ? Object.values(parsed.entries) : [];
         const hasEntry = entries.some((entry) => {
           if (!entry || typeof entry !== 'object') return false;
-          const e = entry as { ssiLongPct?: unknown; p5Override?: unknown; note?: unknown };
+          const e = entry as { ssiLongPct?: unknown; p5Override?: unknown; note?: unknown; reviewed?: unknown };
           return (
             typeof e.ssiLongPct === 'number' ||
             (typeof e.p5Override === 'string' && e.p5Override !== 'auto') ||
-            Boolean(String(e.note || '').trim())
+            Boolean(String(e.note || '').trim()) ||
+            Boolean(e.reviewed)
           );
         });
         return Boolean(hasFavs || hasRiskOverride || hasOilOverride || hasAudSurge || hasEntry);

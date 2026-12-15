@@ -1176,7 +1176,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
   <meta charset="utf-8" />
   <title>${title}</title>
   <style>
-    @page { size: A4; margin: 12mm; }
+    @page { size: A4; margin: 0; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #ffffff; color: #0f172a; margin: 0; padding: 20px; line-height: 1.4; }
     .report-card { max-width: 900px; margin: 0 auto; }
     h1 { font-size: 16px; margin: 0; color: #0f172a; border-bottom: 2px solid #0f172a; padding-bottom: 4px; text-transform: uppercase; letter-spacing: 0.05em; }
@@ -1186,7 +1186,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
     .matrix-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 10px; margin-bottom: 16px; }
     .matrix-title { font-weight: bold; font-size: 11px; color: #0f172a; margin-bottom: 6px; text-transform: uppercase; }
     @media print {
-      body { padding: 0; }
+      body { padding: 12mm; }
       .no-print { display: none !important; }
       .page-break { page-break-before: always; }
       * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }

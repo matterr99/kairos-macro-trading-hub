@@ -504,11 +504,11 @@ span[class*="border-"][class*="bg-"] {
     background: #ffffff !important;
     color: #0f172a !important;
     margin: 0 !important;
-    padding: 0 !important;
+    padding: 10mm 12mm !important;
   }
 
   @page {
     size: portrait;
-    margin: 10mm 12mm;
+    margin: 0;
   }
 }

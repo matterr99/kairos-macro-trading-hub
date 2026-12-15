@@ -554,11 +554,14 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   const handleAutoFillFromHub = () => {
     const filled: string[] = [];
 
-    // 0. Calendar Filter (Point 1) — sync Base & Quote events for active week scope
-    const { baseSummary, quoteSummary } = syncBothLegsFromCalendar(calendarScope);
-    if (baseSummary.events.length > 0 || quoteSummary.events.length > 0) {
+    // 0. Calendar Filter (Point 1) — only overwrite legs that actually have scored Calendar events
+    const baseCalRes = buildEventRowsFromCalendar(baseCurrency, calendarScope, 'b');
+    const quoteCalRes = buildEventRowsFromCalendar(quoteCurrency, calendarScope, 'q');
+    if (baseCalRes.summary.events.length > 0) setBaseEvents(baseCalRes.rows);
+    if (quoteCalRes.summary.events.length > 0) setQuoteEvents(quoteCalRes.rows);
+    if (baseCalRes.summary.events.length > 0 || quoteCalRes.summary.events.length > 0) {
       filled.push(
-        `P1 Cal (${baseCurrency} ${formatSignedScore(baseSummary.totalScore)} vs ${quoteCurrency} ${formatSignedScore(quoteSummary.totalScore)})`
+        `P1 Cal (${baseCurrency} ${formatSignedScore(baseCalRes.summary.totalScore)} vs ${quoteCurrency} ${formatSignedScore(quoteCalRes.summary.totalScore)})`
       );
     }
 
@@ -675,11 +678,17 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     }
   };
 
+  const getLocalDateStamp = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  };
+
   // Export Backup
   const handleExportBackup = () => {
     const data = {
       baseCurrency,
       quoteCurrency,
+      calendarScope,
       noteCB,
       noteGeo,
       p4Vix,
@@ -698,7 +707,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `kairos_sentiment_${baseCurrency}_${quoteCurrency}_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `kairos_sentiment_${baseCurrency}_${quoteCurrency}_${getLocalDateStamp()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -715,6 +724,9 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         const data = JSON.parse(event.target?.result as string);
         if (data.baseCurrency) setBaseCurrency(data.baseCurrency);
         if (data.quoteCurrency) setQuoteCurrency(data.quoteCurrency);
+        if (data.calendarScope === 'current' || data.calendarScope === 'previous' || data.calendarScope === 'both') {
+          setCalendarScope(data.calendarScope);
+        }
         if (data.noteCB !== undefined) setNoteCB(data.noteCB);
         if (data.noteGeo !== undefined) setNoteGeo(data.noteGeo);
         if (data.p4Vix !== undefined) setP4Vix(data.p4Vix);
@@ -740,7 +752,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
             id: `b_${idx}_${Date.now()}`,
             type: item.type || 'none',
             bias: item.bias || 'none',
-            note: item.note || ''
+            note: localizeCalendarNote(item.note || '', language)
           })));
         }
         if (Array.isArray(data.quoteEvents) && data.quoteEvents.length > 0) {
@@ -748,7 +760,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
             id: `q_${idx}_${Date.now()}`,
             type: item.type || 'none',
             bias: item.bias || 'none',
-            note: item.note || ''
+            note: localizeCalendarNote(item.note || '', language)
           })));
         }
       } catch {
@@ -772,14 +784,17 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   // Print PDF with dynamic trade idea document title
   const handlePrint = () => {
     const direction = getTradeDirectionLabel();
-    const now = new Date();
-    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const tradeTitle = `Trade Idea - ${baseCurrency}/${quoteCurrency} - ${direction} - ${dateStr}`;
+    const tradeTitle = `Trade Idea - ${baseCurrency}/${quoteCurrency} - ${direction} - ${getLocalDateStamp()}`;
     const previousTitle = document.title;
 
     document.title = tradeTitle;
+    let fallbackTimer: number | null = null;
 
     const restoreTitle = () => {
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
       document.title = previousTitle;
       window.removeEventListener('afterprint', restoreTitle);
     };
@@ -789,7 +804,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     try {
       window.print();
     } finally {
-      setTimeout(restoreTitle, 2500);
+      fallbackTimer = window.setTimeout(restoreTitle, 60000);
     }
   };
 

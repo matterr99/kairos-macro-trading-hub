@@ -819,7 +819,7 @@ export function PairChecklist({
               <div className="p-3.5 rounded bg-[var(--surface-2)] border border-[var(--ink)]/40 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink)] font-semibold">
-                    P2 · Retail SSI ({isEs ? 'Manual' : 'Manual'})
+                    P2 · SSI ({isEs ? 'Manual' : 'Manual'})
                   </span>
                   <PillarBadge dir={activePair.p2} isEs={isEs} compact />
                 </div>
@@ -906,7 +906,7 @@ export function PairChecklist({
               <div className="p-3.5 rounded bg-[var(--surface-2)]/60 border border-[var(--line)] space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                    P4 · {isEs ? 'Riesgo' : 'Risk Mood'}
+                    P4 · {isEs ? 'Intermercado' : 'Intermarket'}
                   </span>
                   <PillarBadge dir={activePair.p4} isEs={isEs} compact />
                 </div>
@@ -929,7 +929,7 @@ export function PairChecklist({
               <div className="p-3.5 rounded bg-[var(--surface-2)]/60 border border-[var(--line)] space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                    P5 · {isEs ? 'Tasas (El Rey)' : 'Rates (King)'}
+                    P5 · {isEs ? 'Bancos Centrales (Rey)' : 'Central Banks (King)'}
                   </span>
                   <PillarBadge dir={activePair.p5} isEs={isEs} compact />
                 </div>
@@ -1023,7 +1023,7 @@ export function PairChecklist({
                   onClick={() => handleSendToQuantDesk(activePair)}
                   className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-mono font-semibold rounded bg-[var(--ink)] text-[var(--bg)] hover:opacity-90 transition-opacity cursor-pointer"
                 >
-                  {isEs ? 'Abrir en Quant Desk' : 'Open in Quant Desk'}
+                  {isEs ? 'Abrir en Mesa Cuantitativa' : 'Open in Quant Desk'}
                   <ExternalLink className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -1136,29 +1136,28 @@ export function PairChecklist({
         </div>
 
         {/* RANKED 28-PAIR CHECKLIST TABLE */}
-        <div className="macro-card overflow-x-clip">
-          <div className="overflow-x-auto lg:overflow-visible">
-            <table className="w-full text-left border-separate border-spacing-0">
-              <thead>
-                <tr className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                  <th className="sticky top-[92px] z-20 py-2.5 px-3 w-10 bg-[var(--surface-2)] border-b border-[var(--line)]">#</th>
-                  <th className="sticky top-[92px] z-20 py-2.5 px-2 w-8 text-center bg-[var(--surface-2)] border-b border-[var(--line)]">★</th>
-                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">{isEs ? 'Par' : 'Pair'}</th>
-                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">{isEs ? 'Veredicto' : 'Verdict'}</th>
-                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">{isEs ? 'Sesgo' : 'Bias'}</th>
-                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">P5 {isEs ? 'Bancos Centrales' : 'Central Banks'}</th>
-                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">P3 {isEs ? 'Valoración' : 'Valuation'}</th>
-                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">P4 {isEs ? 'Intermercado' : 'Intermarket'}</th>
-                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">P1 {isEs ? 'Calendario' : 'Calendar'}</th>
-                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">P2 SSI</th>
-                  <th className="sticky top-[92px] z-20 py-2.5 px-2 text-center bg-[var(--surface-2)] border-b border-[var(--line)]">
-                    {isEs ? 'Revisado' : 'Reviewed'}
-                  </th>
-                  <th className="sticky top-[92px] z-20 py-2.5 px-3 text-right bg-[var(--surface-2)] border-b border-[var(--line)]">
-                    {isEs ? 'Mesa Quant' : 'Quant Desk'}
-                  </th>
-                </tr>
-              </thead>
+        <div className="bg-[var(--surface)] border border-[var(--line)] rounded-[2px] max-lg:overflow-x-auto">
+          <table className="w-full text-left border-separate border-spacing-0">
+            <thead>
+              <tr className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+                <th className="lg:sticky lg:top-[92px] lg:z-20 py-2.5 px-2.5 w-10 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">#</th>
+                <th className="lg:sticky lg:top-[92px] lg:z-20 py-2.5 px-2 w-8 text-center bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">★</th>
+                <th className="lg:sticky lg:top-[92px] lg:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">{isEs ? 'Par' : 'Pair'}</th>
+                <th className="lg:sticky lg:top-[92px] lg:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">{isEs ? 'Veredicto' : 'Verdict'}</th>
+                <th className="lg:sticky lg:top-[92px] lg:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">{isEs ? 'Sesgo' : 'Bias'}</th>
+                <th className="lg:sticky lg:top-[92px] lg:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P5 {isEs ? 'Bancos Centrales' : 'Central Banks'}</th>
+                <th className="lg:sticky lg:top-[92px] lg:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P3 {isEs ? 'Valoración' : 'Valuation'}</th>
+                <th className="lg:sticky lg:top-[92px] lg:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P4 {isEs ? 'Intermercado' : 'Intermarket'}</th>
+                <th className="lg:sticky lg:top-[92px] lg:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P1 {isEs ? 'Calendario' : 'Calendar'}</th>
+                <th className="lg:sticky lg:top-[92px] lg:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P2 SSI</th>
+                <th className="lg:sticky lg:top-[92px] lg:z-20 py-2.5 px-2 text-center bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">
+                  {isEs ? 'Revisado' : 'Reviewed'}
+                </th>
+                <th className="lg:sticky lg:top-[92px] lg:z-20 py-2.5 px-2.5 text-right bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">
+                  {isEs ? 'Mesa Quant' : 'Quant Desk'}
+                </th>
+              </tr>
+            </thead>
               <tbody className="divide-y divide-[var(--line)] text-xs">
                 {filteredPairs.map((ctx, idx) => {
                   const isSelected = activePair?.pair.symbol === ctx.pair.symbol;
@@ -1275,7 +1274,7 @@ export function PairChecklist({
                         <button
                           type="button"
                           className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-mono uppercase border border-[var(--line)] rounded bg-[var(--surface)] hover:bg-[var(--ink)] hover:text-[var(--bg)] text-[var(--ink)] transition-colors cursor-pointer"
-                          title={isEs ? 'Abrir en Quant Desk' : 'Open in Quant Desk'}
+                          title={isEs ? 'Abrir en Mesa Cuantitativa' : 'Open in Quant Desk'}
                         >
                           <ArrowRight className="w-3 h-3" />
                         </button>
@@ -1285,7 +1284,6 @@ export function PairChecklist({
                 })}
               </tbody>
             </table>
-          </div>
         </div>
       </div>
     </div>
