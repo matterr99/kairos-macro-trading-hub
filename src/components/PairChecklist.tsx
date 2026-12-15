@@ -1138,23 +1138,23 @@ export function PairChecklist({
         {/* RANKED 28-PAIR CHECKLIST TABLE */}
         <div className="macro-card overflow-x-clip">
           <div className="overflow-x-auto lg:overflow-visible">
-            <table className="w-full text-left border-collapse">
-              <thead className="sticky top-[92px] z-20 bg-[var(--surface-2)] shadow-[0_1px_0_0_var(--line)]">
-                <tr className="border-b border-[var(--line)] bg-[var(--surface-2)] font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                  <th className="py-2.5 px-3 w-10 bg-[var(--surface-2)]">#</th>
-                  <th className="py-2.5 px-2 w-8 text-center bg-[var(--surface-2)]">★</th>
-                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">{isEs ? 'Par' : 'Pair'}</th>
-                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">{isEs ? 'Veredicto' : 'Verdict'}</th>
-                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">{isEs ? 'Sesgo' : 'Bias'}</th>
-                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">P5 {isEs ? 'Bancos Centrales' : 'Central Banks'}</th>
-                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">P3 {isEs ? 'Valoración' : 'Valuation'}</th>
-                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">P4 {isEs ? 'Intermercado' : 'Intermarket'}</th>
-                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">P1 {isEs ? 'Calendario' : 'Calendar'}</th>
-                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">P2 SSI</th>
-                  <th className="py-2.5 px-2 text-center bg-[var(--surface-2)]">
+            <table className="w-full text-left border-separate border-spacing-0">
+              <thead>
+                <tr className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+                  <th className="sticky top-[92px] z-20 py-2.5 px-3 w-10 bg-[var(--surface-2)] border-b border-[var(--line)]">#</th>
+                  <th className="sticky top-[92px] z-20 py-2.5 px-2 w-8 text-center bg-[var(--surface-2)] border-b border-[var(--line)]">★</th>
+                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">{isEs ? 'Par' : 'Pair'}</th>
+                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">{isEs ? 'Veredicto' : 'Verdict'}</th>
+                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">{isEs ? 'Sesgo' : 'Bias'}</th>
+                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">P5 {isEs ? 'Bancos Centrales' : 'Central Banks'}</th>
+                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">P3 {isEs ? 'Valoración' : 'Valuation'}</th>
+                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">P4 {isEs ? 'Intermercado' : 'Intermarket'}</th>
+                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">P1 {isEs ? 'Calendario' : 'Calendar'}</th>
+                  <th className="sticky top-[92px] z-20 py-2.5 px-3 bg-[var(--surface-2)] border-b border-[var(--line)]">P2 SSI</th>
+                  <th className="sticky top-[92px] z-20 py-2.5 px-2 text-center bg-[var(--surface-2)] border-b border-[var(--line)]">
                     {isEs ? 'Revisado' : 'Reviewed'}
                   </th>
-                  <th className="py-2.5 px-3 text-right bg-[var(--surface-2)]">
+                  <th className="sticky top-[92px] z-20 py-2.5 px-3 text-right bg-[var(--surface-2)] border-b border-[var(--line)]">
                     {isEs ? 'Mesa Quant' : 'Quant Desk'}
                   </th>
                 </tr>
