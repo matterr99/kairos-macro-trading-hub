@@ -72,6 +72,16 @@ export function getToolCatalog(language: Language): ToolEntry[] {
       cta: es ? 'Abrir Intermercado' : 'View Yields'
     },
     {
+      id: 'pair-checklist',
+      tag: es ? 'Escáner de Contexto' : 'Context Screener',
+      badge: es ? '28 Pares · 5 Pilares' : '28 Pairs · 5 Pillars',
+      title: es ? 'Checklist y Escáner de Pares' : 'Pair Checklist & Screener',
+      desc: es
+        ? 'Filtra y ordena los 28 pares G8 por tasas, valoración, riesgo intermercado y sentimiento retail (SSI) hasta encontrar un contexto A+ o Estándar.'
+        : 'Filter and rank all 28 G8 pairs by interest rates, valuation, intermarket risk, and retail sentiment (SSI) in order until you find an A+ or Standard setup.',
+      cta: es ? 'Abrir Checklist' : 'Open Checklist'
+    },
+    {
       id: 'quant-desk',
       tag: es ? 'Mesa Cuantitativa' : 'Sentiment Definer',
       badge: es ? '5 Pilares' : '5-Pillar Model',

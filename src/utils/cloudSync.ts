@@ -3,6 +3,7 @@ export const SYNCED_STORAGE_KEYS = [
   'forex_dashboard_data_v3',
   'forex_dashboard_prev_totals_v1',
   'kairos_sentiment_definer_data',
+  'kairos_pair_checklist_v1',
   'kairos_risk_calc_prefs_v1',
   'kairos_consensus_evals_v1',
 ] as const;
@@ -230,6 +231,23 @@ function hasMeaningfulValue(key: SyncedStorageKey, raw: string | null): boolean 
         return Object.values(parsed).some((arr) => Array.isArray(arr) && arr.length > 0);
       case 'forex_dashboard_prev_totals_v1':
         return Object.keys(parsed).length > 0;
+      case 'kairos_pair_checklist_v1': {
+        const hasFavs = Array.isArray(parsed.favorites) && parsed.favorites.length > 0;
+        const hasRiskOverride = Boolean(parsed.riskOverride && parsed.riskOverride !== 'auto');
+        const hasOilOverride = Boolean(parsed.oilCrashOverride && parsed.oilCrashOverride !== 'auto');
+        const hasAudSurge = Boolean(parsed.audRiskOnSurge);
+        const entries = parsed.entries && typeof parsed.entries === 'object' ? Object.values(parsed.entries) : [];
+        const hasEntry = entries.some((entry) => {
+          if (!entry || typeof entry !== 'object') return false;
+          const e = entry as { ssiLongPct?: unknown; p5Override?: unknown; note?: unknown };
+          return (
+            typeof e.ssiLongPct === 'number' ||
+            (typeof e.p5Override === 'string' && e.p5Override !== 'auto') ||
+            Boolean(String(e.note || '').trim())
+          );
+        });
+        return Boolean(hasFavs || hasRiskOverride || hasOilOverride || hasAudSurge || hasEntry);
+      }
       case 'kairos_sentiment_definer_data': {
         const hasEventBias = (arr: unknown) =>
           Array.isArray(arr) &&

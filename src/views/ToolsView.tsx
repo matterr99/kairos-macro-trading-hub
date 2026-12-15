@@ -13,15 +13,13 @@ import {
   Calendar,
   Clock,
   ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
   RefreshCw,
   ClipboardPaste,
   X,
   Lock,
   Unlock
 } from 'lucide-react';
-import { parseCmeConsensusJson, loadCmeEvents, saveCmeEvents, groupConsensusEventsByDay } from '../utils/cmeConsensus';
+import { parseCmeConsensusJson, loadCmeEvents, saveCmeEvents } from '../utils/cmeConsensus';
 import { fetchWeeklyCalendar, parseRawInvestingPaste, rowsToCsvFile, downloadRowsAsCsv } from '../utils/weeklyCalendarSync';
 import { ToolSubTab, MacroIndicator, Language, ConsensusEvent } from '../types';
 import {
@@ -33,6 +31,7 @@ import {
 import { TRANSLATIONS } from '../locales/translations';
 import { KairosMacroHub } from '../components/KairosMacroHub';
 import { QuantDesk } from '../components/QuantDesk';
+import { PairChecklist } from '../components/PairChecklist';
 import { ValuationRankingChart } from '../components/ValuationRankingChart';
 import { CurrencyIndicatorChart } from '../components/CurrencyIndicatorChart';
 import { CentralBankTerminal } from '../components/CentralBankTerminal';
@@ -87,37 +86,6 @@ interface ToolsViewProps {
 
 export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'en' }: ToolsViewProps) {
   const [activeTab, setActiveTab] = useState<ToolSubTab>(initialSubTab);
-
-  // Horizontal scroll buttons for the sticky tools menu on narrow desktop/laptop screens
-  const tabsScrollRef = useRef<HTMLDivElement>(null);
-  const [canScrollTabsLeft, setCanScrollTabsLeft] = useState(false);
-  const [canScrollTabsRight, setCanScrollTabsRight] = useState(false);
-
-  const updateTabsScrollState = () => {
-    const el = tabsScrollRef.current;
-    if (!el) return;
-    setCanScrollTabsLeft(el.scrollLeft > 2);
-    setCanScrollTabsRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
-  };
-
-  useEffect(() => {
-    updateTabsScrollState();
-    const el = tabsScrollRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => updateTabsScrollState());
-    ro.observe(el);
-    window.addEventListener('resize', updateTabsScrollState);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', updateTabsScrollState);
-    };
-  }, [language]);
-
-  const scrollTabsBy = (delta: number) => {
-    const el = tabsScrollRef.current;
-    if (!el) return;
-    el.scrollBy({ left: delta, behavior: 'smooth' });
-  };
 
   // Keep activeTab in sync when parent Header/Footer navigates to a different sub-tab
   useEffect(() => {
@@ -293,7 +261,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     return {};
   });
   const [consensusSearch, setConsensusSearch] = useState<string>('');
-  const [consensusDayFilter, setConsensusDayFilter] = useState<string>('ALL');
   const [consensusViewMode, setConsensusViewMode] = useState<'auto' | 'weekly' | 'valuation' | 'cme'>('auto');
   const [cmeEvents, setCmeEvents] = useState<ConsensusEvent[]>(() => loadCmeEvents());
   const [isCmePasteOpen, setIsCmePasteOpen] = useState<boolean>(false);
@@ -353,21 +320,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     return null;
   });
   const [currencyActiveTab, setCurrencyActiveTab] = useState<string>('dashboard');
-  const [recentIndicatorChanges, setRecentIndicatorChanges] = useState<
-    Record<string, { oldScore: number; newScore: number; delta: number; updatedAt: string }>
-  >(() => {
-    try {
-      const saved = localStorage.getItem('forex_dashboard_recent_changes_v1');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return {};
-  });
-  const clearRecentIndicatorChanges = () => {
-    setRecentIndicatorChanges({});
-    try {
-      localStorage.removeItem('forex_dashboard_recent_changes_v1');
-    } catch {}
-  };
   const [currencySort, setCurrencySort] = useState<'divergence' | 'bullish' | 'bearish' | 'default'>('divergence');
   const [currencyFilter, setCurrencyFilter] = useState<'all' | 'strong' | 'bullish' | 'bearish'>('all');
   const [isValuationDragOver, setIsValuationDragOver] = useState<boolean>(false);
@@ -1101,8 +1053,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         }
         if (iname === "ism services pmi") {
           if ((clean.includes("ism services") || clean.includes("ism non-manufacturing")) &&
-              clean.includes("pmi") &&
-              !clean.includes("employment") && !clean.includes("orders") && !clean.includes("prices") && !clean.includes("business activity")) return i;
+              !clean.includes("employment") && !clean.includes("orders") && !clean.includes("prices")) return i;
         }
         if (iname === "nfp") {
           if (!clean.includes("adp") && !clean.includes("private") && !clean.includes("manufacturing") &&
@@ -1115,7 +1066,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           if (!clean.includes("yoy") && (clean.includes("average hourly earnings") || clean.includes("ingresos medios por hora"))) return i;
         }
         if (iname.includes("core pce")) {
-          if (!clean.includes("yoy") && !clean.includes("qoq") && (clean.includes("core pce price index") || clean.includes("core pce"))) return i;
+          if (!clean.includes("yoy") && (clean.includes("core pce price index") || clean.includes("core pce"))) return i;
         }
         if (iname === "cpi mom") {
           if (!clean.includes("core") && !clean.includes("subyacente") && !clean.includes("yoy") && !clean.includes("anual") &&
@@ -1133,48 +1084,47 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           if (clean.includes("cb consumer confidence") || clean.includes("conference board consumer confidence")) return i;
         }
         if (iname.includes("uom consumer sentiment")) {
-          if (!clean.includes("expectation") && !clean.includes("inflation") && !clean.includes("current condition") && (clean.includes("michigan consumer sentiment") || clean.includes("u-mich") || clean.includes("michigan"))) return i;
+          if (!clean.includes("expectation") && !clean.includes("inflation") && (clean.includes("michigan consumer sentiment") || clean.includes("u-mich") || clean.includes("michigan"))) return i;
         }
       }
 
       // EUR Indicators (Normalized ±20)
       if (targetCurr === "EUR") {
         const isEurozoneWide = clean.includes("eurozone") || clean.includes("euro zone") || clean.includes("zona euro") || /\bea\b/.test(clean) || /\bemu\b/.test(clean) || ctry === 'eu' || ctry === 'eur' || ctry === 'eurozone' || ctry === 'zona euro';
-        const isGermany = clean.includes("german") || clean.includes("germany") || clean.includes("alemania") || ctry === 'de' || ctry === 'ger';
         const isOtherCountry = clean.includes("spanish") || clean.includes("spain") || clean.includes("españa") || clean.includes("french") || clean.includes("france") || clean.includes("francia") || clean.includes("italian") || clean.includes("italy") || clean.includes("italia") || ctry === 'es' || ctry === 'fr' || ctry === 'it';
 
         if (iname === "cpi mom") {
-          if (!isOtherCountry && !isGermany && !clean.includes("core") && !clean.includes("yoy") &&
+          if (!isOtherCountry && !clean.includes("german") && !clean.includes("core") && !clean.includes("yoy") &&
               (clean === "cpi (mom)" || clean.startsWith("cpi (mom)") || clean.includes("eurozone cpi (mom)") || clean.includes("hicp (mom)"))) return i;
         }
         if (iname === "hcob mfg pmi") {
-          if (!isOtherCountry && !isGermany && !clean.includes("final") &&
+          if (!isOtherCountry && !clean.includes("german") && !clean.includes("final") &&
               (clean.includes("eurozone manufacturing") || (clean.includes("hcob eurozone") && clean.includes("manufacturing")) || (clean.includes("manufacturing pmi") && isEurozoneWide))) return i;
         }
         if (iname === "hcob services pmi") {
-          if (!isOtherCountry && !isGermany && !clean.includes("final") &&
+          if (!isOtherCountry && !clean.includes("german") && !clean.includes("final") &&
               (clean.includes("eurozone services") || (clean.includes("hcob eurozone") && clean.includes("services")) || (clean.includes("services pmi") && isEurozoneWide))) return i;
         }
         if (iname === "unemployment rate") {
-          if (!isOtherCountry && !isGermany && !clean.includes("change") &&
+          if (!isOtherCountry && !clean.includes("german") && !clean.includes("change") &&
               (clean === "unemployment rate" || clean.startsWith("unemployment rate (") || clean.includes("eurozone unemployment rate"))) return i;
         }
         if (iname.includes("wage growth")) {
           if (clean.includes("wages") || clean.includes("negotiated wages") || clean.includes("salarios") || clean.includes("labor cost")) return i;
         }
         if (iname === "retail sales mom") {
-          if (!isOtherCountry && !isGermany && !clean.includes("yoy") &&
-              (clean === "retail sales (mom)" || clean.startsWith("retail sales (mom)"))) return i;
+          if (!isOtherCountry && !clean.includes("yoy") &&
+              (clean === "retail sales (mom)" || clean.startsWith("retail sales (mom)") || clean.includes("german retail sales (mom)"))) return i;
         }
         if (iname.includes("zew")) {
           if (clean.includes("zew economic sentiment") || clean.includes("zew")) return i;
         }
         if (iname === "industrial production mom") {
-          if (!isOtherCountry && !isGermany && !clean.includes("yoy") &&
-              clean.includes("industrial production (mom)")) return i;
+          if (!isOtherCountry && !clean.includes("yoy") &&
+              (clean.includes("industrial production (mom)") || clean.includes("german industrial production (mom)"))) return i;
         }
         if (iname === "consumer confidence") {
-          if (!isOtherCountry && !isGermany &&
+          if (!isOtherCountry && !clean.includes("german") &&
               (clean === "consumer confidence" || clean.startsWith("consumer confidence (") || clean.includes("eurozone consumer confidence"))) return i;
         }
         if (iname === "ifo business climate") {
@@ -1190,7 +1140,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname === "s&p services pmi" && clean.includes("services pmi") && !clean.includes("final")) return i;
         if (iname === "unemployment rate" && (clean === "unemployment rate" || clean.startsWith("unemployment rate ("))) return i;
         if (iname.includes("claimant count") && clean.includes("claimant count")) return i;
-        if (iname === "retail sales mom" && !clean.includes("core") && !clean.includes("ex") && !clean.includes("yoy") && !clean.includes("brc") && (clean === "retail sales (mom)" || clean.startsWith("retail sales (mom)"))) return i;
+        if (iname === "retail sales mom" && !clean.includes("core") && !clean.includes("ex") && !clean.includes("yoy") && (clean === "retail sales (mom)" || clean.startsWith("retail sales (mom)"))) return i;
         if (iname.includes("labor productivity") && (clean.includes("labour productivity") || clean.includes("labor productivity") || clean.includes("productividad"))) return i;
         if (iname === "gfk consumer confidence" && (clean.includes("gfk consumer confidence") || clean.includes("gfk"))) return i;
       }
@@ -1199,12 +1149,12 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       if (targetCurr === "JPY") {
         if (iname.includes("tokyo cpi") && (clean.includes("tokyo cpi") || clean.includes("tokyo core cpi") || clean.includes("national core cpi") || clean.includes("national cpi") || (clean.includes("cpi") && clean.includes("mom")))) return i;
         if (iname.includes("cash earnings") && (clean.includes("cash earnings") || clean.includes("wage income") || clean.includes("overall wage") || clean.includes("labor cash earnings"))) return i;
-        if (iname.includes("tankan") && clean.includes("tankan") && !clean.includes("non-manufacturing") && !clean.includes("non-mfg") && !clean.includes("outlook") && !clean.includes("capex") && !clean.includes("all big")) return i;
+        if (iname.includes("tankan") && clean.includes("tankan")) return i;
         if (iname === "jibun mfg pmi" && clean.includes("manufacturing pmi")) return i;
         if (iname === "jibun services pmi" && (clean.includes("services pmi") || clean.includes("manufacturing & services pmi"))) return i;
-        if (iname.includes("ppi") && !clean.includes("yoy") && !clean.includes("services") && !clean.includes("sppi") && (clean.includes("ppi") || clean.includes("cgpi") || clean.includes("producer price"))) return i;
-        if (iname.includes("household spending") && !clean.includes("large") && !clean.includes("yoy") && (clean.includes("household spending") || clean.includes("retail sales (mom)") || clean.includes("retail sales"))) return i;
-        if (iname === "trade balance" && !clean.includes("adjusted") && (clean.includes("trade balance") || clean.includes("balanza comercial"))) return i;
+        if (iname.includes("ppi") && !clean.includes("yoy") && (clean.includes("ppi") || clean.includes("cgpi") || clean.includes("producer price"))) return i;
+        if (iname.includes("household spending") && !clean.includes("large") && (clean.includes("household spending") || clean.includes("retail sales (mom)") || clean.includes("retail sales"))) return i;
+        if (iname === "trade balance" && (clean.includes("trade balance") || clean.includes("balanza comercial"))) return i;
         if (iname === "unemployment rate" && (clean === "unemployment rate" || clean.startsWith("unemployment rate ("))) return i;
         if (iname === "consumer confidence" && (clean.includes("household confidence") || clean.includes("consumer survey") || clean.includes("consumer confidence"))) return i;
       }
@@ -1214,12 +1164,12 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname.includes("trimmed mean") && (clean.includes("trimmed mean cpi") || clean.includes("cpi indicator") || clean.includes("monthly cpi") || clean.includes("cpi (qoq)"))) return i;
         if (iname === "employment change" && (clean === "employment change" || clean.startsWith("employment change ("))) return i;
         if (iname === "unemployment rate" && (clean === "unemployment rate" || clean.startsWith("unemployment rate ("))) return i;
-        if (iname.includes("wage price index") && !clean.includes("qoq") && (clean.includes("wage price index") || clean.includes("wpi"))) return i;
-        if (iname.includes("retail sales") && !clean.includes("yoy") && !clean.includes("qoq") && (clean.includes("retail sales") || clean.includes("household spending"))) return i;
+        if (iname.includes("wage price index") && (clean.includes("wage price index") || clean.includes("wpi"))) return i;
+        if (iname.includes("retail sales") && (clean.includes("retail sales") || clean.includes("household spending"))) return i;
         if (iname === "trade balance" && (clean.includes("trade balance") || clean.includes("balanza comercial"))) return i;
-        if (iname.includes("china mfg pmi") && (clean.includes("china") || clean.includes("caixin") || ctry === 'cn' || ctry === 'cnh' || ctry === 'cny') && clean.includes("manufacturing pmi") && !clean.includes("non-manufacturing")) return i;
+        if (iname.includes("china mfg pmi") && (clean.includes("china") || clean.includes("caixin") || ctry === 'cn' || ctry === 'cnh' || ctry === 'cny') && (clean.includes("manufacturing pmi") || clean.includes("ppi"))) return i;
         if (iname === "judo mfg pmi" && clean.includes("manufacturing pmi") && !clean.includes("china") && !clean.includes("caixin")) return i;
-        if (iname === "judo services pmi" && (clean.includes("services pmi") || clean.includes("manufacturing & services pmi")) && !clean.includes("china") && !clean.includes("caixin")) return i;
+        if (iname === "judo services pmi" && (clean.includes("services pmi") || clean.includes("manufacturing & services pmi"))) return i;
         if (iname === "nab business confidence" && clean.includes("nab business confidence")) return i;
         if (iname.includes("westpac") && (clean.includes("westpac consumer sentiment") || clean.includes("westpac sentiment"))) return i;
       }
@@ -1233,7 +1183,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname.includes("employment change") && !clean.includes("migration") && (clean.includes("mei jobs") || clean.includes("employment change") || clean.includes("filled jobs") || clean.includes("jobs change"))) return i;
         if (iname === "busnz mfg pmi" && (clean.includes("business nz pmi") || clean.includes("businessnz") || clean.includes("mfg pmi") || (clean.includes("manufacturing") && clean.includes("pmi")))) return i;
         if (iname.includes("busnz services pmi") && (clean.includes("performance of services") || clean.includes("services index") || clean.includes("psi") || clean.includes("services pmi"))) return i;
-        if (iname.includes("card transactions") && !clean.includes("yoy") && (clean.includes("electronic card") || clean.includes("card transactions") || clean.includes("card retail"))) return i;
+        if (iname.includes("card transactions") && (clean.includes("electronic card") || clean.includes("card transactions") || clean.includes("card retail"))) return i;
         if (iname === "anz business confidence" && (clean.includes("anz business confidence") || clean.includes("business confidence"))) return i;
         if (iname === "anz consumer confidence" && (clean.includes("anz consumer confidence") || clean.includes("westpac consumer sentiment") || clean.includes("consumer confidence"))) return i;
       }
@@ -1260,7 +1210,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname === "procure mfg pmi" && clean.includes("manufacturing pmi")) return i;
         if (iname.includes("kof") && clean.includes("kof")) return i;
         if (iname === "ppi mom" && !clean.includes("yoy") && (clean.includes("ppi") || clean.includes("producer"))) return i;
-        if (iname === "gdp qoq" && !clean.includes("yoy") && (clean.includes("gdp (qoq)") || clean.includes("gdp"))) return i;
+        if (iname === "gdp qoq" && (clean.includes("gdp (qoq)") || clean.includes("gdp"))) return i;
         if (iname.includes("real retail sales") && (clean.includes("retail sales"))) return i;
         if (iname === "unemployment rate" && clean.includes("unemployment rate") && !clean.includes("change")) return i;
       }
@@ -1519,7 +1469,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               prior: displayPrior || '—',
               status: consensusEvals[id] !== undefined ? consensusEvals[id] : autoStatus,
               dateIso: calIso || dayKey,
-              dayLabel: dayKey,
+              dayLabel: dayKey.split(',')[0] || dayKey,
               source: 'calendar',
               valuationSynced,
             });
@@ -1673,7 +1623,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       saveCmeEvents(result.events);
       setCmeEvents(result.events);
       setConsensusViewMode('cme');
-      setConsensusDayFilter('ALL');
       setCmePasteText('');
       setCmePasteError('');
       setIsCmePasteOpen(false);
@@ -1685,7 +1634,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
   const handleCmeClear = () => {
     saveCmeEvents([]);
     setCmeEvents([]);
-    setConsensusDayFilter('ALL');
     setConsensusViewMode('auto');
   };
 
@@ -2167,12 +2115,10 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         const safeStr = typeof rawCur === 'string' ? rawCur.trim().toUpperCase() : String(rawCur || '').trim().toUpperCase();
         let normalizedCurrency = INVESTING_COM_MAP[safeStr] || safeStr;
 
-        // Route China Manufacturing PMI releases (NOT PPI % or Non-Manufacturing PMI) to AUD's China PMI slot
+        // Route China Manufacturing PMI / PPI releases to AUD's China Proxy indicator
         if (
           ['CN', 'CNY', 'CNH', 'CHN', 'CHINA'].includes(safeStr) &&
-          rawEvent.toLowerCase().includes('manufacturing') &&
-          rawEvent.toLowerCase().includes('pmi') &&
-          !rawEvent.toLowerCase().includes('non-manufacturing')
+          (rawEvent.toLowerCase().includes('pmi') || rawEvent.toLowerCase().includes('ppi'))
         ) {
           normalizedCurrency = 'AUD';
         }
@@ -2277,8 +2223,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
       let updatedCount = 0;
       const updatedCurrencies = new Set<string>();
-      const batchChanges: Record<string, { oldScore: number; newScore: number; delta: number; updatedAt: string }> = {};
-      const todayIso = new Date().toISOString().slice(0, 10);
 
       // Compute updated state synchronously BEFORE setCurrencyIndicators so the modal
       // reports the real updatedCount & updatedCurrencies (React 18 batches state updaters asynchronously).
@@ -2340,7 +2284,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             continue;
           }
 
-          const oldScore = evaluateIndicator(item).score || 0;
           const isNewerRelease = Boolean(chosenCandidate.date && item.date && chosenCandidate.date > item.date);
           const priorActual = item.actual;
 
@@ -2367,23 +2310,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           item.netChange = evalRes.netChange;
           item.score = evalRes.score;
 
-          if (!isBaselineMode) {
-            const newScore = evalRes.score || 0;
-            const delta = parseFloat((newScore - oldScore).toFixed(1));
-            const valueChanged =
-              isNewerRelease ||
-              priorActual !== item.actual ||
-              oldScore !== newScore;
-            if (valueChanged) {
-              batchChanges[`${curr}::${item.name}`] = {
-                oldScore,
-                newScore,
-                delta,
-                updatedAt: todayIso,
-              };
-            }
-          }
-
           list[slotIdx] = item;
           updatedCount++;
           updatedCurrencies.add(curr);
@@ -2397,16 +2323,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         try {
           localStorage.setItem('forex_dashboard_data_v3', JSON.stringify(nextState));
         } catch {}
-
-        if (isBaselineMode) {
-          clearRecentIndicatorChanges();
-        } else if (Object.keys(batchChanges).length > 0) {
-          const mergedChanges = { ...recentIndicatorChanges, ...batchChanges };
-          setRecentIndicatorChanges(mergedChanges);
-          try {
-            localStorage.setItem('forex_dashboard_recent_changes_v1', JSON.stringify(mergedChanges));
-          } catch {}
-        }
 
         const totalSlots = Object.values(nextState).reduce((acc, arr) => acc + (arr?.length || 0), 0);
         const unaffectedCount = Math.max(0, totalSlots - updatedCount);
@@ -2987,23 +2903,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       {/* ARCHITECTURAL STICKY TABS BAR (MATCHES HEADER) */}
       <div className="w-full bg-[var(--bg)] border-b border-[var(--line)] sticky top-12 z-30 print:hidden transition-colors">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="relative flex items-center">
-            {canScrollTabsLeft && (
-              <button
-                type="button"
-                onClick={() => scrollTabsBy(-240)}
-                aria-label={language === 'es' ? 'Desplazar herramientas a la izquierda' : 'Scroll tools left'}
-                title={language === 'es' ? 'Desplazar a la izquierda' : 'Scroll left'}
-                className="shrink-0 h-11 w-9 flex items-center justify-center bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink)] border-l border-[var(--line)] transition-colors cursor-pointer z-10"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-            )}
-            <div
-              ref={tabsScrollRef}
-              onScroll={updateTabsScrollState}
-              className="min-w-0 w-fit max-w-full h-11 flex items-stretch overflow-x-auto no-scrollbar touch-scroll divide-x divide-[var(--line)] border-x border-[var(--line)] scroll-smooth"
-            >
+          <div className="w-fit max-w-full h-11 flex items-stretch overflow-x-auto no-scrollbar touch-scroll divide-x divide-[var(--line)] border-x border-[var(--line)]">
             {[
               { id: 'all', label: t.tools.subTabs.all },
               { id: 'calendar-filter', label: t.tools.subTabs.calendarFilter },
@@ -3012,6 +2912,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               { id: 'consensus', label: t.tools.subTabs.consensus },
               { id: 'central-banks', label: t.tools.subTabs.centralBanks },
               { id: 'intermarket', label: t.tools.subTabs.intermarket },
+              { id: 'pair-checklist', label: t.tools.subTabs.pairChecklist },
               { id: 'quant-desk', label: t.tools.subTabs.quantDesk },
               { id: 'calculator', label: t.tools.subTabs.calculator },
             ].map((tab) => (
@@ -3040,18 +2941,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 </button>
               )
             ))}
-            </div>
-            {canScrollTabsRight && (
-              <button
-                type="button"
-                onClick={() => scrollTabsBy(240)}
-                aria-label={language === 'es' ? 'Desplazar herramientas a la derecha' : 'Scroll tools right'}
-                title={language === 'es' ? 'Desplazar a la derecha' : 'Scroll right'}
-                className="shrink-0 h-11 w-9 flex items-center justify-center bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink)] border-r border-[var(--line)] transition-colors cursor-pointer z-10"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -3063,6 +2952,24 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             <ToolGrid language={language} onOpen={handleTabSwitch} />
           </div>
         </section>
+      )}
+
+      {/* SUB-VIEW: PAIR CHECKLIST / SCREENER */}
+      {activeTab === 'pair-checklist' && (
+        <div className="w-full space-y-0">
+          <SectionDivider
+            label={
+              language === 'es'
+                ? '// CHECKLIST Y ESCÁNER DE PARES (28 G8)'
+                : '// PAIR CHECKLIST & SCREENER (28 G8)'
+            }
+          />
+          <PairChecklist
+            onReturnToHub={() => handleTabSwitch('all')}
+            onOpenQuantDesk={() => handleTabSwitch('quant-desk')}
+            language={language}
+          />
+        </div>
       )}
 
       {/* SUB-VIEW: QUANT DESK / CURRENCY SENTIMENT DEFINER */}
@@ -3108,7 +3015,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           <ToolHeader
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
-            eyebrow={language === 'es' ? 'VALUACIÓN' : 'VALUATION'}
+            eyebrow="VALUATION"
             tags={['G10 SCOREBOARD', '28 FX CROSSES']}
             title={language === 'es' ? 'Fuerza de Divisas' : 'Currency Strength'}
             subtitle={
@@ -3504,41 +3411,20 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                   </h2>
                 </div>
 
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="flex items-center border border-[var(--line)] rounded-[2px] divide-x divide-[var(--line)] overflow-x-auto no-scrollbar touch-scroll text-xs">
-                    {['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF'].map((c) => {
-                      const hasChanges = Object.keys(recentIndicatorChanges).some((k) => k.startsWith(`${c}::`));
-                      return (
-                        <button
-                          key={c}
-                          onClick={() => setCurrencyActiveTab(c)}
-                          className={`relative px-3.5 h-9 uppercase tracking-[0.08em] text-[11px] transition cursor-pointer flex items-center justify-center gap-1.5 font-semibold ${
-                            (currencyActiveTab === c || (currencyActiveTab === 'dashboard' && c === 'USD'))
-                              ? 'bg-[var(--ink)] text-[var(--bg)]'
-                              : 'bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)]'
-                          }`}
-                        >
-                          <span>{c}</span>
-                          {hasChanges && (
-                            <span
-                              className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] shrink-0"
-                              title={language === 'es' ? 'Eventos actualizados recientemente' : 'Recently updated events'}
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {Object.keys(recentIndicatorChanges).length > 0 && (
+                <div className="flex items-center border border-[var(--line)] rounded-[2px] divide-x divide-[var(--line)] overflow-x-auto no-scrollbar touch-scroll text-xs">
+                  {['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF'].map((c) => (
                     <button
-                      type="button"
-                      onClick={clearRecentIndicatorChanges}
-                      className="h-9 px-2.5 text-[10px] font-mono uppercase tracking-wider border border-amber-500/40 bg-amber-500/10 text-[#F59E0B] hover:bg-amber-500/20 rounded-[2px] transition cursor-pointer"
-                      title={language === 'es' ? 'Quitar avisos de eventos actualizados' : 'Dismiss updated event badges'}
+                      key={c}
+                      onClick={() => setCurrencyActiveTab(c)}
+                      className={`px-3.5 h-9 uppercase tracking-[0.08em] text-[11px] transition cursor-pointer flex items-center justify-center font-semibold ${
+                        (currencyActiveTab === c || (currencyActiveTab === 'dashboard' && c === 'USD'))
+                          ? 'bg-[var(--ink)] text-[var(--bg)]'
+                          : 'bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)]'
+                      }`}
                     >
-                      {language === 'es' ? 'Limpiar avisos' : 'Clear badges'}
+                      {c}
                     </button>
-                  )}
+                  ))}
                 </div>
               </div>
 
@@ -3575,37 +3461,10 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                     {(currencyIndicators[currencyActiveTab === 'dashboard' ? 'USD' : currencyActiveTab] || []).map((ind, idx) => {
                       const evaluated = evaluateIndicator(ind);
                       const curr = currencyActiveTab === 'dashboard' ? 'USD' : currencyActiveTab;
-                      const recentChange = recentIndicatorChanges[`${curr}::${ind.name}`];
 
                       return (
-                        <tr
-                          key={ind.name}
-                          className={`hover:bg-[var(--surface-2)]/60 transition-colors ${
-                            recentChange ? 'bg-amber-500/[0.06] border-l-2 border-l-[#F59E0B]' : ''
-                          }`}
-                        >
-                          <td className="p-3 pl-5 font-semibold text-[var(--ink)]">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span>{ind.name}</span>
-                              {recentChange && (
-                                <span
-                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider rounded-[2px] border ${
-                                    recentChange.delta > 0
-                                      ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/40'
-                                      : recentChange.delta < 0
-                                      ? 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/40'
-                                      : 'bg-amber-500/15 text-[#F59E0B] border-amber-500/40'
-                                  }`}
-                                  title={`${language === 'es' ? 'Score anterior' : 'Prior score'}: ${recentChange.oldScore > 0 ? `+${recentChange.oldScore}` : recentChange.oldScore} → ${recentChange.newScore > 0 ? `+${recentChange.newScore}` : recentChange.newScore} (${recentChange.updatedAt})`}
-                                >
-                                  <span>{language === 'es' ? 'ACT' : 'NEW'}</span>
-                                  <span>
-                                    Δ{recentChange.delta > 0 ? `+${recentChange.delta}` : recentChange.delta}
-                                  </span>
-                                </span>
-                              )}
-                            </div>
-                          </td>
+                        <tr key={ind.name} className="hover:bg-[var(--surface-2)]/60 transition-colors">
+                          <td className="p-3 pl-5 font-semibold text-[var(--ink)]">{ind.name}</td>
                           <td className="p-3">
                             <input
                               type="date"
@@ -3681,7 +3540,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           <ToolHeader
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
-            eyebrow={language === 'es' ? 'GESTIÓN DE RIESGO' : 'POSITION SIZING'}
+            eyebrow="POSITION SIZING"
             tags={[
               'LOT SIZING',
               liveFxDate
@@ -3957,7 +3816,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           <ToolHeader
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
-            eyebrow={language === 'es' ? 'CONSENSO' : 'CONSENSUS'}
+            eyebrow="CONSENSUS"
             tags={[
               'BEAT / MISS',
               consensusSource === 'cme'
@@ -4077,242 +3936,110 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           />
           <section className="w-full py-8 sm:py-10 border-b border-[var(--line)] bg-[var(--bg)] transition-colors">
             <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6 font-mono">
-            {(() => {
-              const q = consensusSearch.trim().toLowerCase();
-              const filteredConsensus = consensusList.filter(
-                (e) =>
-                  !q ||
-                  e.indicator.toLowerCase().includes(q) ||
-                  e.country.toLowerCase().includes(q) ||
-                  e.dayLabel.toLowerCase().includes(q)
-              );
-              const dayGroups = groupConsensusEventsByDay(
-                filteredConsensus,
-                language,
-                consensusSource === 'valuation'
-              );
-              const activeDayKey =
-                consensusDayFilter !== 'ALL' && dayGroups.some((g) => g.dayKey === consensusDayFilter)
-                  ? consensusDayFilter
-                  : 'ALL';
-              const visibleGroups =
-                activeDayKey === 'ALL' ? dayGroups : dayGroups.filter((g) => g.dayKey === activeDayKey);
-              const todayIso = new Date().toISOString().slice(0, 10);
 
-              if (dayGroups.length === 0) {
-                return (
-                  <div className="bg-[var(--surface)] border border-[var(--line)] rounded-[2px] p-10 text-center text-xs text-[var(--ink-muted)]">
-                    {language === 'es'
-                      ? 'No se encontraron indicadores para los filtros actuales.'
-                      : 'No matching indicators found for the current filters.'}
-                  </div>
-                );
-              }
-
-              return (
-                <>
-                  {/* Day-of-week filter strip */}
-                  {dayGroups.length > 1 && (
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => setConsensusDayFilter('ALL')}
-                        className={`px-3 py-1.5 rounded-[2px] text-[10px] font-semibold uppercase tracking-wider border cursor-pointer transition-colors ${
-                          activeDayKey === 'ALL'
-                            ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)]'
-                            : 'bg-[var(--surface)] text-[var(--ink-muted)] border-[var(--line)] hover:text-[var(--ink)] hover:border-[var(--line-strong)]'
-                        }`}
-                      >
-                        {language === 'es' ? 'Todos los días' : 'All Days'} ({filteredConsensus.length})
-                      </button>
-                      {dayGroups.map((group) => (
+            <div className="bg-[var(--surface)] border border-[var(--line)] rounded-[2px] overflow-x-auto touch-scroll">
+              <table className="w-full text-left font-mono text-xs min-w-[720px]">
+                <thead>
+                  <tr className="text-[var(--ink-muted)] text-[10px] border-b border-[var(--line)] uppercase tracking-[0.08em] bg-[var(--surface-2)]">
+                    <th className="p-3.5 pl-5 font-semibold">{consensusSource === 'cme' ? 'Time (CT)' : 'Time (UTC)'}</th>
+                    <th className="p-3.5 font-semibold">Currency</th>
+                    <th className="p-3.5 font-semibold">Indicator</th>
+                    <th className="p-3.5 text-center font-semibold">Consensus</th>
+                    <th className="p-3.5 text-center font-semibold">{consensusSource === 'cme' ? 'Actual / Low – High' : 'Actual / Range'}</th>
+                    <th className="p-3.5 text-center font-semibold">Prior</th>
+                    <th className="p-3.5 text-center pr-5 font-semibold">Result</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--line)]">
+                  {consensusList
+                    .filter((e) =>
+                      !consensusSearch.trim() ||
+                      e.indicator.toLowerCase().includes(consensusSearch.toLowerCase()) ||
+                      e.country.toLowerCase().includes(consensusSearch.toLowerCase())
+                    )
+                    .map((e) => (
+                    <tr
+                      key={e.id}
+                      className={`transition-colors ${
+                        e.status === 'green'
+                          ? 'bg-[#10B981]/[0.07]'
+                          : e.status === 'red'
+                          ? 'bg-[#EF4444]/[0.07]'
+                          : 'hover:bg-[var(--surface-2)]/60'
+                      }`}
+                    >
+                      <td className="p-3.5 pl-5 text-[var(--ink-muted)] tabular-nums">
+                        <div>{e.time}</div>
+                        {e.dayLabel && (
+                          <div className="text-[10px] text-[var(--ink-faint)] mt-0.5 uppercase">
+                            {e.dayLabel}
+                          </div>
+                        )}
+                      </td>
+                      <td className="p-3.5 font-semibold text-[var(--accent)]">{e.country}</td>
+                      <td className="p-3.5 font-sans font-medium text-[var(--ink)]">{e.indicator}</td>
+                      <td className="p-3.5 text-center text-[var(--ink)] font-semibold tabular-nums">{e.consensus}</td>
+                      <td className="p-3.5 text-center text-[var(--ink-muted)] tabular-nums">
+                        <div className="inline-flex flex-col items-center justify-center gap-0.5">
+                          {e.source === 'cme' && (
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="text-[var(--ink)] font-semibold">{e.actual || '—'}</span>
+                              {e.rangeFlag && (
+                                <span
+                                  className={`px-1 py-0.5 rounded-[2px] text-[9px] font-bold uppercase tracking-wider border ${
+                                    e.rangeFlag === 'above'
+                                      ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/40'
+                                      : 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/40'
+                                  }`}
+                                >
+                                  {e.rangeFlag === 'above'
+                                    ? language === 'es' ? 'SOBRE RANGO' : 'ABOVE RANGE'
+                                    : language === 'es' ? 'BAJO RANGO' : 'BELOW RANGE'}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                          <span>{e.range}</span>
+                          {e.valuationSynced && e.source === 'calendar' && (
+                            <span
+                              title={
+                                language === 'es'
+                                  ? 'Actualizado automáticamente desde Herramienta de Valoración'
+                                  : 'Auto-updated from Valuation Tool'
+                              }
+                              className="px-1 py-0.5 rounded-[2px] text-[9px] font-bold uppercase tracking-wider bg-[#3B82F6]/15 text-[var(--accent)] border border-[#3B82F6]/30"
+                            >
+                              VAL
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="p-3.5 text-center text-[var(--ink-muted)] tabular-nums">{e.prior}</td>
+                      <td className="p-3.5 text-center pr-5">
                         <button
-                          key={group.dayKey}
-                          type="button"
-                          onClick={() => setConsensusDayFilter(group.dayKey)}
-                          className={`px-3 py-1.5 rounded-[2px] text-[10px] font-semibold uppercase tracking-wider border cursor-pointer transition-colors tabular-nums ${
-                            activeDayKey === group.dayKey
-                              ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)]'
-                              : 'bg-[var(--surface)] text-[var(--ink-muted)] border-[var(--line)] hover:text-[var(--ink)] hover:border-[var(--line-strong)]'
+                          onClick={() => {
+                            const nextStatus = e.status === 'none' ? 'green' : e.status === 'green' ? 'red' : 'none';
+                            setConsensusEvals((prev) => ({
+                              ...prev,
+                              [e.id]: nextStatus,
+                            }));
+                          }}
+                          className={`h-8 px-3 rounded-[2px] text-[10px] font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer border inline-flex items-center justify-center ${
+                            e.status === 'green'
+                              ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/40'
+                              : e.status === 'red'
+                              ? 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/40'
+                              : 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--line)] hover:text-[var(--ink)] hover:border-[var(--line-strong)]'
                           }`}
                         >
-                          {group.shortLabel} ({group.events.length})
+                          {e.status === 'green' ? 'BEAT' : e.status === 'red' ? 'MISS' : 'EVALUATE'}
                         </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Separate Day Cards by Date of the Week */}
-                  <div className="space-y-6">
-                    {visibleGroups.map((group, groupIdx) => {
-                      const headingId = `consensus-day-${groupIdx}`;
-                      const isToday = group.dayKey === todayIso;
-                      return (
-                        <div
-                          key={group.dayKey}
-                          className="day-card bg-[var(--surface)] border border-[var(--line)] rounded-[2px] overflow-hidden"
-                        >
-                          {/* Day Header */}
-                          <div className="bg-[var(--surface-2)] border-b border-[var(--line)] px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <div className="inline-flex items-center gap-2 bg-[var(--accent)]/10 border border-[var(--accent)]/40 px-3 py-1 rounded-[2px] text-[var(--accent)] font-bold text-xs tracking-wider uppercase">
-                                <Calendar size={13} className="shrink-0" />
-                                <span id={headingId}>{group.fullLabel}</span>
-                              </div>
-                              {isToday && (
-                                <span className="px-2 py-0.5 rounded-[2px] text-[9px] font-bold uppercase tracking-wider bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/40">
-                                  {language === 'es' ? 'HOY' : 'TODAY'}
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase">
-                              {group.beatCount > 0 && (
-                                <span className="px-2 py-0.5 rounded-[2px] bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/35 tabular-nums">
-                                  {group.beatCount} BEAT
-                                </span>
-                              )}
-                              {group.missCount > 0 && (
-                                <span className="px-2 py-0.5 rounded-[2px] bg-[#EF4444]/15 text-[#EF4444] border border-[#EF4444]/35 tabular-nums">
-                                  {group.missCount} MISS
-                                </span>
-                              )}
-                              <span className="text-[var(--ink-muted)] bg-[var(--bg)] px-2.5 py-0.5 border border-[var(--line-strong)] rounded-[2px] tabular-nums">
-                                {group.events.length}{' '}
-                                {language === 'es'
-                                  ? group.events.length === 1 ? 'Evento' : 'Eventos'
-                                  : group.events.length === 1 ? 'Event' : 'Events'}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Day Table */}
-                          <div
-                            tabIndex={0}
-                            role="region"
-                            aria-labelledby={headingId}
-                            className="overflow-x-auto touch-scroll"
-                          >
-                            <table className="w-full text-left font-mono text-xs min-w-[720px]">
-                              <thead className="sticky top-0 z-10">
-                                <tr className="text-[var(--ink-muted)] text-[10px] border-b border-[var(--line)] uppercase tracking-[0.08em] bg-[var(--bg-subtle)]">
-                                  <th scope="col" className="p-3 pl-5 font-semibold w-[115px] whitespace-nowrap">
-                                    {consensusSource === 'cme' ? 'Time (CT)' : 'Time (UTC)'}
-                                  </th>
-                                  <th scope="col" className="p-3 font-semibold w-[88px] whitespace-nowrap">
-                                    Currency
-                                  </th>
-                                  <th scope="col" className="p-3 font-semibold min-w-[220px]">
-                                    Indicator
-                                  </th>
-                                  <th scope="col" className="p-3 text-center font-semibold w-[105px] whitespace-nowrap">
-                                    Consensus
-                                  </th>
-                                  <th scope="col" className="p-3 text-center font-semibold w-[185px] whitespace-nowrap">
-                                    {consensusSource === 'cme' ? 'Actual / Low – High' : 'Actual / Range'}
-                                  </th>
-                                  <th scope="col" className="p-3 text-center font-semibold w-[95px] whitespace-nowrap">
-                                    Prior
-                                  </th>
-                                  <th scope="col" className="p-3 text-center pr-5 font-semibold w-[115px] whitespace-nowrap">
-                                    Result
-                                  </th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-[var(--line)]">
-                                {group.events.map((e) => (
-                                  <tr
-                                    key={e.id}
-                                    className={`transition-colors ${
-                                      e.status === 'green'
-                                        ? 'bg-[#10B981]/[0.07]'
-                                        : e.status === 'red'
-                                        ? 'bg-[#EF4444]/[0.07]'
-                                        : 'hover:bg-[var(--surface-2)]/60'
-                                    }`}
-                                  >
-                                    <td className="p-3.5 pl-5 text-[var(--ink-muted)] tabular-nums whitespace-nowrap">
-                                      {e.time || '—'}
-                                    </td>
-                                    <td className="p-3.5 font-semibold text-[var(--accent)] whitespace-nowrap">
-                                      {e.country}
-                                    </td>
-                                    <td className="p-3.5 font-sans font-medium text-[var(--ink)]">
-                                      {e.indicator}
-                                    </td>
-                                    <td className="p-3.5 text-center text-[var(--ink)] font-semibold tabular-nums whitespace-nowrap">
-                                      {e.consensus}
-                                    </td>
-                                    <td className="p-3.5 text-center text-[var(--ink-muted)] tabular-nums whitespace-nowrap">
-                                      <div className="inline-flex flex-col items-center justify-center gap-0.5">
-                                        {e.source === 'cme' && (
-                                          <span className="inline-flex items-center gap-1.5">
-                                            <span className="text-[var(--ink)] font-semibold">{e.actual || '—'}</span>
-                                            {e.rangeFlag && (
-                                              <span
-                                                className={`px-1 py-0.5 rounded-[2px] text-[9px] font-bold uppercase tracking-wider border ${
-                                                  e.rangeFlag === 'above'
-                                                    ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/40'
-                                                    : 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/40'
-                                                }`}
-                                              >
-                                                {e.rangeFlag === 'above'
-                                                  ? language === 'es' ? 'SOBRE RANGO' : 'ABOVE RANGE'
-                                                  : language === 'es' ? 'BAJO RANGO' : 'BELOW RANGE'}
-                                              </span>
-                                            )}
-                                          </span>
-                                        )}
-                                        <span>{e.range}</span>
-                                        {e.valuationSynced && e.source === 'calendar' && (
-                                          <span
-                                            title={
-                                              language === 'es'
-                                                ? 'Actualizado automáticamente desde Herramienta de Valoración'
-                                                : 'Auto-updated from Valuation Tool'
-                                            }
-                                            className="px-1 py-0.5 rounded-[2px] text-[9px] font-bold uppercase tracking-wider bg-[#3B82F6]/15 text-[var(--accent)] border border-[#3B82F6]/30"
-                                          >
-                                            VAL
-                                          </span>
-                                        )}
-                                      </div>
-                                    </td>
-                                    <td className="p-3.5 text-center text-[var(--ink-muted)] tabular-nums whitespace-nowrap">
-                                      {e.prior}
-                                    </td>
-                                    <td className="p-3.5 text-center pr-5 whitespace-nowrap">
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const nextStatus = e.status === 'none' ? 'green' : e.status === 'green' ? 'red' : 'none';
-                                          setConsensusEvals((prev) => ({
-                                            ...prev,
-                                            [e.id]: nextStatus,
-                                          }));
-                                        }}
-                                        className={`h-8 px-3 rounded-[2px] text-[10px] font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer border inline-flex items-center justify-center ${
-                                          e.status === 'green'
-                                            ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/40'
-                                            : e.status === 'red'
-                                            ? 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/40'
-                                            : 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--line)] hover:text-[var(--ink)] hover:border-[var(--line-strong)]'
-                                        }`}
-                                      >
-                                        {e.status === 'green' ? 'BEAT' : e.status === 'red' ? 'MISS' : 'EVALUATE'}
-                                      </button>
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              );
-            })()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
           </section>
         </div>

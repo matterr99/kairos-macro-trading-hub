@@ -7,6 +7,7 @@ export type NavigationTab = 'console' | 'research' | 'academy' | 'tools';
 export type ToolSubTab =
   | 'all'
   | 'quant-desk'
+  | 'pair-checklist'
   | 'calendar-filter'
   | 'weekly-scheme'
   | 'currency-strength'
@@ -66,10 +67,7 @@ export interface ConsensusEvent {
   status: 'none' | 'green' | 'red';
   dateIso: string;
   dayLabel: string;
-  source?: 'calendar' | 'valuation' | 'sample' | 'cme';
-  actual?: string;
-  impact?: 'high' | 'medium' | 'low';
-  rangeFlag?: 'above' | 'below';
+  source?: 'calendar' | 'valuation' | 'sample';
   valuationSynced?: boolean;
 }
 

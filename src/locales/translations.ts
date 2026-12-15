@@ -158,6 +158,7 @@ export interface Translations {
     subTabs: {
       all: string;
       quantDesk: string;
+      pairChecklist: string;
       calendarFilter: string;
       weeklyScheme: string;
       currencyStrength: string;
@@ -274,6 +275,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       subTabs: {
         all: 'Overview',
         quantDesk: 'Quant Desk',
+        pairChecklist: 'Pair Checklist',
         calendarFilter: 'Calendar',
         weeklyScheme: 'Weekly Scheme',
         currencyStrength: 'Currency Strength',
@@ -388,6 +390,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       subTabs: {
         all: 'Resumen',
         quantDesk: 'Mesa Cuantitativa',
+        pairChecklist: 'Checklist de Pares',
         calendarFilter: 'Calendario',
         weeklyScheme: 'Esquema Semanal',
         currencyStrength: 'Fuerza de Divisas',

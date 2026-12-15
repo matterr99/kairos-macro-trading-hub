@@ -1,0 +1,638 @@
+import { Language } from '../types';
+import { CentralBankRateData } from '../types/centralBank';
+import { IntermarketSnapshot } from '../hooks/useIntermarketData';
+import { G10_CENTRAL_BANK_CONFIGS } from './centralBankUtils';
+import {
+  CalendarWeekScope,
+  CurrencyCalendarSummary,
+  readCurrencyCalendarEvents,
+} from './calendarToQuantDesk';
+
+export const PAIR_CHECKLIST_STORAGE_KEY = 'kairos_pair_checklist_v1';
+
+export const FX_HIERARCHY = ['EUR', 'GBP', 'AUD', 'NZD', 'USD', 'CAD', 'CHF', 'JPY'] as const;
+export type G8Currency = (typeof FX_HIERARCHY)[number];
+
+export interface CanonicalPair {
+  symbol: string;
+  base: G8Currency;
+  quote: G8Currency;
+  isMajor: boolean;
+}
+
+export const MAJOR_PAIR_SYMBOLS = new Set([
+  'EUR/USD',
+  'GBP/USD',
+  'AUD/USD',
+  'NZD/USD',
+  'USD/CAD',
+  'USD/CHF',
+  'USD/JPY',
+]);
+
+export const CANONICAL_G8_PAIRS: CanonicalPair[] = (() => {
+  const list: CanonicalPair[] = [];
+  for (let i = 0; i < FX_HIERARCHY.length; i++) {
+    for (let j = i + 1; j < FX_HIERARCHY.length; j++) {
+      const base = FX_HIERARCHY[i];
+      const quote = FX_HIERARCHY[j];
+      const symbol = `${base}/${quote}`;
+      list.push({
+        symbol,
+        base,
+        quote,
+        isMajor: MAJOR_PAIR_SYMBOLS.has(symbol),
+      });
+    }
+  }
+  return list;
+})();
+
+export type PillarDirection = 'buy' | 'sell' | 'neutral';
+export type TradeDirection = 'buy' | 'sell' | 'none';
+export type RiskRegime = 'risk_on' | 'neutral' | 'risk_off';
+export type RiskOverride = 'auto' | RiskRegime;
+export type OilCrashOverride = 'auto' | 'yes' | 'no';
+export type PairVerdict = 'a_plus' | 'standard' | 'watch' | 'vetoed' | 'skip';
+
+export interface PairManualEntry {
+  ssiLongPct: number | null;
+  p5Override: 'auto' | PillarDirection;
+  note: string;
+  reviewed: boolean;
+}
+
+export interface PairChecklistStorageState {
+  favorites: string[];
+  entries: Record<string, PairManualEntry>;
+  riskOverride: RiskOverride;
+  oilCrashOverride: OilCrashOverride;
+  audRiskOnSurge: boolean;
+  calendarScope: CalendarWeekScope;
+}
+
+export const DEFAULT_MANUAL_ENTRY: PairManualEntry = {
+  ssiLongPct: null,
+  p5Override: 'auto',
+  note: '',
+  reviewed: false,
+};
+
+export const DEFAULT_CHECKLIST_STATE: PairChecklistStorageState = {
+  favorites: [],
+  entries: {},
+  riskOverride: 'auto',
+  oilCrashOverride: 'auto',
+  audRiskOnSurge: false,
+  calendarScope: 'both',
+};
+
+export function loadPairChecklistState(): PairChecklistStorageState {
+  try {
+    const raw = localStorage.getItem(PAIR_CHECKLIST_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_CHECKLIST_STATE };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_CHECKLIST_STATE };
+    return {
+      favorites: Array.isArray(parsed.favorites)
+        ? parsed.favorites.filter((s: unknown): s is string => typeof s === 'string')
+        : [],
+      entries:
+        parsed.entries && typeof parsed.entries === 'object' ? parsed.entries : {},
+      riskOverride:
+        parsed.riskOverride === 'risk_on' ||
+        parsed.riskOverride === 'neutral' ||
+        parsed.riskOverride === 'risk_off'
+          ? parsed.riskOverride
+          : 'auto',
+      oilCrashOverride:
+        parsed.oilCrashOverride === 'yes' || parsed.oilCrashOverride === 'no'
+          ? parsed.oilCrashOverride
+          : 'auto',
+      audRiskOnSurge: Boolean(parsed.audRiskOnSurge),
+      calendarScope:
+        parsed.calendarScope === 'current' ||
+        parsed.calendarScope === 'previous' ||
+        parsed.calendarScope === 'both'
+          ? parsed.calendarScope
+          : 'both',
+    };
+  } catch {
+    return { ...DEFAULT_CHECKLIST_STATE };
+  }
+}
+
+export function savePairChecklistState(state: PairChecklistStorageState): void {
+  try {
+    localStorage.setItem(PAIR_CHECKLIST_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function readPreviousValuationTotals(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem('forex_dashboard_prev_totals_v1');
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    if (parsed.totals && typeof parsed.totals === 'object') {
+      return parsed.totals as Record<string, number>;
+    }
+    return parsed as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
+export interface AutoIntermarketRead {
+  vix: number | null;
+  vixDelta: number | null;
+  oil: number | null;
+  oilDelta: number | null;
+  autoRiskRegime: RiskRegime;
+  autoOilCrashing: boolean;
+}
+
+export function deriveAutoRiskRegime(snapshot: IntermarketSnapshot | null): AutoIntermarketRead {
+  const vix = snapshot?.series?.VIXCLS?.value ?? null;
+  const vixDelta = snapshot?.series?.VIXCLS?.delta ?? null;
+  const oil = snapshot?.series?.DCOILWTICO?.value ?? null;
+  const oilDelta = snapshot?.series?.DCOILWTICO?.delta ?? null;
+  const oilPrev = snapshot?.series?.DCOILWTICO?.prev ?? null;
+
+  let autoRiskRegime: RiskRegime = 'neutral';
+  if (vix !== null) {
+    if (vix >= 25 || (vix >= 20 && vixDelta !== null && vixDelta >= 1.5)) {
+      autoRiskRegime = 'risk_off';
+    } else if (vix < 15 || (vix < 18 && vixDelta !== null && vixDelta <= -1.0)) {
+      autoRiskRegime = 'risk_on';
+    }
+  }
+
+  const autoOilCrashing = Boolean(
+    oilDelta !== null &&
+      (oilDelta <= -2.0 || (oilPrev !== null && oilPrev > 0 && oilDelta / oilPrev <= -0.03))
+  );
+
+  return {
+    vix,
+    vixDelta,
+    oil,
+    oilDelta,
+    autoRiskRegime,
+    autoOilCrashing,
+  };
+}
+
+const CURRENCY_RISK_TIER: Record<G8Currency, number> = {
+  JPY: -2,
+  CHF: -2,
+  USD: -1,
+  EUR: 0,
+  GBP: 1,
+  CAD: 1,
+  AUD: 2,
+  NZD: 2,
+};
+
+const MAJOR_EVENT_TYPES = new Set([
+  'CB Press',
+  'Central Bank',
+  'Monetary Policy Report',
+  'Geopolitics',
+  'Fiscal / Bond Yields',
+  'Inflation',
+  'Employment',
+]);
+
+export interface PairEvaluationInput {
+  pair: CanonicalPair;
+  manual: PairManualEntry;
+  cbRatesByCurrency: Record<string, CentralBankRateData>;
+  valuationTotals: Record<string, number>;
+  prevValuationTotals: Record<string, number>;
+  calendarByCurrency: Record<string, CurrencyCalendarSummary>;
+  effectiveRiskRegime: RiskRegime;
+  effectiveOilCrashing: boolean;
+  audRiskOnSurge: boolean;
+  language: Language;
+}
+
+export interface EvaluatedPairContext {
+  pair: CanonicalPair;
+  manual: PairManualEntry;
+  // P1 Calendar
+  baseCalScore: number;
+  quoteCalScore: number;
+  netCalWeight: number;
+  activeEventsCount: number;
+  hasMajorCatalyst: boolean;
+  p1Direction: TradeDirection;
+  // P2 Retail SSI
+  p2: PillarDirection;
+  ssiLongPct: number | null;
+  ssiShortPct: number | null;
+  // P3 Valuation
+  baseVal: number;
+  quoteVal: number;
+  valDiff: number;
+  baseValWoW: number | null;
+  quoteValWoW: number | null;
+  hasValuationData: boolean;
+  p3: PillarDirection;
+  // P4 Risk
+  p4: PillarDirection;
+  effectiveRiskRegime: RiskRegime;
+  effectiveOilCrashing: boolean;
+  // P5 Central Banks
+  baseCbCode: string;
+  quoteCbCode: string;
+  baseRate: number;
+  quoteRate: number;
+  rateDiff: number;
+  baseStanceLabel: string;
+  quoteStanceLabel: string;
+  p5Auto: PillarDirection;
+  p5: PillarDirection;
+  // Aggregate Verdict
+  direction: TradeDirection;
+  directionSource: 'calendar' | 'macro' | 'none';
+  matchCount: number;
+  opposeCount: number;
+  verdict: PairVerdict;
+  vetoes: string[];
+  guardrails: string[];
+  confluenceScore: number;
+}
+
+export function indexCbRatesByCurrency(
+  cbData: Record<string, CentralBankRateData>
+): Record<string, CentralBankRateData> {
+  const byCcy: Record<string, CentralBankRateData> = {};
+  Object.values(cbData).forEach((item) => {
+    if (item?.currency) {
+      byCcy[item.currency.toUpperCase()] = item;
+    }
+  });
+  return byCcy;
+}
+
+export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairContext {
+  const {
+    pair,
+    manual,
+    cbRatesByCurrency,
+    valuationTotals,
+    prevValuationTotals,
+    calendarByCurrency,
+    effectiveRiskRegime,
+    effectiveOilCrashing,
+    audRiskOnSurge,
+    language,
+  } = input;
+  const isEs = language === 'es';
+  const { base, quote } = pair;
+
+  // 1. P1: Calendar & News Divergence
+  const baseCal = calendarByCurrency[base];
+  const quoteCal = calendarByCurrency[quote];
+  const baseCalScore = baseCal?.totalScore ?? 0;
+  const quoteCalScore = quoteCal?.totalScore ?? 0;
+  const netCalWeight = baseCalScore - quoteCalScore;
+  const baseEvents = baseCal?.events ?? [];
+  const quoteEvents = quoteCal?.events ?? [];
+  const activeEventsCount = baseEvents.length + quoteEvents.length;
+  const hasMajorCatalyst = [...baseEvents, ...quoteEvents].some(
+    (ev) =>
+      (ev.bias === 'very_bullish' || ev.bias === 'very_bearish') &&
+      MAJOR_EVENT_TYPES.has(ev.type)
+  );
+  const p1Direction: TradeDirection =
+    netCalWeight > 0 ? 'buy' : netCalWeight < 0 ? 'sell' : 'none';
+
+  // 2. P5: Central Banks & Interest Rates
+  const baseCb = cbRatesByCurrency[base];
+  const quoteCb = cbRatesByCurrency[quote];
+  const baseCfg = G10_CENTRAL_BANK_CONFIGS.find((c) => c.currency === base);
+  const quoteCfg = G10_CENTRAL_BANK_CONFIGS.find((c) => c.currency === quote);
+  const baseCbCode = baseCb?.code ?? baseCfg?.code ?? base;
+  const quoteCbCode = quoteCb?.code ?? quoteCfg?.code ?? quote;
+  const baseRate = baseCb?.latestRate ?? baseCfg?.fallbackRate ?? 0;
+  const quoteRate = quoteCb?.latestRate ?? quoteCfg?.fallbackRate ?? 0;
+  const rateDiff = parseFloat((baseRate - quoteRate).toFixed(2));
+  const baseStanceScore = baseCb?.policyStance?.score ?? 0;
+  const quoteStanceScore = quoteCb?.policyStance?.score ?? 0;
+  const stanceDiff = baseStanceScore - quoteStanceScore;
+  const baseStanceLabel = baseCb?.policyStance?.label ?? 'ON HOLD';
+  const quoteStanceLabel = quoteCb?.policyStance?.label ?? 'ON HOLD';
+
+  const p5Auto: PillarDirection =
+    rateDiff > 0.1
+      ? 'buy'
+      : rateDiff < -0.1
+      ? 'sell'
+      : stanceDiff > 0
+      ? 'buy'
+      : stanceDiff < 0
+      ? 'sell'
+      : 'neutral';
+  const p5: PillarDirection = manual.p5Override === 'auto' ? p5Auto : manual.p5Override;
+
+  // 3. P3: Currency Valuation / Strength
+  const hasValuationData = Object.keys(valuationTotals).length > 0;
+  const baseVal = valuationTotals[base] ?? 0;
+  const quoteVal = valuationTotals[quote] ?? 0;
+  const valDiff = parseFloat((baseVal - quoteVal).toFixed(1));
+  const baseValWoW =
+    typeof prevValuationTotals[base] === 'number'
+      ? parseFloat((baseVal - prevValuationTotals[base]).toFixed(1))
+      : null;
+  const quoteValWoW =
+    typeof prevValuationTotals[quote] === 'number'
+      ? parseFloat((quoteVal - prevValuationTotals[quote]).toFixed(1))
+      : null;
+  const p3: PillarDirection =
+    hasValuationData && valDiff >= 2
+      ? 'buy'
+      : hasValuationData && valDiff <= -2
+      ? 'sell'
+      : 'neutral';
+
+  // 4. P4: Risk Sentiment & Commodities
+  const baseTier = CURRENCY_RISK_TIER[base];
+  const quoteTier = CURRENCY_RISK_TIER[quote];
+  let p4: PillarDirection = 'neutral';
+  if (effectiveRiskRegime === 'risk_on') {
+    p4 = baseTier > quoteTier ? 'buy' : baseTier < quoteTier ? 'sell' : 'neutral';
+  } else if (effectiveRiskRegime === 'risk_off') {
+    p4 = baseTier < quoteTier ? 'buy' : baseTier > quoteTier ? 'sell' : 'neutral';
+  } else if (effectiveOilCrashing && (base === 'CAD' || quote === 'CAD')) {
+    p4 = base === 'CAD' ? 'sell' : 'buy';
+  }
+
+  // 5. P2: Retail Sentiment (SSI) — Contrarian
+  const ssiLongPct =
+    typeof manual.ssiLongPct === 'number' && Number.isFinite(manual.ssiLongPct)
+      ? Math.max(0, Math.min(100, Math.round(manual.ssiLongPct)))
+      : null;
+  const ssiShortPct = ssiLongPct !== null ? 100 - ssiLongPct : null;
+  const p2: PillarDirection =
+    ssiLongPct === null
+      ? 'neutral'
+      : ssiLongPct >= 70
+      ? 'sell'
+      : ssiLongPct <= 30
+      ? 'buy'
+      : 'neutral';
+
+  // Direction & Macro Bias
+  const macroScore =
+    (p5 === 'buy' ? 2 : p5 === 'sell' ? -2 : 0) +
+    (p3 === 'buy' ? 1 : p3 === 'sell' ? -1 : 0) +
+    (p4 === 'buy' ? 1 : p4 === 'sell' ? -1 : 0) +
+    (p2 === 'buy' ? 1 : p2 === 'sell' ? -1 : 0);
+  const macroDirection: TradeDirection =
+    macroScore > 0 ? 'buy' : macroScore < 0 ? 'sell' : 'none';
+
+  const direction: TradeDirection = p1Direction !== 'none' ? p1Direction : macroDirection;
+  const directionSource: 'calendar' | 'macro' | 'none' =
+    p1Direction !== 'none' ? 'calendar' : macroDirection !== 'none' ? 'macro' : 'none';
+  const oppositeDirection: TradeDirection =
+    direction === 'buy' ? 'sell' : direction === 'sell' ? 'buy' : 'none';
+
+  // Match / Oppose counts across P2–P5
+  let matchCount = 0;
+  let opposeCount = 0;
+  if (direction !== 'none') {
+    ([p2, p3, p4, p5] as PillarDirection[]).forEach((pillarDir) => {
+      if (pillarDir === direction) matchCount++;
+      else if (pillarDir === oppositeDirection) opposeCount++;
+    });
+  }
+
+  const buyingCcy = direction === 'buy' ? base : direction === 'sell' ? quote : '';
+  const sellingCcy = direction === 'buy' ? quote : direction === 'sell' ? base : '';
+
+  // Red-Light Vetoes & Guardrails (1-to-1 with Trade Selection Playbook)
+  const vetoes: string[] = [];
+  const guardrails: string[] = [];
+
+  if (direction !== 'none') {
+    // 1. SSI 85–99% with you
+    if (
+      (direction === 'buy' && ssiLongPct !== null && ssiLongPct >= 85) ||
+      (direction === 'sell' && ssiLongPct !== null && ssiLongPct <= 15)
+    ) {
+      vetoes.push(
+        isEs
+          ? `Veto SSI (${ssiLongPct}% Long): 85–99% del público está en tu misma dirección — ESPERA o cambia de par.`
+          : `SSI Red-Light Veto (${ssiLongPct}% Long): 85–99% of retail is trading with you — WAIT or switch pairs.`
+      );
+    }
+
+    // 2. VIX Risk-Off Veto
+    if (
+      effectiveRiskRegime === 'risk_off' &&
+      (['JPY', 'CHF'].includes(sellingCcy) || ['AUD', 'GBP'].includes(buyingCcy))
+    ) {
+      vetoes.push(
+        isEs
+          ? `Veto Risk-Off (VIX): NO vender refugios (JPY/CHF) ni comprar riesgo (AUD/GBP) en pánico.`
+          : `Risk-Off VIX Veto: Do NOT sell safe havens (JPY/CHF) or buy risk (AUD/GBP) during VIX fear.`
+      );
+    }
+
+    // 3. Oil Crash CAD Buy Veto
+    if (effectiveOilCrashing && buyingCcy === 'CAD') {
+      vetoes.push(
+        isEs
+          ? `Veto Crudo WTI: Petróleo cayendo con fuerza — NO comprar CAD.`
+          : `Crude Oil Veto: WTI oil is crashing — do NOT buy CAD.`
+      );
+    }
+
+    // 4. AUD Risk-On Short Veto
+    if ((effectiveRiskRegime === 'risk_on' || audRiskOnSurge) && sellingCcy === 'AUD') {
+      vetoes.push(
+        isEs
+          ? `Veto Risk-On AUD: No vender AUD en swing mientras el apetito por riesgo / materias primas suben.`
+          : `AUD Risk-On Veto: Do NOT swing-short AUD while risk appetite / commodities are surging.`
+      );
+    }
+
+    // 5. CB ("El Rey") Opposition Veto (when P1 is active)
+    if (p1Direction !== 'none' && p5 === oppositeDirection && !hasMajorCatalyst) {
+      vetoes.push(
+        isEs
+          ? `Veto Banco Central (P5 "El Rey"): Tasas/BC en contra sin un catalizador mayor nuevo.`
+          : `Central Bank Veto (P5 "The King"): Rates/CB oppose your P1 direction without a brand-new major catalyst.`
+      );
+    }
+
+    // 6. Contradiction Veto (when P1 is active)
+    if (p1Direction !== 'none' && opposeCount >= matchCount) {
+      vetoes.push(
+        isEs
+          ? `Veto Contradicción: Pilares en contra (${opposeCount}) ≥ pilares a favor (${matchCount}).`
+          : `Contradiction Veto: Opposing pillars (${opposeCount}) ≥ matching pillars (${matchCount}).`
+      );
+    }
+  }
+
+  // Non-blocking Guardrails
+  if (base === 'CHF' || quote === 'CHF') {
+    guardrails.push(
+      isEs
+        ? 'Regla CHF: Trazar zonas SOLO en 4H (NUNCA 1H). BNS muy intervencionista.'
+        : 'CHF Rule: Draw reaction zones on 4H ONLY (NEVER 1H). SNB is highly interventionist.'
+    );
+  }
+  if (sellingCcy === 'CHF') {
+    guardrails.push(
+      isEs
+        ? 'Corto en CHF: Riesgo de short squeeze en pánico + superávit comercial.'
+        : 'Shorting CHF: Risk-off short-squeeze risk + persistent current-account surplus.'
+    );
+  }
+
+  // Verdict Classification
+  const meets3Or1 = Math.abs(netCalWeight) >= 2 || hasMajorCatalyst || matchCount >= 3;
+  let verdict: PairVerdict = 'skip';
+
+  if (direction === 'none') {
+    verdict = 'skip';
+  } else if (vetoes.length > 0) {
+    verdict = 'vetoed';
+  } else if (p1Direction !== 'none') {
+    const isApproved = activeEventsCount > 0 && matchCount >= 2 && meets3Or1;
+    const isAPlus = isApproved && opposeCount === 0 && matchCount >= 3 && p5 === p1Direction;
+    verdict = isAPlus ? 'a_plus' : isApproved ? 'standard' : 'skip';
+  } else {
+    // Macro-aligned pair waiting for a P1 Calendar catalyst
+    verdict = matchCount >= 2 && opposeCount === 0 && p5 === macroDirection ? 'watch' : 'skip';
+  }
+
+  // Confluence Rank Score
+  const verdictBase: Record<PairVerdict, number> = {
+    a_plus: 400,
+    standard: 300,
+    watch: 200,
+    skip: 100,
+    vetoed: 0,
+  };
+  const confluenceScore = parseFloat(
+    (
+      verdictBase[verdict] +
+      matchCount * 20 -
+      opposeCount * 25 +
+      Math.min(Math.abs(netCalWeight), 8) * 5 +
+      Math.min(Math.abs(valDiff), 12) * 2 +
+      Math.min(Math.abs(rateDiff), 5) * 4 +
+      (ssiLongPct !== null ? 4 : 0)
+    ).toFixed(1)
+  );
+
+  return {
+    pair,
+    manual,
+    baseCalScore,
+    quoteCalScore,
+    netCalWeight,
+    activeEventsCount,
+    hasMajorCatalyst,
+    p1Direction,
+    p2,
+    ssiLongPct,
+    ssiShortPct,
+    baseVal,
+    quoteVal,
+    valDiff,
+    baseValWoW,
+    quoteValWoW,
+    hasValuationData,
+    p3,
+    p4,
+    effectiveRiskRegime,
+    effectiveOilCrashing,
+    baseCbCode,
+    quoteCbCode,
+    baseRate,
+    quoteRate,
+    rateDiff,
+    baseStanceLabel,
+    quoteStanceLabel,
+    p5Auto,
+    p5,
+    direction,
+    directionSource,
+    matchCount,
+    opposeCount,
+    verdict,
+    vetoes,
+    guardrails,
+    confluenceScore,
+  };
+}
+
+export function buildQuantDeskPayloadFromPair(
+  ctx: EvaluatedPairContext,
+  calendarScope: CalendarWeekScope,
+  intermarketSnapshot: IntermarketSnapshot | null,
+  language: Language
+) {
+  const { base, quote } = ctx.pair;
+  const baseCal = readCurrencyCalendarEvents(base, calendarScope, language);
+  const quoteCal = readCurrencyCalendarEvents(quote, calendarScope, language);
+
+  const baseEvents =
+    baseCal.events.length > 0
+      ? baseCal.events.map((ev) => ({ type: ev.type, bias: ev.bias, note: ev.note }))
+      : [{ type: 'none', bias: 'none', note: '' }];
+  const quoteEvents =
+    quoteCal.events.length > 0
+      ? quoteCal.events.map((ev) => ({ type: ev.type, bias: ev.bias, note: ev.note }))
+      : [{ type: 'none', bias: 'none', note: '' }];
+
+  const vix = intermarketSnapshot?.series?.VIXCLS?.value;
+  const oil = intermarketSnapshot?.series?.DCOILWTICO?.value;
+  const bps = Math.round(ctx.rateDiff * 100);
+  const bpsSigned = `${bps >= 0 ? '+' : ''}${bps} bps`;
+
+  const regimeLabel =
+    ctx.effectiveRiskRegime === 'risk_off'
+      ? 'Risk-Off'
+      : ctx.effectiveRiskRegime === 'risk_on'
+      ? 'Risk-On'
+      : 'Neutral';
+
+  return {
+    baseCurrency: base,
+    quoteCurrency: quote,
+    calendarScope,
+    noteCB: `${ctx.baseCbCode} ${ctx.baseRate.toFixed(2)}% vs ${ctx.quoteCbCode} ${ctx.quoteRate.toFixed(2)}% (${bpsSigned})`,
+    noteGeo: '',
+    p4Vix: typeof vix === 'number' ? vix.toFixed(2) : '',
+    p4Oil: typeof oil === 'number' ? oil.toFixed(2) : '',
+    p4Gold: '',
+    p4Notes: `${regimeLabel}${ctx.effectiveOilCrashing ? ' · Oil Crashing' : ''}${ctx.ssiLongPct !== null ? ` · SSI ${ctx.ssiLongPct}% Long` : ''}`,
+    p5Notes: ctx.manual.note || '',
+    executionModel: 'standard_principal',
+    accountMode: 'challenge',
+    preTradeChecks: {
+      noPendingNews: false,
+      cleanZone: false,
+      validPattern: false,
+      noOverexposure: false,
+      controlZone: false,
+    },
+    state: {
+      p2: ctx.p2,
+      p3: ctx.p3,
+      p4: ctx.p4,
+      p5: ctx.p5,
+    },
+    baseEvents,
+    quoteEvents,
+  };
+}
