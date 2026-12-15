@@ -772,7 +772,9 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   // Print PDF with dynamic trade idea document title
   const handlePrint = () => {
     const direction = getTradeDirectionLabel();
-    const tradeTitle = `Trade Idea - ${baseCurrency}/${quoteCurrency} - ${direction}`;
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const tradeTitle = `Trade Idea - ${baseCurrency}/${quoteCurrency} - ${direction} - ${dateStr}`;
     const previousTitle = document.title;
 
     document.title = tradeTitle;
