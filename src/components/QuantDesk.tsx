@@ -1164,20 +1164,20 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                     <div className="space-y-3">
                       {baseEvents.map((evt) => (
                         <div key={evt.id} className="bg-[var(--surface)] border border-[var(--line)] rounded-sm p-3 space-y-2 relative">
-                          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                          <div className="flex flex-col gap-2">
                             <select 
                               value={evt.type} 
                               onChange={(e) => updateBaseEvent(evt.id, { type: e.target.value })}
-                              className="w-full sm:flex-grow bg-[var(--bg)] border border-[var(--line)] text-[10px] sm:text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 cursor-pointer min-w-0 font-mono min-h-[38px] sm:min-h-[34px]"
+                              className="w-full bg-[var(--bg)] border border-[var(--line)] text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 cursor-pointer font-mono min-h-[38px] sm:min-h-[34px]"
                             >
                               {renderEventOptions()}
                             </select>
 
-                            <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                            <div className="flex items-center gap-2 w-full">
                               <select 
                                 value={evt.bias} 
                                 onChange={(e) => updateBaseEvent(evt.id, { bias: e.target.value as any })}
-                                className="flex-1 sm:w-36 bg-[var(--bg)] border border-[var(--line)] text-[10px] sm:text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 font-bold cursor-pointer font-mono min-h-[38px] sm:min-h-[34px]"
+                                className="flex-1 bg-[var(--bg)] border border-[var(--line)] text-[10px] sm:text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 font-bold cursor-pointer font-mono min-h-[38px] sm:min-h-[34px]"
                               >
                                 <option value="none">-- {isEs ? 'SESGO' : 'BIAS'} --</option>
                                 <option value="very_bullish" className="text-emerald-400">🟢 {isEs ? 'MUY ALCISTA (+2)' : 'VERY BULLISH (+2)'}</option>
@@ -1244,20 +1244,20 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                     <div className="space-y-3">
                       {quoteEvents.map((evt) => (
                         <div key={evt.id} className="bg-[var(--surface)] border border-[var(--line)] rounded-sm p-3 space-y-2 relative">
-                          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                          <div className="flex flex-col gap-2">
                             <select 
                               value={evt.type} 
                               onChange={(e) => updateQuoteEvent(evt.id, { type: e.target.value })}
-                              className="w-full sm:flex-grow bg-[var(--bg)] border border-[var(--line)] text-[10px] sm:text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 cursor-pointer min-w-0 font-mono min-h-[38px] sm:min-h-[34px]"
+                              className="w-full bg-[var(--bg)] border border-[var(--line)] text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 cursor-pointer font-mono min-h-[38px] sm:min-h-[34px]"
                             >
                               {renderEventOptions()}
                             </select>
 
-                            <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                            <div className="flex items-center gap-2 w-full">
                               <select 
                                 value={evt.bias} 
                                 onChange={(e) => updateQuoteEvent(evt.id, { bias: e.target.value as any })}
-                                className="flex-1 sm:w-36 bg-[var(--bg)] border border-[var(--line)] text-[10px] sm:text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 font-bold cursor-pointer font-mono min-h-[38px] sm:min-h-[34px]"
+                                className="flex-1 bg-[var(--bg)] border border-[var(--line)] text-[10px] sm:text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 font-bold cursor-pointer font-mono min-h-[38px] sm:min-h-[34px]"
                               >
                                 <option value="none">-- {isEs ? 'SESGO' : 'BIAS'} --</option>
                                 <option value="very_bullish" className="text-emerald-400">🟢 {isEs ? 'MUY ALCISTA (+2)' : 'VERY BULLISH (+2)'}</option>

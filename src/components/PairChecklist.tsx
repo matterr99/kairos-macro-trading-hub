@@ -1136,25 +1136,27 @@ export function PairChecklist({
         </div>
 
         {/* RANKED 28-PAIR CHECKLIST TABLE */}
-        <div className="macro-card overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="macro-card overflow-x-clip">
+          <div className="overflow-x-auto lg:overflow-visible">
             <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[var(--line)] bg-[var(--surface-2)]/70 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                  <th className="py-2.5 px-3 w-10">#</th>
-                  <th className="py-2.5 px-2 w-8 text-center">★</th>
-                  <th className="py-2.5 px-3">{isEs ? 'Par' : 'Pair'}</th>
-                  <th className="py-2.5 px-3">{isEs ? 'Veredicto' : 'Verdict'}</th>
-                  <th className="py-2.5 px-3">{isEs ? 'Sesgo' : 'Bias'}</th>
-                  <th className="py-2.5 px-3">P5 {isEs ? 'Tasas' : 'Rates'}</th>
-                  <th className="py-2.5 px-3">P3 {isEs ? 'Val.' : 'Val.'}</th>
-                  <th className="py-2.5 px-3">P4 {isEs ? 'Riesgo' : 'Risk'}</th>
-                  <th className="py-2.5 px-3">P1 {isEs ? 'Cal.' : 'Cal.'}</th>
-                  <th className="py-2.5 px-3">P2 Retail SSI</th>
-                  <th className="py-2.5 px-2 text-center">
-                    {isEs ? 'Rev.' : 'Done'}
+              <thead className="sticky top-[92px] z-20 bg-[var(--surface-2)] shadow-[0_1px_0_0_var(--line)]">
+                <tr className="border-b border-[var(--line)] bg-[var(--surface-2)] font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+                  <th className="py-2.5 px-3 w-10 bg-[var(--surface-2)]">#</th>
+                  <th className="py-2.5 px-2 w-8 text-center bg-[var(--surface-2)]">★</th>
+                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">{isEs ? 'Par' : 'Pair'}</th>
+                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">{isEs ? 'Veredicto' : 'Verdict'}</th>
+                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">{isEs ? 'Sesgo' : 'Bias'}</th>
+                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">P5 {isEs ? 'Bancos Centrales' : 'Central Banks'}</th>
+                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">P3 {isEs ? 'Valoración' : 'Valuation'}</th>
+                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">P4 {isEs ? 'Intermercado' : 'Intermarket'}</th>
+                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">P1 {isEs ? 'Calendario' : 'Calendar'}</th>
+                  <th className="py-2.5 px-3 bg-[var(--surface-2)]">P2 SSI</th>
+                  <th className="py-2.5 px-2 text-center bg-[var(--surface-2)]">
+                    {isEs ? 'Revisado' : 'Reviewed'}
                   </th>
-                  <th className="py-2.5 px-3 text-right">Quant</th>
+                  <th className="py-2.5 px-3 text-right bg-[var(--surface-2)]">
+                    {isEs ? 'Mesa Quant' : 'Quant Desk'}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)] text-xs">
