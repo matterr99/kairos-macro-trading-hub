@@ -52,6 +52,8 @@ export type PillarDirection = 'buy' | 'sell' | 'neutral';
 export type TradeDirection = 'buy' | 'sell' | 'none';
 export type RiskRegime = 'risk_on' | 'neutral' | 'risk_off';
 export type RiskOverride = 'auto' | RiskRegime;
+export type OilRegime = 'bullish' | 'neutral' | 'bearish';
+export type OilOverride = 'auto' | OilRegime;
 export type OilCrashOverride = 'auto' | 'yes' | 'no';
 export type PairVerdict = 'a_plus' | 'standard' | 'watch' | 'vetoed' | 'skip';
 
@@ -66,7 +68,7 @@ export interface PairChecklistStorageState {
   favorites: string[];
   entries: Record<string, PairManualEntry>;
   riskOverride: RiskOverride;
-  oilCrashOverride: OilCrashOverride;
+  oilOverride: OilOverride;
   audRiskOnSurge: boolean;
   calendarScope: CalendarWeekScope;
 }
@@ -82,7 +84,7 @@ export const DEFAULT_CHECKLIST_STATE: PairChecklistStorageState = {
   favorites: [],
   entries: {},
   riskOverride: 'auto',
-  oilCrashOverride: 'auto',
+  oilOverride: 'auto',
   audRiskOnSurge: false,
   calendarScope: 'both',
 };
@@ -93,6 +95,16 @@ export function loadPairChecklistState(): PairChecklistStorageState {
     if (!raw) return { ...DEFAULT_CHECKLIST_STATE };
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_CHECKLIST_STATE };
+    const oilOverride: OilOverride =
+      parsed.oilOverride === 'bullish' ||
+      parsed.oilOverride === 'neutral' ||
+      parsed.oilOverride === 'bearish'
+        ? parsed.oilOverride
+        : parsed.oilCrashOverride === 'yes'
+        ? 'bearish'
+        : parsed.oilCrashOverride === 'no'
+        ? 'neutral'
+        : 'auto';
     return {
       favorites: Array.isArray(parsed.favorites)
         ? parsed.favorites.filter((s: unknown): s is string => typeof s === 'string')
@@ -105,10 +117,7 @@ export function loadPairChecklistState(): PairChecklistStorageState {
         parsed.riskOverride === 'risk_off'
           ? parsed.riskOverride
           : 'auto',
-      oilCrashOverride:
-        parsed.oilCrashOverride === 'yes' || parsed.oilCrashOverride === 'no'
-          ? parsed.oilCrashOverride
-          : 'auto',
+      oilOverride,
       audRiskOnSurge: Boolean(parsed.audRiskOnSurge),
       calendarScope:
         parsed.calendarScope === 'current' ||
@@ -151,6 +160,7 @@ export interface AutoIntermarketRead {
   oil: number | null;
   oilDelta: number | null;
   autoRiskRegime: RiskRegime;
+  autoOilRegime: OilRegime;
   autoOilCrashing: boolean;
 }
 
@@ -170,9 +180,20 @@ export function deriveAutoRiskRegime(snapshot: IntermarketSnapshot | null): Auto
     }
   }
 
+  const oilPct = oilPrev !== null && oilPrev > 0 && oilDelta !== null ? oilDelta / oilPrev : null;
+
+  let autoOilRegime: OilRegime = 'neutral';
+  if (oilDelta !== null) {
+    if (oilDelta >= 1.0 || (oilPct !== null && oilPct >= 0.015)) {
+      autoOilRegime = 'bullish';
+    } else if (oilDelta <= -1.0 || (oilPct !== null && oilPct <= -0.015)) {
+      autoOilRegime = 'bearish';
+    }
+  }
+
   const autoOilCrashing = Boolean(
     oilDelta !== null &&
-      (oilDelta <= -2.0 || (oilPrev !== null && oilPrev > 0 && oilDelta / oilPrev <= -0.03))
+      (oilDelta <= -2.0 || (oilPct !== null && oilPct <= -0.03))
   );
 
   return {
@@ -181,8 +202,42 @@ export function deriveAutoRiskRegime(snapshot: IntermarketSnapshot | null): Auto
     oil,
     oilDelta,
     autoRiskRegime,
+    autoOilRegime,
     autoOilCrashing,
   };
+}
+
+export function computeIntermarketP4Direction(
+  base: string,
+  quote: string,
+  effectiveRiskRegime: RiskRegime,
+  effectiveOilRegime: OilRegime
+): PillarDirection {
+  const baseTier = CURRENCY_RISK_TIER[base as G8Currency] ?? 0;
+  const quoteTier = CURRENCY_RISK_TIER[quote as G8Currency] ?? 0;
+  const isCadPair = base === 'CAD' || quote === 'CAD';
+
+  const riskDirScore =
+    effectiveRiskRegime === 'risk_on'
+      ? Math.sign(baseTier - quoteTier)
+      : effectiveRiskRegime === 'risk_off'
+      ? Math.sign(quoteTier - baseTier)
+      : 0;
+
+  const oilDirScore = !isCadPair
+    ? 0
+    : effectiveOilRegime === 'bullish'
+    ? base === 'CAD'
+      ? 1
+      : -1
+    : effectiveOilRegime === 'bearish'
+    ? base === 'CAD'
+      ? -1
+      : 1
+    : 0;
+
+  const p4Combined = riskDirScore + oilDirScore;
+  return p4Combined > 0 ? 'buy' : p4Combined < 0 ? 'sell' : 'neutral';
 }
 
 const CURRENCY_RISK_TIER: Record<G8Currency, number> = {
@@ -214,6 +269,7 @@ export interface PairEvaluationInput {
   prevValuationTotals: Record<string, number>;
   calendarByCurrency: Record<string, CurrencyCalendarSummary>;
   effectiveRiskRegime: RiskRegime;
+  effectiveOilRegime: OilRegime;
   effectiveOilCrashing: boolean;
   audRiskOnSurge: boolean;
   language: Language;
@@ -244,7 +300,9 @@ export interface EvaluatedPairContext {
   // P4 Risk
   p4: PillarDirection;
   effectiveRiskRegime: RiskRegime;
+  effectiveOilRegime: OilRegime;
   effectiveOilCrashing: boolean;
+  isCadPair: boolean;
   // P5 Central Banks
   baseCbCode: string;
   quoteCbCode: string;
@@ -287,6 +345,7 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
     prevValuationTotals,
     calendarByCurrency,
     effectiveRiskRegime,
+    effectiveOilRegime,
     effectiveOilCrashing,
     audRiskOnSurge,
     language,
@@ -360,16 +419,13 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
       : 'neutral';
 
   // 4. P4: Risk Sentiment & Commodities
-  const baseTier = CURRENCY_RISK_TIER[base];
-  const quoteTier = CURRENCY_RISK_TIER[quote];
-  let p4: PillarDirection = 'neutral';
-  if (effectiveRiskRegime === 'risk_on') {
-    p4 = baseTier > quoteTier ? 'buy' : baseTier < quoteTier ? 'sell' : 'neutral';
-  } else if (effectiveRiskRegime === 'risk_off') {
-    p4 = baseTier < quoteTier ? 'buy' : baseTier > quoteTier ? 'sell' : 'neutral';
-  } else if (effectiveOilCrashing && (base === 'CAD' || quote === 'CAD')) {
-    p4 = base === 'CAD' ? 'sell' : 'buy';
-  }
+  const isCadPair = base === 'CAD' || quote === 'CAD';
+  const p4: PillarDirection = computeIntermarketP4Direction(
+    base,
+    quote,
+    effectiveRiskRegime,
+    effectiveOilRegime
+  );
 
   // 5. P2: Retail Sentiment (SSI) — Contrarian
   const ssiLongPct =
@@ -554,7 +610,9 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
     p3,
     p4,
     effectiveRiskRegime,
+    effectiveOilRegime,
     effectiveOilCrashing,
+    isCadPair,
     baseCbCode,
     quoteCbCode,
     baseRate,
@@ -606,6 +664,14 @@ export function buildQuantDeskPayloadFromPair(
       ? 'Risk-On'
       : 'Neutral';
 
+  const oilLabel = ctx.effectiveOilCrashing
+    ? 'Oil Crashing'
+    : ctx.effectiveOilRegime === 'bullish'
+    ? 'Oil Bullish'
+    : ctx.effectiveOilRegime === 'bearish'
+    ? 'Oil Bearish'
+    : 'Oil Neutral';
+
   return {
     baseCurrency: base,
     quoteCurrency: quote,
@@ -615,7 +681,7 @@ export function buildQuantDeskPayloadFromPair(
     p4Vix: typeof vix === 'number' ? vix.toFixed(2) : '',
     p4Oil: typeof oil === 'number' ? oil.toFixed(2) : '',
     p4Gold: '',
-    p4Notes: `${regimeLabel}${ctx.effectiveOilCrashing ? ' · Oil Crashing' : ''}${ctx.ssiLongPct !== null ? ` · SSI ${ctx.ssiLongPct}% Long` : ''}`,
+    p4Notes: `${regimeLabel} · ${oilLabel}${ctx.ssiLongPct !== null ? ` · SSI ${ctx.ssiLongPct}% Long` : ''}`,
     p5Notes: ctx.manual.note || '',
     executionModel: 'standard_principal',
     accountMode: 'challenge',

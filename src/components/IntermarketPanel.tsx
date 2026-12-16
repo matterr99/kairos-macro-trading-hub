@@ -1,4 +1,4 @@
-import { Activity, RefreshCw, AlertTriangle, TrendingUp, TrendingDown, ShieldAlert } from 'lucide-react';
+import { Activity, RefreshCw, AlertTriangle, TrendingUp, TrendingDown, ShieldAlert, Clock } from 'lucide-react';
 import { Language } from '../types';
 import { useIntermarketData } from '../hooks/useIntermarketData';
 import { ToolHeader } from './ToolHeader';
@@ -76,9 +76,22 @@ const INTERMARKET_CARDS: CardMeta[] = [
   },
 ];
 
+function formatLocalDateTime(isoStr?: string): string | null {
+  if (!isoStr) return null;
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return null;
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} · ${hh}:${mi}`;
+}
+
 export function IntermarketPanel({ language = 'en', onReturnToHub }: IntermarketPanelProps) {
   const isEs = language === 'es';
   const { snapshot, isLoading, error, refetch } = useIntermarketData();
+  const updatedStamp = formatLocalDateTime(snapshot?.updatedAt);
 
   const series = snapshot?.series || {};
   const vixVal = series.VIXCLS?.value ?? null;
@@ -127,6 +140,7 @@ export function IntermarketPanel({ language = 'en', onReturnToHub }: Intermarket
         tags={[
           'FRED LIVE',
           snapshot ? (isEs ? 'CONECTADO' : 'LIVE') : isLoading ? 'SYNCING...' : 'STANDBY',
+          ...(updatedStamp ? [`${isEs ? 'ACT:' : 'UPDATED:'} ${updatedStamp}`] : []),
         ]}
         title={isEs ? 'Intermercado y Rendimientos' : 'Intermarket & Bond Yields'}
         subtitle={
@@ -219,10 +233,11 @@ export function IntermarketPanel({ language = 'en', onReturnToHub }: Intermarket
             <p className="text-xs text-[var(--ink-secondary)] font-sans leading-relaxed">{regimeDesc}</p>
           </div>
 
-          {snapshot?.updatedAt && (
-            <div className="text-[10px] text-[var(--ink-muted)] shrink-0">
-              {isEs ? 'Actualizado:' : 'Synced:'}{' '}
-              {new Date(snapshot.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          {updatedStamp && (
+            <div className="inline-flex items-center gap-1.5 text-[10px] text-[var(--ink-muted)] shrink-0 tabular-nums">
+              <Clock className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+              <span>{isEs ? 'Última Actualización:' : 'Last Data Update:'}</span>
+              <span className="font-semibold text-[var(--ink)]">{updatedStamp}</span>
             </div>
           )}
         </div>
@@ -271,9 +286,14 @@ export function IntermarketPanel({ language = 'en', onReturnToHub }: Intermarket
                   <p className="text-[11px] text-[var(--ink-muted)] font-sans leading-relaxed">
                     {isEs ? card.fxLinkEs : card.fxLink}
                   </p>
-                  {point?.date && (
-                    <div className="text-[9px] text-[var(--ink-faint)]">
-                      FRED Obs: {point.date}
+                  {(point?.date || updatedStamp) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[9px] text-[var(--ink-faint)] tabular-nums">
+                      {point?.date && <span>FRED Obs: {point.date}</span>}
+                      {updatedStamp && (
+                        <span>
+                          {isEs ? 'Act:' : 'Updated:'} {updatedStamp}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>

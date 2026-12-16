@@ -2,6 +2,7 @@ export const SYNCED_STORAGE_KEYS = [
   'kairos_macro_engine_state_v16',
   'forex_dashboard_data_v3',
   'forex_dashboard_prev_totals_v1',
+  'forex_dashboard_last_updated_v1',
   'kairos_sentiment_definer_data',
   'kairos_pair_checklist_v1',
   'kairos_risk_calc_prefs_v1',
@@ -65,7 +66,7 @@ export interface PushStateResult {
 }
 
 export interface SyncedToolStatusItem {
-  id: 'calendar' | 'valuation' | 'quantDesk' | 'consensus' | 'riskCalculator';
+  id: 'calendar' | 'valuation' | 'pairChecklist' | 'quantDesk' | 'consensus' | 'riskCalculator';
   hasData: boolean;
   detail: string;
 }
@@ -241,10 +242,15 @@ function hasMeaningfulValue(key: SyncedStorageKey, raw: string | null): boolean 
         return Object.values(parsed).some((arr) => Array.isArray(arr) && arr.length > 0);
       case 'forex_dashboard_prev_totals_v1':
         return Object.keys(parsed).length > 0;
+      case 'forex_dashboard_last_updated_v1':
+        return typeof parsed.updatedAt === 'string' && parsed.updatedAt.trim().length > 0;
       case 'kairos_pair_checklist_v1': {
         const hasFavs = Array.isArray(parsed.favorites) && parsed.favorites.length > 0;
         const hasRiskOverride = Boolean(parsed.riskOverride && parsed.riskOverride !== 'auto');
-        const hasOilOverride = Boolean(parsed.oilCrashOverride && parsed.oilCrashOverride !== 'auto');
+        const hasOilOverride = Boolean(
+          (parsed.oilOverride && parsed.oilOverride !== 'auto') ||
+            (parsed.oilCrashOverride && parsed.oilCrashOverride !== 'auto')
+        );
         const hasAudSurge = Boolean(parsed.audRiskOnSurge);
         const entries = parsed.entries && typeof parsed.entries === 'object' ? Object.values(parsed.entries) : [];
         const hasEntry = entries.some((entry) => {
@@ -513,6 +519,38 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
     }
   }
 
+  const pcRaw = safeNativeGet('kairos_pair_checklist_v1');
+  let pcHasData = false;
+  let pcDetail = 'empty';
+  if (pcRaw) {
+    try {
+      const pc = JSON.parse(pcRaw);
+      const favCount = Array.isArray(pc?.favorites) ? pc.favorites.length : 0;
+      const entriesObj = pc?.entries && typeof pc.entries === 'object' ? Object.values(pc.entries) : [];
+      const activeEntries = entriesObj.filter((entry) => {
+        if (!entry || typeof entry !== 'object') return false;
+        const e = entry as { ssiLongPct?: unknown; p5Override?: unknown; note?: unknown; reviewed?: unknown };
+        return (
+          typeof e.ssiLongPct === 'number' ||
+          (typeof e.p5Override === 'string' && e.p5Override !== 'auto') ||
+          Boolean(String(e.note || '').trim()) ||
+          Boolean(e.reviewed)
+        );
+      }).length;
+      const hasOverride =
+        Boolean(pc?.riskOverride && pc.riskOverride !== 'auto') ||
+        Boolean(pc?.oilOverride && pc.oilOverride !== 'auto') ||
+        Boolean(pc?.oilCrashOverride && pc.oilCrashOverride !== 'auto') ||
+        Boolean(pc?.audRiskOnSurge);
+      pcHasData = favCount > 0 || activeEntries > 0 || hasOverride;
+      if (activeEntries > 0) pcDetail = `${activeEntries} pairs`;
+      else if (favCount > 0) pcDetail = `${favCount} fav`;
+      else if (hasOverride) pcDetail = 'override';
+    } catch {
+      pcHasData = false;
+    }
+  }
+
   const qdRaw = safeNativeGet('kairos_sentiment_definer_data');
   let qdHasData = false;
   let qdPair = '';
@@ -567,6 +605,11 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
       id: 'valuation',
       hasData: valHasData,
       detail: hasLock ? 'locked' : valHasData ? 'active' : 'empty',
+    },
+    {
+      id: 'pairChecklist',
+      hasData: pcHasData,
+      detail: pcDetail,
     },
     {
       id: 'quantDesk',

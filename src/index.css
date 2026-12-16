@@ -492,6 +492,11 @@ span[class*="border-"][class*="bg-"] {
     display: none !important;
   }
 
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   html,
   body,
   #root,
@@ -504,11 +509,31 @@ span[class*="border-"][class*="bg-"] {
     background: #ffffff !important;
     color: #0f172a !important;
     margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+  }
+
+  #pdf-report-container {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
     padding: 10mm 12mm !important;
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  #pdf-report-container tr,
+  #pdf-report-container .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   @page {
-    size: portrait;
+    size: A4 portrait;
     margin: 0;
   }
 }

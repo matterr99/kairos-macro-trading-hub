@@ -157,7 +157,15 @@ export function useCloudSync({ onRemoteApplied }: UseCloudSyncOptions = {}): Use
             return { ok: true };
           }
 
-          if (localFp !== cloudFp) {
+          if (
+            localFp !== cloudFp &&
+            !(
+              !localChangedSinceSync &&
+              prevKnownFp === localFp &&
+              pulled.snapshot.deviceId === cfg.deviceId &&
+              pulled.snapshot.updatedAt === cfg.lastSyncedAt
+            )
+          ) {
             return await performPush(
               { ...cfg, lastSyncedAt: pulled.snapshot.updatedAt },
               false

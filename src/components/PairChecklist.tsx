@@ -30,12 +30,14 @@ import {
   EvaluatedPairContext,
   FX_HIERARCHY,
   MAJOR_PAIR_SYMBOLS,
-  OilCrashOverride,
+  OilOverride,
+  OilRegime,
   PairChecklistStorageState,
   PairManualEntry,
   PairVerdict,
   PillarDirection,
   RiskOverride,
+  RiskRegime,
   buildQuantDeskPayloadFromPair,
   deriveAutoRiskRegime,
   evaluatePairContext,
@@ -275,12 +277,40 @@ export function PairChecklist({
     [intermarketSnapshot]
   );
 
-  const effectiveRiskRegime =
+  const effectiveRiskRegime: RiskRegime =
     state.riskOverride === 'auto' ? autoIm.autoRiskRegime : state.riskOverride;
+  const effectiveOilRegime: OilRegime =
+    state.oilOverride === 'auto' ? autoIm.autoOilRegime : state.oilOverride;
   const effectiveOilCrashing =
-    state.oilCrashOverride === 'auto'
+    state.oilOverride === 'auto'
       ? autoIm.autoOilCrashing
-      : state.oilCrashOverride === 'yes';
+      : state.oilOverride === 'bearish';
+
+  const formatRiskLabel = (regime: RiskRegime) =>
+    regime === 'risk_on'
+      ? 'Risk-On'
+      : regime === 'risk_off'
+      ? 'Risk-Off'
+      : isEs
+      ? 'Neutro'
+      : 'Neutral';
+
+  const formatOilShortLabel = (regime: OilRegime, crashing = false) =>
+    crashing
+      ? isEs
+        ? 'Caída ↓'
+        : 'Crash ↓'
+      : regime === 'bullish'
+      ? isEs
+        ? 'Alcista ↑'
+        : 'Bullish ↑'
+      : regime === 'bearish'
+      ? isEs
+        ? 'Bajista ↓'
+        : 'Bearish ↓'
+      : isEs
+      ? 'Neutro'
+      : 'Neutral';
 
   // Evaluate all 28 canonical G8 pairs
   const evaluatedPairs: EvaluatedPairContext[] = useMemo(() => {
@@ -297,6 +327,7 @@ export function PairChecklist({
         prevValuationTotals,
         calendarByCurrency,
         effectiveRiskRegime,
+        effectiveOilRegime,
         effectiveOilCrashing,
         audRiskOnSurge: state.audRiskOnSurge,
         language,
@@ -310,6 +341,7 @@ export function PairChecklist({
     prevValuationTotals,
     calendarByCurrency,
     effectiveRiskRegime,
+    effectiveOilRegime,
     effectiveOilCrashing,
     language,
   ]);
@@ -599,7 +631,7 @@ export function PairChecklist({
               <div className="inline-flex rounded border border-[var(--line)] overflow-hidden">
                 {(
                   [
-                    { id: 'auto', label: isEs ? 'Auto' : 'Auto' },
+                    { id: 'auto', label: `Auto (${formatRiskLabel(autoIm.autoRiskRegime)})` },
                     { id: 'risk_on', label: 'Risk-On' },
                     { id: 'neutral', label: isEs ? 'Neutro' : 'Neutral' },
                     { id: 'risk_off', label: 'Risk-Off' },
@@ -623,27 +655,31 @@ export function PairChecklist({
               </div>
             </div>
 
-            {/* Oil Crash Toggle */}
+            {/* Oil (WTI) 3-State Override */}
             <div className="flex items-center gap-1.5">
               <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                {isEs ? 'Crudo Cayendo:' : 'Oil Crash:'}
+                {isEs ? 'Crudo (WTI):' : 'Oil (WTI):'}
               </span>
               <div className="inline-flex rounded border border-[var(--line)] overflow-hidden">
                 {(
                   [
-                    { id: 'auto', label: 'Auto' },
-                    { id: 'yes', label: isEs ? 'Sí' : 'Yes' },
-                    { id: 'no', label: 'No' },
-                  ] as { id: OilCrashOverride; label: string }[]
+                    {
+                      id: 'auto',
+                      label: `Auto (${formatOilShortLabel(autoIm.autoOilRegime, autoIm.autoOilCrashing)})`,
+                    },
+                    { id: 'bullish', label: isEs ? 'Alcista ↑' : 'Bullish ↑' },
+                    { id: 'neutral', label: isEs ? 'Neutro' : 'Neutral' },
+                    { id: 'bearish', label: isEs ? 'Bajista ↓' : 'Bearish ↓' },
+                  ] as { id: OilOverride; label: string }[]
                 ).map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() =>
-                      setState((prev) => ({ ...prev, oilCrashOverride: opt.id }))
+                      setState((prev) => ({ ...prev, oilOverride: opt.id }))
                     }
                     className={`px-2 py-1 text-[11px] font-mono transition-colors cursor-pointer ${
-                      state.oilCrashOverride === opt.id
+                      state.oilOverride === opt.id
                         ? 'bg-[var(--ink)] text-[var(--bg)] font-semibold'
                         : 'bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
                     }`}
@@ -910,18 +946,41 @@ export function PairChecklist({
                   </span>
                   <PillarBadge dir={activePair.p4} isEs={isEs} compact />
                 </div>
-                <div className="font-mono text-sm font-semibold uppercase">
-                  {activePair.effectiveRiskRegime === 'risk_off'
-                    ? 'RISK-OFF'
-                    : activePair.effectiveRiskRegime === 'risk_on'
-                    ? 'RISK-ON'
-                    : isEs
-                    ? 'NEUTRO'
-                    : 'NEUTRAL'}
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-semibold uppercase">
+                  <span
+                    className={
+                      activePair.effectiveRiskRegime === 'risk_on'
+                        ? 'text-emerald-400'
+                        : activePair.effectiveRiskRegime === 'risk_off'
+                        ? 'text-rose-400'
+                        : 'text-[var(--ink)]'
+                    }
+                  >
+                    {formatRiskLabel(activePair.effectiveRiskRegime)}
+                  </span>
+                  <span className="text-[var(--line-strong)]">·</span>
+                  <span
+                    className={
+                      activePair.effectiveOilRegime === 'bullish'
+                        ? 'text-emerald-400'
+                        : activePair.effectiveOilRegime === 'bearish' || activePair.effectiveOilCrashing
+                        ? 'text-rose-400'
+                        : 'text-[var(--ink-muted)]'
+                    }
+                  >
+                    {isEs ? 'Crudo:' : 'Oil:'}{' '}
+                    {formatOilShortLabel(activePair.effectiveOilRegime, activePair.effectiveOilCrashing)}
+                  </span>
                 </div>
                 <div className="text-[11px] text-[var(--ink-muted)] font-mono">
-                  VIX {autoIm.vix !== null ? autoIm.vix.toFixed(2) : '—'} · WTI{' '}
-                  {autoIm.oil !== null ? `$${autoIm.oil.toFixed(1)}` : '—'}
+                  VIX {autoIm.vix !== null ? autoIm.vix.toFixed(2) : '—'}
+                  {autoIm.vixDelta !== null
+                    ? ` (${autoIm.vixDelta >= 0 ? '+' : ''}${autoIm.vixDelta.toFixed(2)})`
+                    : ''}{' '}
+                  · WTI {autoIm.oil !== null ? `$${autoIm.oil.toFixed(1)}` : '—'}
+                  {autoIm.oilDelta !== null
+                    ? ` (${autoIm.oilDelta >= 0 ? '+' : ''}${autoIm.oilDelta.toFixed(2)})`
+                    : ''}
                 </div>
               </div>
 
@@ -1224,8 +1283,39 @@ export function PairChecklist({
                           </span>
                         </div>
                       </td>
-                      <td className="py-2.5 px-3">
-                        <PillarBadge dir={ctx.p4} isEs={isEs} compact />
+                      <td className="py-2 px-3 font-mono whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <PillarBadge dir={ctx.p4} isEs={isEs} compact />
+                          <div className="flex flex-col leading-tight text-[10px]">
+                            <span
+                              className={
+                                ctx.effectiveRiskRegime === 'risk_on'
+                                  ? 'text-emerald-400 font-semibold'
+                                  : ctx.effectiveRiskRegime === 'risk_off'
+                                  ? 'text-rose-400 font-semibold'
+                                  : 'text-[var(--ink-muted)]'
+                              }
+                            >
+                              {formatRiskLabel(ctx.effectiveRiskRegime)}
+                            </span>
+                            <span
+                              className={
+                                ctx.effectiveOilRegime === 'bullish'
+                                  ? ctx.isCadPair
+                                    ? 'text-emerald-400 font-semibold'
+                                    : 'text-emerald-400/80'
+                                  : ctx.effectiveOilRegime === 'bearish' || ctx.effectiveOilCrashing
+                                  ? ctx.isCadPair
+                                    ? 'text-rose-400 font-semibold'
+                                    : 'text-rose-400/80'
+                                  : 'text-[var(--ink-faint)]'
+                              }
+                            >
+                              {isEs ? 'Crudo: ' : 'Oil: '}
+                              {formatOilShortLabel(ctx.effectiveOilRegime, ctx.effectiveOilCrashing)}
+                            </span>
+                          </div>
+                        </div>
                       </td>
                       <td className="py-2.5 px-3 font-mono whitespace-nowrap">
                         <div className="flex items-center gap-1.5">

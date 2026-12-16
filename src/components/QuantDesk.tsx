@@ -8,6 +8,11 @@ import { readStoredValuationTotals } from '../utils/valuationScoring';
 import { CB_LIVE_RATES_CACHE_KEY } from '../hooks/useCentralBankRates';
 import { INTERMARKET_CACHE_KEY } from '../hooks/useIntermarketData';
 import { CalendarWeekScope, readCurrencyCalendarEvents, localizeCalendarNote } from '../utils/calendarToQuantDesk';
+import {
+  computeIntermarketP4Direction,
+  deriveAutoRiskRegime,
+  loadPairChecklistState,
+} from '../utils/pairChecklistEngine';
 
 interface QuantDeskProps {
   onReturnToHub: () => void;
@@ -606,16 +611,65 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       // ignore
     }
 
-    // 3. Intermarket Cache (Pillar 4 VIX & WTI)
+    // 3. Intermarket Cache + Pair Checklist Overrides (Pillar 4 VIX, WTI, Risk/Oil Regime & Auto P4 Bias)
     try {
       const imRaw = sessionStorage.getItem(INTERMARKET_CACHE_KEY);
-      if (imRaw) {
-        const im = JSON.parse(imRaw);
-        const vix = im?.series?.VIXCLS?.value;
-        const oil = im?.series?.DCOILWTICO?.value;
-        if (typeof vix === 'number') setP4Vix(vix.toFixed(2));
-        if (typeof oil === 'number') setP4Oil(oil.toFixed(2));
-        if (typeof vix === 'number' || typeof oil === 'number') filled.push('P4 VIX/WTI');
+      const im = imRaw ? JSON.parse(imRaw) : null;
+      const autoIm = deriveAutoRiskRegime(im);
+      const checklistState = loadPairChecklistState();
+
+      if (typeof autoIm.vix === 'number') setP4Vix(autoIm.vix.toFixed(2));
+      if (typeof autoIm.oil === 'number') setP4Oil(autoIm.oil.toFixed(2));
+
+      const hasManualOverride =
+        checklistState.riskOverride !== 'auto' || checklistState.oilOverride !== 'auto';
+
+      if (typeof autoIm.vix === 'number' || typeof autoIm.oil === 'number' || hasManualOverride) {
+        const effRisk =
+          checklistState.riskOverride === 'auto'
+            ? autoIm.autoRiskRegime
+            : checklistState.riskOverride;
+        const effOil =
+          checklistState.oilOverride === 'auto'
+            ? autoIm.autoOilRegime
+            : checklistState.oilOverride;
+        const effOilCrashing =
+          checklistState.oilOverride === 'auto'
+            ? autoIm.autoOilCrashing
+            : checklistState.oilOverride === 'bearish';
+
+        const p4Next = computeIntermarketP4Direction(
+          baseCurrency,
+          quoteCurrency,
+          effRisk,
+          effOil
+        );
+        setPillars((prev) => ({ ...prev, p4: p4Next }));
+        const riskLbl =
+          effRisk === 'risk_on'
+            ? 'Risk-On'
+            : effRisk === 'risk_off'
+            ? 'Risk-Off'
+            : isEs
+            ? 'Neutro'
+            : 'Neutral';
+        const oilLbl = effOilCrashing
+          ? isEs
+            ? 'Crudo: Caída ↓'
+            : 'Oil: Crash ↓'
+          : effOil === 'bullish'
+          ? isEs
+            ? 'Crudo: Alcista ↑'
+            : 'Oil: Bullish ↑'
+          : effOil === 'bearish'
+          ? isEs
+            ? 'Crudo: Bajista ↓'
+            : 'Oil: Bearish ↓'
+          : isEs
+          ? 'Crudo: Neutro'
+          : 'Oil: Neutral';
+        setP4Notes(`${riskLbl} · ${oilLbl}`);
+        filled.push(`P4 ${riskLbl}`);
       }
     } catch {
       // ignore
@@ -816,6 +870,72 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     if (bias === 'bearish') return isEs ? '🟠 Bajista (-1)' : '🟠 Bearish (-1)';
     if (bias === 'very_bearish') return isEs ? '🔴 Muy Bajista (-2)' : '🔴 Very Bearish (-2)';
     return isEs ? '— Neutral' : '— Neutral';
+  };
+
+  const formatPillarBiasShort = (dir: 'buy' | 'sell' | 'neutral' | 'none') => {
+    if (dir === 'buy') return isEs ? 'COMPRA' : 'BUY';
+    if (dir === 'sell') return isEs ? 'VENTA' : 'SELL';
+    return isEs ? 'NEUTRO' : 'NEUTRAL';
+  };
+
+  const getPillarBiasTextColor = (dir: 'buy' | 'sell' | 'neutral' | 'none') => {
+    if (dir === 'buy') return 'text-emerald-700';
+    if (dir === 'sell') return 'text-rose-700';
+    return 'text-slate-600';
+  };
+
+  const getEventTypeLabel = (type: string) => {
+    const map: Record<string, { en: string; es: string }> = {
+      'CB Press': { en: 'C.B. Decisions / Press Conf', es: 'Decisión / Conferencia B.C.' },
+      'Central Bank': { en: 'Central Bank Minutes', es: 'Minutas de Banco Central' },
+      'Monetary Policy Report': { en: 'Monetary Policy / Projections', es: 'Informe Política Monetaria / Proyecciones' },
+      'CB Speech': { en: 'Central Bank / VIP Speech', es: 'Discurso Banco Central / VIP' },
+      'GDP': { en: 'GDP (Growth Rate)', es: 'PIB (Crecimiento)' },
+      'PMIs': { en: 'PMIs (Mfg/Services)', es: 'PMIs (Mfg/Servicios)' },
+      'Retail Sales': { en: 'Retail Sales', es: 'Ventas Minoristas' },
+      'Household Spending': { en: 'Household / Personal Spending', es: 'Gasto Personal / Hogares' },
+      'Consumer Sentiment': { en: 'Consumer Sentiment', es: 'Confianza Consumidor' },
+      'Business Confidence': { en: 'Business Confidence', es: 'Confianza Empresarial' },
+      'Industrial Production': { en: 'Industrial Production', es: 'Producción Industrial' },
+      'Building Permits': { en: 'Building Permits', es: 'Permisos de Construcción' },
+      'Trade Balance': { en: 'Trade Balance', es: 'Balanza Comercial' },
+      'GDT Dairy': { en: 'GDT Dairy Price Index (NZD)', es: 'Índice Lácteo GDT (NZD)' },
+      'Crude Oil Inventories': { en: 'EIA Crude Oil Inventories', es: 'Inventarios de Crudo EIA' },
+      'China Credit / Loans': { en: 'China Credit / New Loans / TSF', es: 'Crédito China / Préstamos / TSF' },
+      'Inflation': { en: 'Inflation (CPI/PCE)', es: 'Inflación (IPC/PCE)' },
+      'PPI': { en: 'PPI (Producer Inflation)', es: 'IPP (Inflación Mayorista)' },
+      'Food Prices': { en: 'Food Price Index (FPI)', es: 'Índice de Precios de Alimentos (FPI)' },
+      'Inflation Expectations': { en: 'Inflation Expectations', es: 'Expectativas de Inflación' },
+      'Employment': { en: 'Employment (NFP/UR)', es: 'NFP / Desempleo' },
+      'ADP Employment': { en: 'ADP Nonfarm Employment', es: 'Empleo Privado ADP' },
+      'JOLTS': { en: 'JOLTS Job Openings', es: 'JOLTS (Ofertas de Empleo)' },
+      'Jobless Claims': { en: 'Jobless Claims (4-wk)', es: 'Peticiones Desempleo (4-sem)' },
+      'Claimant Count': { en: 'Claimant Count Change (GBP)', es: 'Solicitudes Desempleo (GBP)' },
+      'Average Earnings': { en: 'Average Earnings / Wages', es: 'Salarios / Ingresos' },
+      'Labor Productivity': { en: 'Labor Productivity / ECI', es: 'Productividad Laboral / ECI' },
+      'Geopolitics': { en: 'Geopolitics / War Risk', es: 'Geopolítica / Guerra / Aranceles' },
+      'Fiscal / Bond Yields': { en: 'Sovereign Debt / Bond Yields / Fiscal', es: 'Deuda Soberana / Bonos / Fiscal' },
+    };
+    if (type === 'none') return isEs ? 'Evento general' : 'General Event';
+    const entry = map[type];
+    return entry ? (isEs ? entry.es : entry.en) : type;
+  };
+
+  const getExecutionModelLabel = (model: 'standard_principal' | 'standard_secondary' | 'news_le') => {
+    if (model === 'standard_principal') return isEs ? 'Modelo Estándar Principal' : 'Standard Principal Model';
+    if (model === 'standard_secondary') return isEs ? 'Modelo Estándar Secundario' : 'Standard Secondary Model';
+    return isEs ? 'Trading de Noticias (L.E.)' : 'News Trading (L.E.)';
+  };
+
+  const getAccountModeLabel = (mode: 'challenge' | 'funded') => {
+    if (mode === 'funded') {
+      return isEs
+        ? 'Fondeada (0.5–1% · Solo A+ · Retiro 2%)'
+        : 'Funded (0.5–1% · A+ Only · 2% Withdrawal)';
+    }
+    return isEs
+      ? 'Challenge Paso 1 (2% · Rotación 4 Cuentas)'
+      : 'Challenge Step 1 (2% · 4-Acct Rotation)';
   };
 
   return (
@@ -1830,7 +1950,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 {isEs ? 'IDEA DE TRADING // RESUMEN' : 'TRADE IDEA // SUMMARY'}
               </span>
               <span className="text-[9px] font-bold text-slate-500 font-mono tracking-wider">
-                DOC ID: KGR-QD-{baseCurrency}{quoteCurrency}-{new Date().toISOString().slice(0, 10).replace(/-/g, '')}
+                DOC ID: KGR-QD-{baseCurrency}{quoteCurrency}-{getLocalDateStamp().replace(/-/g, '')}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-950 uppercase font-sans">
@@ -1852,30 +1972,48 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 day: 'numeric'
               })}
             </div>
-            <div className="text-[9px] text-slate-400 font-mono">TIME: {new Date().toISOString().slice(11, 19)} UTC</div>
+            <div className="text-[9px] text-slate-400 font-mono">
+              {isEs ? 'HORA:' : 'TIME:'}{' '}
+              {new Date().toLocaleTimeString(isEs ? 'es-ES' : 'en-US', {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false
+              })}
+            </div>
           </div>
         </div>
 
         {/* 1. VERDICT HERO CARD */}
-        <div className="mb-5 border border-slate-300 bg-slate-50/80 p-4 rounded-sm">
+        <div className="mb-5 border border-slate-300 bg-slate-50/80 p-4 rounded-sm print-avoid-break">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-200">
             <div>
               <span className="text-[9px] font-bold uppercase tracking-widest text-slate-500 font-mono block">
                 {isEs ? '// VEREDICTO DEL PAR' : '// TRADE VERDICT'}
               </span>
-              <div className="flex items-center gap-2.5 mt-1">
+              <div className="flex flex-wrap items-center gap-2.5 mt-1">
                 {isApproved ? (
                   <span className={`inline-flex items-center gap-1.5 px-3 py-1 text-sm font-black uppercase tracking-wider ${
                     step1Direction === 'buy' ? 'bg-emerald-700 text-white' : 'bg-rose-700 text-white'
                   }`}>
                     <span>{step1Direction === 'buy' ? '▲' : '▼'}</span>
-                    {isEs
+                    {isAPlus
+                      ? isEs
+                        ? `A+ APROBADO: ${step1Direction === 'buy' ? 'COMPRA (LONG)' : 'VENTA (SHORT)'}`
+                        : `A+ APPROVED: ${step1Direction.toUpperCase()}`
+                      : isEs
                       ? `APROBADO: ${step1Direction === 'buy' ? 'COMPRA (LONG)' : 'VENTA (SHORT)'}`
                       : `APPROVED: ${step1Direction.toUpperCase()}`}
                   </span>
                 ) : isNoTrade ? (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-black uppercase tracking-wider bg-slate-800 text-white">
-                    <span>■</span> {isEs ? 'SIN OPERACIÓN (NO TRADE)' : 'NO TRADE (CRITERIA NOT MET)'}
+                    <span>■</span>{' '}
+                    {isContradiction
+                      ? isEs
+                        ? 'NO OPERAR (CONTRADICCIÓN)'
+                        : 'NO TRADE (CONTRADICTION)'
+                      : isEs
+                      ? 'SIN OPERACIÓN (NO TRADE)'
+                      : 'NO TRADE (CRITERIA NOT MET)'}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 text-sm font-black uppercase tracking-wider bg-slate-600 text-white">
@@ -1883,9 +2021,13 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   </span>
                 )}
                 <span className="text-xs font-mono text-slate-600">
-                  {isApproved
-                    ? (isEs ? 'Pilares alineados' : 'Pillars aligned')
-                    : (isEs ? 'Sin suficiente confluencia' : 'Waiting for alignment')}
+                  {step1Direction !== 'none'
+                    ? isEs
+                      ? `Pilares: ${matchCount}/4 a favor · ${opposeCount} en contra`
+                      : `Pillars: ${matchCount}/4 aligned · ${opposeCount} opposing`
+                    : isEs
+                    ? 'Sin suficiente confluencia'
+                    : 'Waiting for alignment'}
                 </span>
               </div>
             </div>
@@ -1904,33 +2046,61 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 <span className="text-[9px] font-bold uppercase font-mono text-slate-500 block">
                   {isEs ? 'Sesgo Calendario' : 'Calendar Bias'}
                 </span>
-                <span className="text-sm font-black font-mono text-slate-900 uppercase">
-                  {step1Direction}
+                <span className={`text-sm font-black font-mono uppercase ${getPillarBiasTextColor(step1Direction)}`}>
+                  {formatPillarBiasShort(step1Direction)}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Metric Cards Ribbon */}
-          <div className="grid grid-cols-4 gap-2 pt-3 text-[10px] font-mono">
+          {/* 5-Pillar Metric Cards Ribbon */}
+          <div className="grid grid-cols-5 gap-2 pt-3 text-[10px] font-mono">
             <div className="bg-white border border-slate-200 p-2">
-              <span className="text-slate-400 block text-[8px] uppercase">{isEs ? 'Par Base / Cotizada' : 'Base / Quote Pair'}</span>
-              <span className="font-bold text-slate-900 text-xs">{baseCurrency} / {quoteCurrency}</span>
+              <span className="text-slate-400 block text-[8px] uppercase">{isEs ? 'P1 Calendario' : 'P1 Calendar'}</span>
+              <span className={`font-bold ${getPillarBiasTextColor(step1Direction)}`}>
+                {formatPillarBiasShort(step1Direction)} ({formatSignedScore(netWeight)})
+              </span>
             </div>
             <div className="bg-white border border-slate-200 p-2">
-              <span className="text-slate-400 block text-[8px] uppercase">{isEs ? 'Pilar 1 (Calendario)' : 'Pillar 1 (Calendar)'}</span>
-              <span className="font-bold text-slate-900">{formatBiasLabel(step1Direction)} ({netWeight > 0 ? `+${netWeight}` : netWeight})</span>
+              <span className="text-slate-400 block text-[8px] uppercase">{isEs ? 'P2 SSI Retail' : 'P2 Retail SSI'}</span>
+              <span className={`font-bold uppercase ${getPillarBiasTextColor(pillars.p2)}`}>
+                {formatPillarBiasShort(pillars.p2)}
+              </span>
             </div>
             <div className="bg-white border border-slate-200 p-2">
-              <span className="text-slate-400 block text-[8px] uppercase">{isEs ? 'Sentimiento SSI (P2)' : 'Retail SSI (P2)'}</span>
-              <span className="font-bold text-slate-900 uppercase">{pillars.p2}</span>
+              <span className="text-slate-400 block text-[8px] uppercase">{isEs ? 'P3 Valoración' : 'P3 Valuation'}</span>
+              <span className={`font-bold uppercase ${getPillarBiasTextColor(pillars.p3)}`}>
+                {formatPillarBiasShort(pillars.p3)}
+              </span>
             </div>
             <div className="bg-white border border-slate-200 p-2">
-              <span className="text-slate-400 block text-[8px] uppercase">{isEs ? 'Ponderación (P3)' : 'Weighting (P3)'}</span>
-              <span className="font-bold text-slate-900 uppercase">{pillars.p3}</span>
+              <span className="text-slate-400 block text-[8px] uppercase">{isEs ? 'P4 Intermercado' : 'P4 Intermarket'}</span>
+              <span className={`font-bold uppercase ${getPillarBiasTextColor(pillars.p4)}`}>
+                {formatPillarBiasShort(pillars.p4)}
+              </span>
+            </div>
+            <div className="bg-white border border-slate-200 p-2">
+              <span className="text-slate-400 block text-[8px] uppercase">{isEs ? 'P5 Bancos Cent.' : 'P5 Central Banks'}</span>
+              <span className={`font-bold uppercase ${getPillarBiasTextColor(pillars.p5)}`}>
+                {formatPillarBiasShort(pillars.p5)}
+              </span>
             </div>
           </div>
         </div>
+
+        {/* ACTIVE RISK ALERTS / GUARDRAILS */}
+        {pairAlerts.length > 0 && (
+          <div className="mb-5 border border-amber-300 bg-amber-50/80 p-3 rounded-sm space-y-1 print-avoid-break">
+            <div className="text-[9px] font-bold uppercase tracking-widest text-amber-900 font-mono">
+              {isEs ? '// ALERTAS Y REGLAS DE RIESGO ACTIVAS' : '// ACTIVE RISK ALERTS & GUARDRAILS'}
+            </div>
+            {pairAlerts.map((alertText, idx) => (
+              <div key={`pdf_alert_${idx}`} className="text-[10px] text-amber-950 font-sans leading-snug">
+                {alertText}
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* 2. SECTION: CALENDAR EVENTS */}
         <div className="mb-5">
@@ -1939,7 +2109,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               1. {isEs ? 'Eventos del Calendario (Pilar 1)' : 'Calendar Events (Pillar 1)'}
             </h2>
             <span className="text-[9px] font-mono text-slate-500 uppercase">
-              {activeEventsCount} {isEs ? 'Eventos' : 'Events'}
+              {baseCurrency} {formatSignedScore(baseScore)} · {quoteCurrency} {formatSignedScore(quoteScore)} ·{' '}
+              {isEs ? 'Neto' : 'Net'} {formatSignedScore(netWeight)} ({activeEventsCount} {isEs ? 'Eventos' : 'Events'})
             </span>
           </div>
 
@@ -1953,35 +2124,36 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               </tr>
             </thead>
             <tbody>
-              {baseEvents.filter(e => e.type !== 'none' || e.bias !== 'none').map((e, idx) => (
+              {baseEvents.filter(e => e.type !== 'none' || e.bias !== 'none' || Boolean(e.note.trim())).map((e, idx) => (
                 <tr key={`b_pr_${idx}`} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}>
                   <td className="p-2 border border-slate-300 font-bold font-mono">
                     <span className="bg-slate-200 text-slate-900 px-1.5 py-0.5 text-[10px] mr-1">{baseCurrency}</span> (Base)
                   </td>
-                  <td className="p-2 border border-slate-300 font-semibold text-slate-900">{e.type !== 'none' ? e.type : (isEs ? 'Evento general' : 'General Event')}</td>
+                  <td className="p-2 border border-slate-300 font-semibold text-slate-900">{getEventTypeLabel(e.type)}</td>
                   <td className="p-2 border border-slate-300 font-mono text-[11px] font-bold">
                     <span className={e.bias.includes('bullish') ? 'text-emerald-700' : e.bias.includes('bearish') ? 'text-rose-700' : 'text-slate-600'}>
                       {formatBiasLabel(e.bias)}
                     </span>
                   </td>
-                  <td className="p-2 border border-slate-300 text-slate-700 font-mono text-[10px]">{e.note || '—'}</td>
+                  <td className="p-2 border border-slate-300 text-slate-700 font-mono text-[10px] break-words">{e.note || '—'}</td>
                 </tr>
               ))}
-              {quoteEvents.filter(e => e.type !== 'none' || e.bias !== 'none').map((e, idx) => (
+              {quoteEvents.filter(e => e.type !== 'none' || e.bias !== 'none' || Boolean(e.note.trim())).map((e, idx) => (
                 <tr key={`q_pr_${idx}`} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}>
                   <td className="p-2 border border-slate-300 font-bold font-mono">
                     <span className="bg-slate-200 text-slate-900 px-1.5 py-0.5 text-[10px] mr-1">{quoteCurrency}</span> ({isEs ? 'Cotizada' : 'Quote'})
                   </td>
-                  <td className="p-2 border border-slate-300 font-semibold text-slate-900">{e.type !== 'none' ? e.type : (isEs ? 'Evento general' : 'General Event')}</td>
+                  <td className="p-2 border border-slate-300 font-semibold text-slate-900">{getEventTypeLabel(e.type)}</td>
                   <td className="p-2 border border-slate-300 font-mono text-[11px] font-bold">
                     <span className={e.bias.includes('bullish') ? 'text-emerald-700' : e.bias.includes('bearish') ? 'text-rose-700' : 'text-slate-600'}>
                       {formatBiasLabel(e.bias)}
                     </span>
                   </td>
-                  <td className="p-2 border border-slate-300 text-slate-700 font-mono text-[10px]">{e.note || '—'}</td>
+                  <td className="p-2 border border-slate-300 text-slate-700 font-mono text-[10px] break-words">{e.note || '—'}</td>
                 </tr>
               ))}
-              {baseEvents.every(e => e.type === 'none' && e.bias === 'none') && quoteEvents.every(e => e.type === 'none' && e.bias === 'none') && (
+              {baseEvents.every(e => e.type === 'none' && e.bias === 'none' && !e.note.trim()) &&
+                quoteEvents.every(e => e.type === 'none' && e.bias === 'none' && !e.note.trim()) && (
                 <tr>
                   <td colSpan={4} className="p-4 text-center text-slate-400 italic">
                     {isEs ? 'Sin eventos registrados para este par.' : 'No events logged for this pair.'}
@@ -1993,7 +2165,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         </div>
 
         {/* 3. SECTION: 5-PILLAR SUMMARY */}
-        <div className="mb-5">
+        <div className="mb-5 print-avoid-break">
           <div className="flex justify-between items-center border-b-2 border-slate-900 pb-1 mb-2">
             <h2 className="text-xs font-black uppercase tracking-wider text-slate-950 font-sans">
               2. {isEs ? 'Resumen de los 5 Pilares' : '5-Pillar Summary'}
@@ -2016,8 +2188,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 1: Calendario y Noticias' : 'Pillar 1: Calendar & News'}</span>
                   <span className="text-[10px] text-slate-500 block">{isEs ? 'Eventos de la semana y balance neto' : 'Weekly events and net score'}</span>
                 </td>
-                <td className="p-2 border border-slate-300 text-right font-mono font-bold uppercase text-slate-900">
-                  {formatBiasLabel(step1Direction)} ({netWeight > 0 ? `+${netWeight}` : netWeight})
+                <td className={`p-2 border border-slate-300 text-right font-mono font-bold uppercase ${getPillarBiasTextColor(step1Direction)}`}>
+                  {formatBiasLabel(step1Direction)} ({formatSignedScore(netWeight)})
                 </td>
               </tr>
               <tr className="bg-slate-50/40">
@@ -2025,8 +2197,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 2: Sentimiento Retail (SSI)' : 'Pillar 2: Retail Sentiment (SSI)'}</span>
                   <span className="text-[10px] text-slate-500 block">{isEs ? 'Filtro contrario de posicionamiento retail' : 'Contrarian retail positioning filter'}</span>
                 </td>
-                <td className="p-2 border border-slate-300 text-right font-mono font-bold uppercase text-slate-900">
-                  {pillars.p2}
+                <td className={`p-2 border border-slate-300 text-right font-mono font-bold uppercase ${getPillarBiasTextColor(pillars.p2)}`}>
+                  {formatPillarBiasShort(pillars.p2)}
                 </td>
               </tr>
               <tr>
@@ -2034,30 +2206,31 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 3: Valoración de Divisas' : 'Pillar 3: Currency Weighting'}</span>
                   <span className="text-[10px] text-slate-500 block">{isEs ? 'Inflación, empleo, PIB y PMIs' : 'Inflation, jobs, GDP, and PMIs'}</span>
                 </td>
-                <td className="p-2 border border-slate-300 text-right font-mono font-bold uppercase text-slate-900">
-                  {pillars.p3}
+                <td className={`p-2 border border-slate-300 text-right font-mono font-bold uppercase ${getPillarBiasTextColor(pillars.p3)}`}>
+                  {formatPillarBiasShort(pillars.p3)}
                 </td>
               </tr>
               <tr className="bg-slate-50/40">
                 <td className="p-2 border border-slate-300">
                   <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 4: Sentimiento de Riesgo y Materias Primas' : 'Pillar 4: Risk Sentiment & Commodities'}</span>
-                  <span className="text-[10px] text-slate-500 block">
-                    {isEs ? 'Risk-On / Risk-Off' : 'Risk-On / Risk-Off'} · VIX: {p4Vix || '—'} · WTI: {p4Oil || '—'} · {isEs ? 'Oro' : 'Gold'}: {p4Gold || '—'}
+                  <span className="text-[10px] text-slate-500 block break-words">
+                    VIX: {p4Vix || '—'} · WTI: {p4Oil || '—'} · {isEs ? 'Oro' : 'Gold'}: {p4Gold || '—'}
+                    {p4Notes ? ` · ${isEs ? 'Nota' : 'Note'}: ${p4Notes}` : ''}
                   </span>
                 </td>
-                <td className="p-2 border border-slate-300 text-right font-mono font-bold uppercase text-slate-900">
-                  {pillars.p4}
+                <td className={`p-2 border border-slate-300 text-right font-mono font-bold uppercase ${getPillarBiasTextColor(pillars.p4)}`}>
+                  {formatPillarBiasShort(pillars.p4)}
                 </td>
               </tr>
               <tr>
                 <td className="p-2 border border-slate-300">
                   <span className="font-bold text-slate-900 font-mono text-[11px]">{isEs ? 'Pilar 5: Bancos Centrales y Tasas' : 'Pillar 5: Central Banks & Rates'}</span>
-                  <span className="text-[10px] text-slate-500 block">
+                  <span className="text-[10px] text-slate-500 block break-words">
                     {isEs ? 'Divergencia Hawkish / Dovish' : 'Hawkish / Dovish Divergence'} · {p5Notes ? `${isEs ? 'Nota' : 'Note'}: ${p5Notes}` : (isEs ? 'Sin notas' : 'No notes')}
                   </span>
                 </td>
-                <td className="p-2 border border-slate-300 text-right font-mono font-bold uppercase text-slate-900">
-                  {pillars.p5}
+                <td className={`p-2 border border-slate-300 text-right font-mono font-bold uppercase ${getPillarBiasTextColor(pillars.p5)}`}>
+                  {formatPillarBiasShort(pillars.p5)}
                 </td>
               </tr>
             </tbody>
@@ -2065,7 +2238,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         </div>
 
         {/* 4. SECTION: MACRO & RISK NOTES */}
-        <div className="mb-6">
+        <div className="mb-6 print-avoid-break">
           <div className="flex justify-between items-center border-b-2 border-slate-900 pb-1 mb-2">
             <h2 className="text-xs font-black uppercase tracking-wider text-slate-950 font-sans">
               3. {isEs ? 'Notas Macro y Riesgo' : 'Macro & Risk Notes'}
@@ -2080,7 +2253,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               <div className="font-bold text-slate-900 uppercase font-mono text-[10px] pb-1 border-b border-slate-200 mb-2 flex items-center gap-1.5">
                 <span>🏛️</span> {isEs ? 'Bancos Centrales y Tasas' : 'Central Banks & Rates'}
               </div>
-              <p className="text-slate-700 text-[11px] font-serif leading-relaxed whitespace-pre-wrap">
+              <p className="text-slate-700 text-[11px] font-sans leading-relaxed whitespace-pre-wrap break-words">
                 {noteCB || (isEs ? 'Sin notas de bancos centrales.' : 'No central bank notes logged.')}
               </p>
             </div>
@@ -2089,16 +2262,19 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               <div className="font-bold text-slate-900 uppercase font-mono text-[10px] pb-1 border-b border-slate-200 mb-2 flex items-center gap-1.5">
                 <span>🌐</span> {isEs ? 'Geopolítica y Riesgos de Cola' : 'Geopolitics & Tail Risks'}
               </div>
-              <p className="text-slate-700 text-[11px] font-serif leading-relaxed whitespace-pre-wrap">
+              <p className="text-slate-700 text-[11px] font-sans leading-relaxed whitespace-pre-wrap break-words">
                 {noteGeo || (isEs ? 'Sin riesgos geopolíticos registrados.' : 'No geopolitical risks logged.')}
               </p>
             </div>
           </div>
 
           <div className="mt-3 border border-slate-300 bg-slate-50 p-3 text-[10px] font-mono flex flex-wrap justify-between gap-2">
-            <span><strong>{isEs ? 'MODELO:' : 'MODEL:'}</strong> {executionModel.toUpperCase()}</span>
-            <span><strong>{isEs ? 'CUENTA:' : 'ACCOUNT:'}</strong> {accountMode === 'funded' ? 'FUNDED (0.5-1% / A+ / 2% WITHDRAWAL)' : 'CHALLENGE (2% / 4-ACCT ROTATION)'}</span>
-            <span><strong>{isEs ? 'CHECKLIST:' : 'CHECKLIST:'}</strong> {checkedCount}/5</span>
+            <span><strong>{isEs ? 'MODELO:' : 'MODEL:'}</strong> {getExecutionModelLabel(executionModel)}</span>
+            <span><strong>{isEs ? 'CUENTA:' : 'ACCOUNT:'}</strong> {getAccountModeLabel(accountMode)}</span>
+            <span>
+              <strong>{isEs ? 'CHECKLIST:' : 'CHECKLIST:'}</strong> {checkedCount}/5
+              {isExecutionReady ? (isEs ? ' (LISTO)' : ' (READY)') : ''}
+            </span>
           </div>
         </div>
 
@@ -2106,7 +2282,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         <div className="border-t border-slate-300 pt-3 flex justify-between items-center text-[9px] text-slate-400 font-mono">
           <span>KAIROS MACRO TRADING HUB</span>
           <span>{isEs ? 'RESUMEN DE TRADE IDEA' : 'TRADE IDEA SUMMARY'}</span>
-          <span>{isEs ? 'PÁGINA 1 DE 1' : 'PAGE 1 OF 1'}</span>
+          <span>{getLocalDateStamp()}</span>
         </div>
 
       </div>

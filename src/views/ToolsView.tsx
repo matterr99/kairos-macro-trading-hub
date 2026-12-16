@@ -353,6 +353,42 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     } catch {}
     return null;
   });
+  const VALUATION_LAST_UPDATED_KEY = 'forex_dashboard_last_updated_v1';
+  const [valuationLastUpdatedAt, setValuationLastUpdatedAt] = useState<string | null>(() => {
+    try {
+      const raw = localStorage.getItem(VALUATION_LAST_UPDATED_KEY);
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && typeof parsed.updatedAt === 'string' && !Number.isNaN(Date.parse(parsed.updatedAt))) {
+          return parsed.updatedAt;
+        }
+      } catch {
+        if (!Number.isNaN(Date.parse(raw))) return raw;
+      }
+    } catch {}
+    return null;
+  });
+  const stampValuationUpdated = (iso: string | null = new Date().toISOString()) => {
+    setValuationLastUpdatedAt(iso);
+    try {
+      if (iso) {
+        localStorage.setItem(VALUATION_LAST_UPDATED_KEY, JSON.stringify({ updatedAt: iso }));
+      } else {
+        localStorage.removeItem(VALUATION_LAST_UPDATED_KEY);
+      }
+    } catch {}
+  };
+  const formatLocalDateTime = (isoStr: string): string => {
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return isoStr;
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd} · ${hh}:${mi}`;
+  };
   const [currencyActiveTab, setCurrencyActiveTab] = useState<string>('dashboard');
   const [recentIndicatorChanges, setRecentIndicatorChanges] = useState<
     Record<string, { oldScore: number; newScore: number; delta: number; updatedAt: string }>
@@ -653,6 +689,32 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
   const currencyTotals = calculateCurrencyTotals();
 
+  const latestValuationRelease = useMemo(() => {
+    let best: { sortKey: string; date: string; time: string; currency: string; indicator: string } | null = null;
+    const g8 = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF'];
+    for (const curr of g8) {
+      const list = currencyIndicators[curr] || [];
+      for (const ind of list) {
+        if (ind.actual === null || ind.actual === undefined || Number.isNaN(ind.actual)) continue;
+        const dStr = String(ind.date || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dStr)) continue;
+        const normTime = formatTimeTo24h(ind.time, '00:00:00');
+        const sortKey = `${dStr}T${normTime}`;
+        if (!best || sortKey > best.sortKey) {
+          const shortTime = normTime.endsWith(':00') ? normTime.slice(0, 5) : normTime;
+          best = {
+            sortKey,
+            date: dStr,
+            time: shortTime,
+            currency: curr,
+            indicator: ind.name,
+          };
+        }
+      }
+    }
+    return best;
+  }, [currencyIndicators]);
+
   const handleLockPriorWeek = () => {
     if (previousValuationLock) {
       const msg = language === 'es'
@@ -723,7 +785,17 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
   });
 
   const updateIndicatorValue = (curr: string, idx: number, field: 'date' | 'previous' | 'forecast' | 'actual', rawVal: string) => {
+    const existingItem = currencyIndicators[curr]?.[idx];
+    if (!existingItem) return;
+
     let parsedFieldVal: number | null = null;
+    if (field === 'date') {
+      if ((existingItem.date || '') === rawVal) return;
+    } else {
+      parsedFieldVal = parseInputValue(rawVal, existingItem.type, existingItem.name);
+      if (existingItem[field] === parsedFieldVal) return;
+    }
+
     setCurrencyIndicators((prev) => {
       const currentList = [...(prev[curr] || [])];
       const item = { ...currentList[idx] };
@@ -731,7 +803,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       if (field === 'date') {
         item.date = rawVal;
       } else {
-        parsedFieldVal = parseInputValue(rawVal, item.type, item.name);
         item[field] = parsedFieldVal;
       }
 
@@ -741,6 +812,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         [curr]: currentList,
       };
     });
+
+    stampValuationUpdated();
 
     if (field === 'actual') {
       const slotKey = `${curr}:${idx}`;
@@ -853,9 +926,18 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
   // Auto-clean legacy localStorage data (placeholder `forecast: 0`, legacy Westpac decimals) on mount
   useEffect(() => {
+    try {
+      if (!localStorage.getItem('forex_dashboard_data_v3')) return;
+    } catch {
+      return;
+    }
     setCurrencyIndicators((prev) => {
       const cleaned = sanitizeImportedState(prev);
-      return cleaned || prev;
+      if (!cleaned) return prev;
+      try {
+        if (JSON.stringify(cleaned) === JSON.stringify(prev)) return prev;
+      } catch {}
+      return cleaned;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -877,9 +959,14 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           });
         }
       });
-      const exportPayload = previousValuationLock
-        ? { data: cleanData, previousValuationLock }
-        : cleanData;
+      const exportPayload =
+        previousValuationLock || valuationLastUpdatedAt
+          ? {
+              data: cleanData,
+              ...(previousValuationLock ? { previousValuationLock } : {}),
+              ...(valuationLastUpdatedAt ? { lastUpdatedAt: valuationLastUpdatedAt } : {}),
+            }
+          : cleanData;
       const jsonStr = JSON.stringify(exportPayload, null, 2);
       const fileName = `kairos_macro_valuation_data_${new Date().toISOString().split('T')[0]}.json`;
       const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8;" });
@@ -970,6 +1057,13 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           try {
             localStorage.setItem('forex_dashboard_data_v3', JSON.stringify(sanitized));
           } catch {}
+          const importedUpdatedAt =
+            typeof parsed?.lastUpdatedAt === 'string' && !Number.isNaN(Date.parse(parsed.lastUpdatedAt))
+              ? parsed.lastUpdatedAt
+              : new Date().toISOString();
+          stampValuationUpdated(importedUpdatedAt);
+          clearRecentIndicatorChanges();
+          setRecentlyEditedValuationSlots({});
           if (parsed?.previousValuationLock?.totals && typeof parsed.previousValuationLock.totals === 'object') {
             const restoredLock = {
               totals: parsed.previousValuationLock.totals,
@@ -978,6 +1072,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             setPreviousValuationLock(restoredLock);
             try {
               localStorage.setItem('forex_dashboard_prev_totals_v1', JSON.stringify(restoredLock));
+            } catch {}
+          } else {
+            setPreviousValuationLock(null);
+            try {
+              localStorage.removeItem('forex_dashboard_prev_totals_v1');
             } catch {}
           }
           alert(language === 'es' ? "Backup de valoración importado." : "Valuation data imported.");
@@ -1018,6 +1117,9 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     try {
       localStorage.setItem('forex_dashboard_data_v3', JSON.stringify(zeroIndicators));
     } catch {}
+    stampValuationUpdated(null);
+    clearRecentIndicatorChanges();
+    setRecentlyEditedValuationSlots({});
 
     setUploadModal({
       isOpen: true,
@@ -1852,6 +1954,13 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             try {
               localStorage.setItem('forex_dashboard_data_v3', JSON.stringify(sanitized));
             } catch {}
+            const importedUpdatedAt =
+              typeof imported?.lastUpdatedAt === 'string' && !Number.isNaN(Date.parse(imported.lastUpdatedAt))
+                ? imported.lastUpdatedAt
+                : new Date().toISOString();
+            stampValuationUpdated(importedUpdatedAt);
+            clearRecentIndicatorChanges();
+            setRecentlyEditedValuationSlots({});
             if (imported?.previousValuationLock?.totals && typeof imported.previousValuationLock.totals === 'object') {
               const restoredLock = {
                 totals: imported.previousValuationLock.totals,
@@ -1860,6 +1969,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               setPreviousValuationLock(restoredLock);
               try {
                 localStorage.setItem('forex_dashboard_prev_totals_v1', JSON.stringify(restoredLock));
+              } catch {}
+            } else {
+              setPreviousValuationLock(null);
+              try {
+                localStorage.removeItem('forex_dashboard_prev_totals_v1');
               } catch {}
             }
             setUploadModal({
@@ -2398,6 +2512,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         try {
           localStorage.setItem('forex_dashboard_data_v3', JSON.stringify(nextState));
         } catch {}
+        stampValuationUpdated();
 
         if (isBaselineMode) {
           clearRecentIndicatorChanges();
@@ -3129,7 +3244,15 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
             eyebrow={language === 'es' ? 'VALUACIÓN' : 'VALUATION'}
-            tags={['G10 SCOREBOARD', '28 FX CROSSES']}
+            tags={[
+              'G10 SCOREBOARD',
+              '28 FX CROSSES',
+              ...(valuationLastUpdatedAt
+                ? [`${language === 'es' ? 'ACT:' : 'UPDATED:'} ${formatLocalDateTime(valuationLastUpdatedAt)}`]
+                : latestValuationRelease
+                ? [`${language === 'es' ? 'ÚLT. DATO:' : 'LATEST DATA:'} ${latestValuationRelease.date} · ${latestValuationRelease.time}`]
+                : []),
+            ]}
             title={language === 'es' ? 'Fuerza de Divisas' : 'Currency Strength'}
             subtitle={
               language === 'es'
@@ -3310,6 +3433,42 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           {/* Section 1: Valuation Scorecards & Ranking */}
           <section className="w-full py-8 sm:py-10 border-b border-[var(--line)] bg-[var(--bg)] transition-colors">
             <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6 font-mono">
+
+              {/* Data Freshness & Last Update Timestamp Bar */}
+              <div className="bg-[var(--surface)] border border-[var(--line)] rounded-[2px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[11px] font-mono tabular-nums">
+                <div className="inline-flex items-center gap-2">
+                  <Clock size={13} className="text-[var(--accent)] shrink-0" />
+                  <span className="text-[var(--ink-muted)] uppercase tracking-wider text-[10px]">
+                    {language === 'es' ? 'Última Actualización:' : 'Last Data Update:'}
+                  </span>
+                  <span className="font-semibold text-[var(--ink)]">
+                    {valuationLastUpdatedAt
+                      ? formatLocalDateTime(valuationLastUpdatedAt)
+                      : latestValuationRelease
+                      ? `${latestValuationRelease.date} · ${latestValuationRelease.time}`
+                      : language === 'es'
+                      ? 'Sin datos cargados'
+                      : 'No data loaded'}
+                  </span>
+                </div>
+                <div className="inline-flex items-center gap-2 flex-wrap">
+                  <span className="text-[var(--ink-muted)] uppercase tracking-wider text-[10px]">
+                    {language === 'es' ? 'Último Dato Publicado:' : 'Most Recent Release in Data:'}
+                  </span>
+                  {latestValuationRelease ? (
+                    <>
+                      <span className="font-semibold text-[var(--ink)]">
+                        {latestValuationRelease.date} · {latestValuationRelease.time}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-[2px] bg-[var(--surface-2)] border border-[var(--line)] text-[10px] text-[var(--ink-muted)]">
+                        {latestValuationRelease.currency} — {latestValuationRelease.indicator}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-[var(--ink-muted)]">—</span>
+                  )}
+                </div>
+              </div>
 
               {/* Unified Valuation Spreadsheet Drop Zone */}
               <SpreadsheetDropZone
