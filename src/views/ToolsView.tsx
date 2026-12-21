@@ -622,7 +622,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     // Thousand commas & European comma decimal sanitization
     if (strVal.includes(',') && !strVal.includes('.')) {
       const commaParts = strVal.split(',');
-      if (commaParts.length === 2 && commaParts[1].replace(/[^0-9]/g, '').length === 3 && parseInt(commaParts[0], 10) > 0 && !isExplicitPercent) {
+      if (commaParts.length === 2 && commaParts[1].replace(/[^0-9]/g, '').length === 3 && Math.abs(parseInt(commaParts[0], 10)) > 0 && !isExplicitPercent) {
         strVal = strVal.replace(/,/g, '');
       } else {
         strVal = strVal.replace(',', '.');
@@ -1200,6 +1200,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       if (targetCurr === "USD") {
         if (iname === "ism mfg pmi") {
           if ((clean.includes("ism manufacturing pmi") || (clean.includes("ism") && clean.includes("manufacturing") && clean.includes("pmi"))) &&
+              !clean.includes("non-manufacturing") && !clean.includes("non manufacturing") && !clean.includes("services") &&
               !clean.includes("employment") && !clean.includes("orders") && !clean.includes("prices") && !clean.includes("inventories")) return i;
         }
         if (iname === "ism services pmi") {
@@ -1218,7 +1219,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           if (!clean.includes("yoy") && (clean.includes("average hourly earnings") || clean.includes("ingresos medios por hora"))) return i;
         }
         if (iname.includes("core pce")) {
-          if (!clean.includes("yoy") && !clean.includes("qoq") && (clean.includes("core pce price index") || clean.includes("core pce"))) return i;
+          if (!clean.includes("yoy") && !clean.includes("qoq") && !/\(q[1-4]\)/.test(clean) && !clean.includes("core pce prices") &&
+              (clean.includes("core pce price index") || (clean.includes("core pce") && clean.includes("mom")))) return i;
         }
         if (iname === "cpi mom") {
           if (!clean.includes("core") && !clean.includes("subyacente") && !clean.includes("yoy") && !clean.includes("anual") &&
@@ -1306,11 +1308,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
       // JPY Indicators (Normalized ±20 — strict 1-to-1 single-indicator matching)
       if (targetCurr === "JPY") {
-        if (iname.includes("tokyo core cpi") && !clean.includes("mom") && !clean.includes("ex food and energy") && !clean.includes("national") && (clean.includes("tokyo core cpi") || (clean.includes("tokyo cpi") && clean.includes("yoy")))) return i;
+        if (iname.includes("tokyo core cpi") && !clean.includes("mom") && !clean.includes("ex food and energy") && !clean.includes("national") && clean.includes("tokyo core cpi")) return i;
         if (iname.includes("cash earnings") && (clean.includes("cash earnings") || clean.includes("wage income") || clean.includes("overall wage") || clean.includes("labor cash earnings"))) return i;
-        if (iname.includes("tankan") && clean.includes("tankan") && !clean.includes("non-manufacturing") && !clean.includes("non-mfg") && !clean.includes("outlook") && !clean.includes("capex") && !clean.includes("all big") && !clean.includes("small") && !clean.includes("reuters")) return i;
-        if (iname === "jibun mfg pmi" && clean.includes("manufacturing pmi") && !clean.includes("final")) return i;
-        if (iname === "jibun services pmi" && (clean.includes("services pmi") || clean.includes("manufacturing & services pmi")) && !clean.includes("final")) return i;
+        if (iname.includes("tankan") && clean.includes("tankan") && clean.includes("manufactur") && !clean.includes("non-manufactur") && !clean.includes("non-mfg") && !clean.includes("outlook") && !clean.includes("capex") && !clean.includes("all big") && !clean.includes("small") && !clean.includes("reuters")) return i;
+        if (iname === "jibun mfg pmi" && clean.includes("manufacturing pmi") && !clean.includes("services") && !clean.includes("final")) return i;
+        if (iname === "jibun services pmi" && clean.includes("services pmi") && !clean.includes("manufacturing") && !clean.includes("final")) return i;
         if (iname.includes("ppi") && !clean.includes("yoy") && !clean.includes("services") && !clean.includes("sppi") && (clean.includes("ppi (mom)") || clean.includes("cgpi (mom)") || (clean.includes("ppi") && clean.includes("mom")))) return i;
         if (iname.includes("household spending") && !clean.includes("yoy") && clean.includes("household spending")) return i;
         if (iname === "trade balance" && !clean.includes("adjusted") && (clean.includes("trade balance") || clean.includes("balanza comercial"))) return i;
@@ -1324,11 +1326,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname === "employment change" && (clean === "employment change" || clean.startsWith("employment change ("))) return i;
         if (iname === "unemployment rate" && (clean === "unemployment rate" || clean.startsWith("unemployment rate ("))) return i;
         if (iname.includes("wage price index") && !clean.includes("qoq") && (clean.includes("wage price index") || clean.includes("wpi"))) return i;
-        if (iname === "retail sales mom" && !clean.includes("yoy") && !clean.includes("qoq") && (clean === "retail sales (mom)" || clean.startsWith("retail sales (mom)"))) return i;
+        if (iname === "retail sales mom" && !clean.includes("yoy") && !clean.includes("qoq") && (clean === "retail sales (mom)" || clean.startsWith("retail sales (mom)") || clean.includes("household spending (mom)"))) return i;
         if (iname === "trade balance" && (clean.includes("trade balance") || clean.includes("balanza comercial"))) return i;
         if (iname === "china mfg pmi" && (clean.includes("china") || clean.includes("caixin") || ctry === 'cn' || ctry === 'cnh' || ctry === 'cny') && clean.includes("manufacturing pmi") && !clean.includes("non-manufacturing") && !clean.includes("services")) return i;
-        if (iname === "judo mfg pmi" && clean.includes("manufacturing pmi") && !clean.includes("china") && !clean.includes("caixin") && !clean.includes("final")) return i;
-        if (iname === "judo services pmi" && (clean.includes("services pmi") || clean.includes("manufacturing & services pmi")) && !clean.includes("china") && !clean.includes("caixin") && !clean.includes("final")) return i;
+        if (iname === "judo mfg pmi" && clean.includes("manufacturing pmi") && !clean.includes("services") && !clean.includes("china") && !clean.includes("caixin") && !clean.includes("final")) return i;
+        if (iname === "judo services pmi" && clean.includes("services pmi") && !clean.includes("manufacturing") && !clean.includes("china") && !clean.includes("caixin") && !clean.includes("final")) return i;
         if (iname === "nab business confidence" && clean.includes("nab business confidence")) return i;
         if (iname.includes("westpac") && (clean.includes("westpac consumer sentiment") || clean.includes("westpac sentiment"))) return i;
       }
@@ -1344,7 +1346,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname.includes("busnz services pmi") && (clean.includes("performance of services") || clean.includes("services index") || clean.includes("psi") || clean.includes("services pmi"))) return i;
         if (iname.includes("card transactions") && !clean.includes("yoy") && (clean.includes("electronic card") || clean.includes("card transactions") || clean.includes("card retail"))) return i;
         if (iname === "anz business confidence" && (clean.includes("anz business confidence") || clean.includes("business confidence"))) return i;
-        if (iname === "anz consumer confidence" && (clean.includes("anz consumer confidence") || clean.includes("consumer confidence"))) return i;
+        if (iname === "anz consumer confidence" && (clean.includes("anz consumer confidence") || clean.includes("roy morgan consumer confidence") || clean.includes("consumer confidence"))) return i;
       }
 
       // CAD Indicators (Normalized ±20 — strict 1-to-1 single-indicator matching)
@@ -1828,7 +1830,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     // Thousand commas & European comma decimal sanitization
     if (strVal.includes(',') && !strVal.includes('.')) {
       const commaParts = strVal.split(',');
-      if (commaParts.length === 2 && commaParts[1].replace(/[^0-9]/g, '').length === 3 && parseInt(commaParts[0], 10) > 0 && !isExplicitPercent) {
+      if (commaParts.length === 2 && commaParts[1].replace(/[^0-9]/g, '').length === 3 && Math.abs(parseInt(commaParts[0], 10)) > 0 && !isExplicitPercent) {
         strVal = strVal.replace(/,/g, '');
       } else {
         strVal = strVal.replace(',', '.');
