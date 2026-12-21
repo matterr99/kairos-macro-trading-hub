@@ -271,7 +271,7 @@ export const DEFAULT_CURRENCY_INDICATORS: Record<string, MacroIndicator[]> = {
     { name: "Employment Change", date: "2026-08-20", time: "21:30:00", previous: 45.0, forecast: 20.0, actual: 15.0, type: "JOBS_K", weight: "1.0" },
     { name: "Unemployment Rate", date: "2026-08-20", time: "21:30:00", previous: 0.044, forecast: 0.044, actual: 0.045, type: "UNEMP_RATE", weight: "1.0" },
     { name: "Wage Price Index (WPI)", date: "2026-08-12", time: "21:30:00", previous: 0.008, forecast: 0.008, actual: 0.009, type: "PCT_GROWTH", weight: "1.0" },
-    { name: "Retail Sales MoM", date: "2026-08-04", time: "21:30:00", previous: 0.005, forecast: 0.003, actual: 0.005, type: "PCT_GROWTH", weight: "1.0" },
+    { name: "Household Spending MoM", date: "2026-09-02", time: "21:30:00", previous: 0.002, forecast: 0.003, actual: 0.001, type: "PCT_GROWTH", weight: "1.0" },
     { name: "Trade Balance", date: "2026-08-06", time: "21:30:00", previous: 5.5, forecast: 5.2, actual: 5.8, type: "TRADE_BAL", weight: "1.0" },
     { name: "China Mfg PMI", date: "2026-08-01", time: "21:45:00", previous: 49.5, forecast: 49.8, actual: 50.2, type: "PMI", weight: "1.0" },
     { name: "Judo Mfg PMI", date: "2026-08-21", time: "19:00:00", previous: 47.5, forecast: 48.0, actual: 48.2, type: "PMI", weight: "0.5" },
@@ -313,7 +313,7 @@ export const DEFAULT_CURRENCY_INDICATORS: Record<string, MacroIndicator[]> = {
     { name: "BusNZ Services PMI (PSI)", date: "2026-08-17", time: "17:30:00", previous: 40.2, forecast: 42.0, actual: 41.5, type: "PMI", weight: "1.0" },
     { name: "Card Transactions MoM", date: "2026-08-11", time: "17:45:00", previous: -0.003, forecast: 0.001, actual: 0.002, type: "CARD_TRANS", weight: "1.0" },
     { name: "ANZ Business Confidence", date: "2026-07-30", time: "20:00:00", previous: 27.1, forecast: 30.0, actual: 29.5, type: "ANZ_BIZ", weight: "0.5" },
-    { name: "ANZ Consumer Confidence", date: "2026-07-31", time: "21:00:00", previous: 87.9, forecast: 89.0, actual: 88.2, type: "CONFIDENCE", weight: "0.5" }
+    { name: "Credit Card Spending YoY", date: "2026-08-21", time: "23:00:00", previous: 0.053, forecast: null, actual: 0.035, type: "PCT_GROWTH", weight: "0.5" }
   ],
   CHF: [
     { name: "CPI MoM", date: "2026-08-04", time: "02:30:00", previous: -0.002, forecast: 0.001, actual: -0.001, type: "CPI", weight: "2.0" },

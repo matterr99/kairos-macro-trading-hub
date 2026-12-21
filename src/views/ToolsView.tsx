@@ -1326,7 +1326,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname === "employment change" && (clean === "employment change" || clean.startsWith("employment change ("))) return i;
         if (iname === "unemployment rate" && (clean === "unemployment rate" || clean.startsWith("unemployment rate ("))) return i;
         if (iname.includes("wage price index") && !clean.includes("qoq") && (clean.includes("wage price index") || clean.includes("wpi"))) return i;
-        if (iname === "retail sales mom" && !clean.includes("yoy") && !clean.includes("qoq") && (clean === "retail sales (mom)" || clean.startsWith("retail sales (mom)") || clean.includes("household spending (mom)"))) return i;
+        if (iname === "household spending mom" && !clean.includes("yoy") && !clean.includes("qoq") && clean.includes("household spending")) return i;
         if (iname === "trade balance" && (clean.includes("trade balance") || clean.includes("balanza comercial"))) return i;
         if (iname === "china mfg pmi" && (clean.includes("china") || clean.includes("caixin") || ctry === 'cn' || ctry === 'cnh' || ctry === 'cny') && clean.includes("manufacturing pmi") && !clean.includes("non-manufacturing") && !clean.includes("services")) return i;
         if (iname === "judo mfg pmi" && clean.includes("manufacturing pmi") && !clean.includes("services") && !clean.includes("china") && !clean.includes("caixin") && !clean.includes("final")) return i;
@@ -1346,7 +1346,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname.includes("busnz services pmi") && (clean.includes("performance of services") || clean.includes("services index") || clean.includes("psi") || clean.includes("services pmi"))) return i;
         if (iname.includes("card transactions") && !clean.includes("yoy") && (clean.includes("electronic card") || clean.includes("card transactions") || clean.includes("card retail"))) return i;
         if (iname === "anz business confidence" && (clean.includes("anz business confidence") || clean.includes("business confidence"))) return i;
-        if (iname === "anz consumer confidence" && (clean.includes("anz consumer confidence") || clean.includes("roy morgan consumer confidence") || clean.includes("consumer confidence"))) return i;
+        if (iname === "credit card spending yoy" && clean.includes("credit card spending") && clean.includes("yoy")) return i;
       }
 
       // CAD Indicators (Normalized ±20 — strict 1-to-1 single-indicator matching)
