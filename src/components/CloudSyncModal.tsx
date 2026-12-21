@@ -60,11 +60,12 @@ export function CloudSyncModal({
   const isSyncing = cloudSync.status === 'syncing';
 
   const toolLabels: Record<
-    'calendar' | 'valuation' | 'pairChecklist' | 'quantDesk' | 'consensus' | 'riskCalculator',
+    'calendar' | 'valuation' | 'centralBanks' | 'pairChecklist' | 'quantDesk' | 'consensus' | 'riskCalculator',
     string
   > = {
     calendar: isEs ? 'Filtro de Calendario' : 'Calendar Filter',
     valuation: isEs ? 'Valoración + Bloqueo Semanal' : 'Valuation + Prior Week Lock',
+    centralBanks: isEs ? 'Bancos Centrales' : 'Central Banks',
     pairChecklist: isEs ? 'Checklist de Pares (28)' : 'Pair Checklist (28)',
     quantDesk: isEs ? 'Quant Desk (5 Pilares)' : 'Quant Desk (5 Pillars)',
     consensus: isEs ? 'Consenso' : 'Consensus',

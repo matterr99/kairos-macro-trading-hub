@@ -3,8 +3,10 @@ export const SYNCED_STORAGE_KEYS = [
   'forex_dashboard_data_v3',
   'forex_dashboard_prev_totals_v1',
   'forex_dashboard_last_updated_v1',
+  'forex_dashboard_recent_changes_v1',
   'kairos_sentiment_definer_data',
   'kairos_pair_checklist_v1',
+  'central_bank_terminal_v2',
   'kairos_risk_calc_prefs_v1',
   'kairos_consensus_evals_v1',
   'kairos_cme_consensus_v1',
@@ -68,7 +70,7 @@ export interface PushStateResult {
 }
 
 export interface SyncedToolStatusItem {
-  id: 'calendar' | 'valuation' | 'pairChecklist' | 'quantDesk' | 'consensus' | 'riskCalculator';
+  id: 'calendar' | 'valuation' | 'centralBanks' | 'pairChecklist' | 'quantDesk' | 'consensus' | 'riskCalculator';
   hasData: boolean;
   detail: string;
 }
@@ -297,6 +299,12 @@ function hasMeaningfulValue(key: SyncedStorageKey, raw: string | null): boolean 
             nonDefaultPair
         );
       }
+      case 'forex_dashboard_recent_changes_v1':
+        return Object.keys(parsed).length > 0;
+      case 'central_bank_terminal_v2':
+        return Object.keys(parsed).length > 0;
+      case 'kairos_cme_consensus_v1':
+        return Array.isArray(parsed) && parsed.length > 0;
       case 'kairos_consensus_evals_v1':
         return Object.values(parsed).some((v) => v === 'green' || v === 'red');
       case 'kairos_risk_calc_prefs_v1':
@@ -568,6 +576,17 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
     }
   }
 
+  const cbRaw = safeNativeGet('central_bank_terminal_v2');
+  let cbCount = 0;
+  if (cbRaw) {
+    try {
+      const cb = JSON.parse(cbRaw);
+      cbCount = cb && typeof cb === 'object' ? Object.keys(cb).length : 0;
+    } catch {
+      cbCount = 0;
+    }
+  }
+
   const consRaw = safeNativeGet('kairos_consensus_evals_v1');
   let consCount = 0;
   if (consRaw) {
@@ -579,6 +598,16 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
           : 0;
     } catch {
       consCount = 0;
+    }
+  }
+  const cmeRaw = safeNativeGet('kairos_cme_consensus_v1');
+  let cmeCount = 0;
+  if (cmeRaw) {
+    try {
+      const cme = JSON.parse(cmeRaw);
+      cmeCount = Array.isArray(cme) ? cme.length : 0;
+    } catch {
+      cmeCount = 0;
     }
   }
 
@@ -609,6 +638,11 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
       detail: hasLock ? 'locked' : valHasData ? 'active' : 'empty',
     },
     {
+      id: 'centralBanks',
+      hasData: cbCount > 0,
+      detail: cbCount > 0 ? `${cbCount} banks` : 'default',
+    },
+    {
       id: 'pairChecklist',
       hasData: pcHasData,
       detail: pcDetail,
@@ -620,8 +654,15 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
     },
     {
       id: 'consensus',
-      hasData: consCount > 0,
-      detail: consCount > 0 ? `${consCount} eval` : 'empty',
+      hasData: consCount > 0 || cmeCount > 0,
+      detail:
+        consCount > 0 && cmeCount > 0
+          ? `${consCount} eval · ${cmeCount} CME`
+          : consCount > 0
+          ? `${consCount} eval`
+          : cmeCount > 0
+          ? `${cmeCount} CME`
+          : 'empty',
     },
     {
       id: 'riskCalculator',

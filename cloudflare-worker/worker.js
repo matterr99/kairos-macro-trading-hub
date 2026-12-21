@@ -70,11 +70,14 @@ const ALLOWED_SYNC_KEYS = new Set([
   'forex_dashboard_data_v3',
   'forex_dashboard_prev_totals_v1',
   'forex_dashboard_last_updated_v1',
+  'forex_dashboard_recent_changes_v1',
   'kairos_sentiment_definer_data',
   'kairos_pair_checklist_v1',
+  'central_bank_terminal_v2',
   'kairos_cb_implied_overrides_v1',
   'kairos_risk_calc_prefs_v1',
   'kairos_consensus_evals_v1',
+  'kairos_cme_consensus_v1',
 ]);
 
 const KV_STATE_KEY = 'kairos_workspace_state_v1';
