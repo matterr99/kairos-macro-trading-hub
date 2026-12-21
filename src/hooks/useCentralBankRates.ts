@@ -370,7 +370,7 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
     const active: Record<string, ManualRateOverride> = {};
     for (const [bankCode, ov] of Object.entries(overrides)) {
       const live = rawMap[bankCode];
-      if (!live || live.latestDate < ov.setAt) {
+      if (!live || live.latestDate <= ov.setAt) {
         active[bankCode] = ov;
       }
     }
