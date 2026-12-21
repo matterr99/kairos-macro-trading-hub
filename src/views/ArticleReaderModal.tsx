@@ -32,7 +32,7 @@ export function ArticleReaderModal({ article, onClose, language = 'en' }: Articl
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="macro-panel max-w-4xl w-full my-auto overflow-hidden flex flex-col max-h-[90vh] rounded-3xl shadow-2xl border border-[var(--line)] [contain:layout_style_paint]"
+        className="macro-panel max-w-4xl w-full my-auto overflow-hidden flex flex-col max-h-[90vh] rounded-[2px] shadow-2xl border border-[var(--line)] [contain:layout_style_paint]"
       >
         
         {/* Top bar */}
@@ -41,14 +41,14 @@ export function ArticleReaderModal({ article, onClose, language = 'en' }: Articl
             <span className="text-cyan-500 font-bold text-[10px] tracking-widest uppercase">
               {isEs ? '// ARTÍCULO DE ANÁLISIS' : '// RESEARCH NOTE'}
             </span>
-            <span className="text-zinc-600">|</span>
-            <span className="text-zinc-400 text-[10px] uppercase font-semibold">
+            <span className="text-[var(--line-strong)]">|</span>
+            <span className="text-[var(--ink-muted)] text-[10px] uppercase font-semibold">
               {article.category}
             </span>
           </div>
           <button
             onClick={onClose}
-            className="text-zinc-400 hover:text-[var(--ink)] p-1.5 rounded-lg hover:bg-[var(--surface-2)] transition cursor-pointer flex items-center gap-1 text-xs font-mono"
+            className="text-[var(--ink-muted)] hover:text-[var(--ink)] p-1.5 rounded-[2px] hover:bg-[var(--surface-2)] transition cursor-pointer flex items-center gap-1 text-xs font-mono"
             aria-label="Close article"
           >
             <span>{isEs ? 'CERRAR' : 'CLOSE'}</span>
@@ -60,8 +60,8 @@ export function ArticleReaderModal({ article, onClose, language = 'en' }: Articl
         <div className="p-6 sm:p-10 overflow-y-auto overscroll-contain space-y-8 font-sans">
           
           <header className="space-y-4 border-b border-[var(--line)] pb-8">
-            <div className="flex items-center gap-3 font-mono text-[11px] text-zinc-500">
-              <span className="bg-cyan-500/10 text-cyan-500 px-2.5 py-0.5 rounded-full font-bold uppercase text-[9px] border border-cyan-500/20">
+            <div className="flex items-center gap-3 font-mono text-[11px] text-[var(--ink-muted)]">
+              <span className="bg-cyan-500/10 text-cyan-500 px-2.5 py-0.5 rounded-[2px] font-bold uppercase text-[9px] border border-cyan-500/20">
                 {isEs ? 'Nota Macro' : 'Macro Note'}
               </span>
               <span>•</span>

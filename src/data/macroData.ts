@@ -233,13 +233,13 @@ export const DEFAULT_CURRENCY_INDICATORS: Record<string, MacroIndicator[]> = {
   USD: [
     { name: "ISM Mfg PMI", date: "2026-08-03", time: "10:00:00", previous: 49.0, forecast: 48.8, actual: 52.6, type: "PMI", weight: "1.0" },
     { name: "ISM Services PMI", date: "2026-08-05", time: "10:00:00", previous: 50.8, forecast: 50.8, actual: 53.8, type: "PMI", weight: "1.0" },
-    { name: "NFP", date: "2026-08-07", time: "08:30:00", previous: 14, forecast: 111, actual: 130, type: "NFP", weight: "1.0" },
+    { name: "NFP", date: "2026-08-07", time: "08:30:00", previous: 14, forecast: 111, actual: 130, type: "NFP", weight: "1.5" },
     { name: "Unemployment Rate", date: "2026-08-07", time: "08:30:00", previous: 0.041, forecast: 0.043, actual: 0.043, type: "UNEMP_RATE", weight: "1.0" },
     { name: "Avg Hourly Earnings MoM", date: "2026-08-07", time: "08:30:00", previous: 0.002, forecast: 0.003, actual: 0.004, type: "PCT_GROWTH", weight: "1.0" },
-    { name: "Core PCE MoM", date: "2026-08-28", time: "08:30:00", previous: 0.002, forecast: 0.002, actual: 0.003, type: "CPI", weight: "1.0" },
-    { name: "CPI MoM", date: "2026-08-12", time: "08:30:00", previous: 0.005, forecast: 0.002, actual: 0.002, type: "CPI", weight: "1.0" },
-    { name: "PPI MoM", date: "2026-08-13", time: "08:30:00", previous: 0.006, forecast: 0.003, actual: 0.005, type: "CPI", weight: "1.0" },
-    { name: "Retail Sales MoM", date: "2026-08-14", time: "08:30:00", previous: 0.002, forecast: 0.002, actual: 0.000, type: "PCT_GROWTH", weight: "1.0" },
+    { name: "Core PCE MoM", date: "2026-08-28", time: "08:30:00", previous: 0.002, forecast: 0.002, actual: 0.003, type: "CPI", weight: "1.5" },
+    { name: "CPI MoM", date: "2026-08-12", time: "08:30:00", previous: 0.005, forecast: 0.002, actual: 0.002, type: "CPI", weight: "1.5" },
+    { name: "PPI MoM", date: "2026-08-13", time: "08:30:00", previous: 0.006, forecast: 0.003, actual: 0.005, type: "CPI", weight: "0.5" },
+    { name: "Retail Sales MoM", date: "2026-08-14", time: "08:30:00", previous: 0.002, forecast: 0.002, actual: 0.000, type: "PCT_GROWTH", weight: "0.5" },
     { name: "CB Consumer Confidence", date: "2026-07-28", time: "10:00:00", previous: 93.9, forecast: 90.0, actual: 84.5, type: "CONFIDENCE", weight: "0.5" },
     { name: "UoM Consumer Sentiment", date: "2026-08-14", time: "10:00:00", previous: 57.0, forecast: 56.5, actual: 56.4, type: "CONFIDENCE", weight: "0.5" }
   ],
@@ -264,7 +264,7 @@ export const DEFAULT_CURRENCY_INDICATORS: Record<string, MacroIndicator[]> = {
     { name: "Claimant Count Change", date: "2026-08-11", time: "02:00:00", previous: 22.0, forecast: 24.0, actual: 28.6, type: "GBP_CLAIMANT", weight: "1.0" },
     { name: "Retail Sales MoM", date: "2026-08-21", time: "02:00:00", previous: 0.014, forecast: 0.004, actual: 0.004, type: "GBP_RETAIL", weight: "1.0" },
     { name: "Labor Productivity QoQ", date: "2026-08-14", time: "02:00:00", previous: 0.007, forecast: 0.009, actual: 0.011, type: "PCT_GROWTH", weight: "1.0" },
-    { name: "GfK Consumer Confidence", date: "2026-08-21", time: "19:01:00", previous: -20, forecast: -17, actual: -17, type: "CONFIDENCE", weight: "1.0" }
+    { name: "GfK Consumer Confidence", date: "2026-08-21", time: "19:01:00", previous: -20, forecast: -17, actual: -17, type: "CONFIDENCE", weight: "0.5" }
   ],
   AUD: [
     { name: "Trimmed Mean / Monthly CPI", date: "2026-07-31", time: "21:30:00", previous: 0.004, forecast: 0.003, actual: 0.002, type: "CPI", weight: "2.0" },
@@ -285,9 +285,9 @@ export const DEFAULT_CURRENCY_INDICATORS: Record<string, MacroIndicator[]> = {
     { name: "Unemployment Rate", date: "2026-08-07", time: "08:30:00", previous: 0.064, forecast: 0.064, actual: 0.064, type: "UNEMP_RATE", weight: "1.0" },
     { name: "Avg Hourly Wages YoY", date: "2026-08-07", time: "08:30:00", previous: 0.036, forecast: 0.035, actual: 0.037, type: "PCT_GROWTH", weight: "1.0" },
     { name: "Retail Sales MoM", date: "2026-08-21", time: "08:30:00", previous: -0.008, forecast: 0.004, actual: 0.003, type: "PCT_GROWTH", weight: "1.0" },
-    { name: "Monthly GDP MoM", date: "2026-07-31", time: "08:30:00", previous: 0.003, forecast: 0.002, actual: 0.002, type: "PCT_GROWTH", weight: "0.5" },
+    { name: "Monthly GDP MoM", date: "2026-07-31", time: "08:30:00", previous: 0.003, forecast: 0.002, actual: 0.002, type: "PCT_GROWTH", weight: "1.0" },
     { name: "Trade Balance", date: "2026-08-05", time: "08:30:00", previous: 0.6, forecast: 0.8, actual: 1.1, type: "TRADE_BAL", weight: "1.0" },
-    { name: "CFIB / BoC Business Outlook", date: "2026-08-06", time: "10:00:00", previous: 55.4, forecast: 56.0, actual: 55.9, type: "CONFIDENCE", weight: "1.0" },
+    { name: "CFIB / BoC Business Outlook", date: "2026-08-06", time: "10:00:00", previous: 55.4, forecast: 56.0, actual: 55.9, type: "CONFIDENCE", weight: "0.5" },
     { name: "S&P Mfg PMI", date: "2026-08-04", time: "09:30:00", previous: 47.8, forecast: 48.5, actual: 48.1, type: "PMI", weight: "0.5" },
     { name: "Ivey PMI", date: "2026-08-07", time: "10:00:00", previous: 57.6, forecast: 56.5, actual: 57.1, type: "PMI", weight: "0.5" }
   ],

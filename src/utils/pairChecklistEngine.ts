@@ -386,14 +386,15 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
   const baseStanceLabel = baseCb?.policyStance?.label ?? 'ON HOLD';
   const quoteStanceLabel = quoteCb?.policyStance?.label ?? 'ON HOLD';
 
+  // Class 03, 28, 39, 51, 55: Policy trajectory (hiking vs cutting stance) leads FX expectations ahead of static spot rate carry
   const p5Auto: PillarDirection =
-    rateDiff > 0.1
+    stanceDiff >= 1
+      ? 'buy'
+      : stanceDiff <= -1
+      ? 'sell'
+      : rateDiff > 0.1
       ? 'buy'
       : rateDiff < -0.1
-      ? 'sell'
-      : stanceDiff > 0
-      ? 'buy'
-      : stanceDiff < 0
       ? 'sell'
       : 'neutral';
   const p5: PillarDirection = manual.p5Override === 'auto' ? p5Auto : manual.p5Override;

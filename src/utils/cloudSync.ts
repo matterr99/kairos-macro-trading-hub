@@ -7,6 +7,8 @@ export const SYNCED_STORAGE_KEYS = [
   'kairos_pair_checklist_v1',
   'kairos_risk_calc_prefs_v1',
   'kairos_consensus_evals_v1',
+  'kairos_cme_consensus_v1',
+  'kairos_cb_implied_overrides_v1',
 ] as const;
 
 export type SyncedStorageKey = (typeof SYNCED_STORAGE_KEYS)[number];

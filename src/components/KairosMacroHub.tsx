@@ -8,6 +8,12 @@ import { translateMacroEvent } from '../utils/eventTranslator';
 import { ToolHeader } from './ToolHeader';
 import { ToolGuide } from './ToolGuide';
 import { SpreadsheetDropZone } from './SpreadsheetDropZone';
+import {
+  evaluateCefEventBlock,
+  analyzeWeeklyCurrencyRegime,
+  getCefTierLabel,
+  classifyCefDataTier,
+} from '../utils/cefEventEngine';
 
 interface MacroEvent {
   time: string;
@@ -212,7 +218,11 @@ function getCoreRuleId(ccy: string, eventName: string): string | null {
   return null;
 }
 
-function isWhitelisted(ccy: string, eventName: string): boolean {
+const PERIPHERAL_EUR_CODES = new Set([
+  'IT', 'ES', 'FR', 'NL', 'BE', 'AT', 'PT', 'GR', 'IE', 'FI', 'SK', 'SI', 'LU', 'EE', 'LV', 'LT', 'MT', 'CY'
+]);
+
+function isWhitelisted(ccy: string, eventName: string, rawCountry?: string): boolean {
   if (!eventName) return false;
   if (!CURRENCIES.includes(ccy) && ccy !== 'CNY' && ccy !== 'CN') return false;
   const lower = normalizeText(eventName);
@@ -238,6 +248,7 @@ function isWhitelisted(ccy: string, eventName: string): boolean {
     'full employment change', 'full time employment', 'part time employment',
     'u6', 'underemployment', 'youth unemployment', 'large retailers',
     'michigan current conditions', 'michigan consumer expectations',
+    'michigan 1 year', 'michigan 5 year', 'michigan inflation expectations',
     'export price', 'import price',
     'private nonfarm payrolls', 'manufacturing payrolls', 'government payrolls',
     // Minor Regional Surveys & Calendar Non-Events
@@ -246,11 +257,20 @@ function isWhitelisted(ccy: string, eventName: string): boolean {
   ];
   if (blacklist.some(term => lower.includes(normalizeText(term)))) return false;
 
+  // Class 05 & 11: For USD, ignore S&P Global Manufacturing/Services PMIs (keep ISM Manufacturing & ISM Services)
+  if (ccy === 'USD' && (lower.includes('s p global') || lower.includes('sp global'))) {
+    return false;
+  }
+
   // EUR Regional Noise Filter (Keep Eurozone aggregate & Germany; block peripheral & French secondary prints)
   if (ccy === 'EUR') {
     const regionalNoise = ['italy', 'italian', 'spain', 'spanish', 'france', 'french', 'francia', 'belgium', 'austria', 'greece', 'portugal', 'dutch', 'netherlands'];
     const isAllowedSpeech = lower.includes('lagarde') || lower.includes('schnabel') || lower.includes('lane') || lower.includes('nagel') || lower.includes('villeroy') || lower.includes('knot') || lower.includes('panetta') || lower.includes('escriva') || lower.includes('de cos');
     const isCoreMacro = lower.includes('euro zone') || lower.includes('eurozone') || lower.includes('german') || lower.includes('germany') || lower.includes('ifo') || lower.includes('zew');
+    const rawUpper = String(rawCountry || '').trim().toUpperCase();
+    if (rawUpper && PERIPHERAL_EUR_CODES.has(rawUpper) && !isAllowedSpeech && !isCoreMacro) {
+      return false;
+    }
     if (regionalNoise.some(term => lower.includes(term)) && !isAllowedSpeech && !isCoreMacro) {
       return false;
     }
@@ -392,30 +412,45 @@ function buildCanonicalDayBlocks(
     if (events.length === 0) return;
 
     const blocks: CanonicalDayBlock[] = [];
-    let currentBlock: MacroEvent[] = [];
+    const groupedMap = new Map<string, { ccy: string; scoreCcy: string; categoryKey: string; events: MacroEvent[] }>();
 
-    events.forEach((item, idx) => {
-      currentBlock.push(item);
-      const nextItem = events[idx + 1];
+    events.forEach((item) => {
       // Use language-independent (EN) category key so toggling EN/ES never duplicates scores
       const currentCategory = getCategorySentimentTitle(item.ccy, item.event, false);
-      const nextCategory = nextItem ? getCategorySentimentTitle(nextItem.ccy, nextItem.event, false) : null;
-
-      if (!nextItem || nextItem.ccy !== item.ccy || nextCategory !== currentCategory) {
-        const smartTitle = getSmartGroupTitle(item.ccy, currentBlock, isEs);
-        const summaryText = Array.from(new Set(currentBlock.map(e => e.event))).join(' / ');
-        const blockIdx = blocks.length;
-        const categoryId = `${day}-${item.ccy}-${currentCategory}-${blockIdx}`.replace(/[^a-zA-Z0-9]/g, '-');
-        blocks.push({
-          day,
-          events: [...currentBlock],
-          smartTitle,
-          summaryText,
-          categoryId,
-          ccy: item.ccy
+      const normEv = normalizeText(item.event);
+      // Route EIA Crude Oil Inventories to CAD (Oil) instead of polluting USD macro score
+      const scoreCcy =
+        item.ccy === 'USD' && (normEv.includes('crude oil') || normEv.includes('eia crude'))
+          ? 'CAD'
+          : item.ccy;
+      const groupKey = `${item.ccy}::${currentCategory}`;
+      const existing = groupedMap.get(groupKey);
+      if (existing) {
+        existing.events.push(item);
+      } else {
+        groupedMap.set(groupKey, {
+          ccy: item.ccy,
+          scoreCcy,
+          categoryKey: currentCategory,
+          events: [item],
         });
-        currentBlock = [];
       }
+    });
+
+    let blockIdx = 0;
+    groupedMap.forEach((group) => {
+      const smartTitle = getSmartGroupTitle(group.ccy, group.events, isEs);
+      const summaryText = Array.from(new Set(group.events.map(e => e.event))).join(' / ');
+      const categoryId = `${day}-${group.scoreCcy}-${group.categoryKey}-${blockIdx}`.replace(/[^a-zA-Z0-9]/g, '-');
+      blocks.push({
+        day,
+        events: [...group.events],
+        smartTitle,
+        summaryText,
+        categoryId,
+        ccy: group.scoreCcy
+      });
+      blockIdx++;
     });
 
     if (blocks.length > 0) {
@@ -1501,6 +1536,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
       // 3. Extract Event Fields
       let time = '';
       let ccy = '';
+      let rawCountry = '';
       let event = '';
       let actual = '';
       let forecast = '';
@@ -1511,6 +1547,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
         if (colIdx.time !== -1) time = cleanRow[colIdx.time] || '';
         if (colIdx.ccy !== -1) {
           const rawC = cleanRow[colIdx.ccy];
+          rawCountry = rawC;
           const norm = normalizeCurrencyCode(rawC);
           ccy = isG10Currency(norm) || CURRENCIES.includes(norm) ? norm : (COUNTRY_MAP[rawC.toUpperCase()] || '');
         }
@@ -1527,6 +1564,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
           const norm = normalizeCurrencyCode(cellVal);
           if (isG10Currency(norm) || CURRENCIES.includes(norm) || COUNTRY_MAP[cellVal.toUpperCase()]) {
             foundCcyIdx = i;
+            rawCountry = cellVal;
             ccy = isG10Currency(norm) || CURRENCIES.includes(norm) ? norm : (COUNTRY_MAP[cellVal.toUpperCase()] || cellVal);
             break;
           }
@@ -1574,7 +1612,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
       }
       if (!CURRENCIES.includes(ccy)) return;
 
-      if (isWhitelisted(ccy, event)) {
+      if (isWhitelisted(ccy, event, rawCountry)) {
         if (!parsedDaysData[currentDay]) parsedDaysData[currentDay] = [];
         const ruleId = getCoreRuleId(ccy, event);
         parsedDaysData[currentDay].push({
@@ -1603,7 +1641,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
       setGlobalState(prev => ({
         ...prev,
         daysData: filteredDaysData,
-        categoryScores: {}
+        categoryScores: reconcileCategoryScores(filteredDaysData, prev.categoryScores)
       }));
       showToast(
         isEs
@@ -2331,12 +2369,46 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
                     const prev = globalState.matrixPrev[asset] !== undefined ? globalState.matrixPrev[asset] : 0;
                     const ev = computedMatrix.events[asset] || 0;
                     const tot = computedMatrix.totals[asset] || 0;
+                    const assetBlocks = Object.entries(globalState.categoryScores || {})
+                      .filter(([, entry]) => entry && entry.ccy === asset && entry.score !== 0)
+                      .map(([catId, entry]) => ({
+                        categoryId: catId,
+                        title: entry.title,
+                        eventsSummary: entry.eventsSummary,
+                        score: entry.score,
+                        tier: classifyCefDataTier(`${entry.title || ''} ${entry.eventsSummary || ''}`, catId),
+                      }));
+                    const regime = analyzeWeeklyCurrencyRegime(prev, assetBlocks);
                     return (
                       <tr key={asset} className="border-b border-[var(--line)] hover:bg-[#0a0a0f] transition">
-                        <td className="p-2 font-bold text-[var(--ink)] flex items-center gap-2">
-                          <span className={`${getCurrencyBadgeClass(asset)} text-[10px] px-2.5 py-0.5 font-mono font-bold`}>
-                            {asset}
-                          </span>
+                        <td className="p-2 font-bold text-[var(--ink)]">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className={`${getCurrencyBadgeClass(asset)} text-[10px] px-2.5 py-0.5 font-mono font-bold`}>
+                              {asset}
+                            </span>
+                            {regime.effectiveBias === 'contradictory' ? (
+                              <span
+                                title={isEs ? regime.noteEs : regime.noteEn}
+                                className="text-[8px] font-mono font-bold uppercase px-1.5 py-0.5 bg-amber-950/80 text-amber-300 border border-amber-500/50"
+                              >
+                                {isEs ? 'CONTRAD.' : 'MIXED'}
+                              </span>
+                            ) : regime.hasHardSoftConflict ? (
+                              <span
+                                title={isEs ? regime.noteEs : regime.noteEn}
+                                className="text-[8px] font-mono font-bold uppercase px-1.5 py-0.5 bg-sky-950/70 text-sky-300 border border-sky-500/40"
+                              >
+                                {isEs ? 'DURO>BLANDO' : 'HARD>SOFT'}
+                              </span>
+                            ) : regime.weekType === 'abundance' ? (
+                              <span
+                                title={isEs ? regime.noteEs : regime.noteEn}
+                                className="text-[8px] font-mono font-bold uppercase px-1.5 py-0.5 bg-[var(--surface-2)] text-[var(--ink-muted)] border border-[var(--line)]"
+                              >
+                                {isEs ? 'DURO' : 'HARD'}
+                              </span>
+                            ) : null}
+                          </div>
                         </td>
                         <td className="p-2 text-center text-[var(--ink-muted)] font-mono">
                           <input
@@ -2566,52 +2638,111 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
                             })}
 
                             {/* Group Sentiment Assessment Box */}
-                            <tr>
-                              <td colSpan={6} className="py-2.5 px-1">
-                                <div className="bg-gradient-to-r from-amber-950/20 via-zinc-900/40 to-zinc-900/20 border border-amber-500/30 p-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 my-1">
-                                  <div className="flex items-center gap-2 overflow-hidden">
-                                    <span className="text-amber-400 text-xs shrink-0">📊</span>
-                                    <span className="text-xs font-bold text-amber-200 tracking-wide truncate">
-                                      {block.smartTitle}
-                                    </span>
-                                  </div>
+                            {(() => {
+                              const cefEval = evaluateCefEventBlock(block.events, block.categoryId, block.smartTitle);
+                              const tierClass =
+                                cefEval.tier === 'cb_king'
+                                  ? 'bg-purple-950/70 text-purple-300 border-purple-500/50'
+                                  : cefEval.tier === 'hard'
+                                  ? 'bg-amber-950/70 text-amber-300 border-amber-500/50'
+                                  : 'bg-zinc-900/80 text-zinc-400 border-zinc-700/60';
+                              const evalBadgeClass =
+                                cefEval.status === 'mixed'
+                                  ? 'bg-amber-950/70 text-amber-300 border-amber-500/50'
+                                  : cefEval.status === 'in_line'
+                                  ? 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--line-strong)]'
+                                  : cefEval.status === 'directional'
+                                  ? cefEval.suggestedScore > 0
+                                    ? 'bg-emerald-950/70 text-emerald-300 border-emerald-500/50'
+                                    : 'bg-rose-950/70 text-rose-300 border-rose-500/50'
+                                  : 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--line)]';
+                              const canAutoApply =
+                                cefEval.status === 'directional' ||
+                                cefEval.status === 'in_line' ||
+                                cefEval.status === 'mixed';
 
-                                  <div className="flex items-center gap-1.5 font-mono shrink-0 self-end sm:self-auto">
-                                    <span className="text-[10px] text-[var(--ink-muted)] mr-1 uppercase">
-                                      {isEs ? 'Puntuación:' : 'Score:'}
-                                    </span>
-                                    {[2, 1, 0, -1, -2].map(scoreVal => {
-                                      const isScoreActive = currentScore === scoreVal;
-                                      const activeColor =
-                                        scoreVal === 2
-                                          ? 'bg-emerald-600 text-white border-emerald-400 shadow-sm'
-                                          : scoreVal === 1
-                                          ? 'bg-emerald-500 text-white border-emerald-300 shadow-sm'
-                                          : scoreVal === 0
-                                          ? 'bg-[var(--surface-2)] text-white border-[var(--line-strong)] shadow-sm'
-                                          : scoreVal === -1
-                                          ? 'bg-rose-500 text-white border-rose-400 shadow-sm'
-                                          : 'bg-rose-700 text-white border-rose-500 shadow-sm';
+                              return (
+                                <tr>
+                                  <td colSpan={6} className="py-2.5 px-1">
+                                    <div className="bg-gradient-to-r from-amber-950/20 via-zinc-900/40 to-zinc-900/20 border border-amber-500/30 p-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 my-1">
+                                      <div className="flex flex-col gap-1 min-w-0">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                          <span className="text-amber-400 text-xs shrink-0">📊</span>
+                                          <span className={`text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 border shrink-0 ${tierClass}`}>
+                                            {getCefTierLabel(cefEval.tier, language)}
+                                          </span>
+                                          <span className="text-xs font-bold text-amber-200 tracking-wide">
+                                            {block.smartTitle}
+                                          </span>
+                                        </div>
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                          {canAutoApply ? (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setCategoryScore(
+                                                  block.categoryId,
+                                                  block.ccy,
+                                                  cefEval.suggestedScore,
+                                                  block.smartTitle,
+                                                  summaryText
+                                                )
+                                              }
+                                              title={
+                                                isEs
+                                                  ? 'Haz clic para aplicar la sugerencia CEF'
+                                                  : 'Click to apply CEF suggestion'
+                                              }
+                                              className={`text-[9px] font-mono font-bold px-2 py-0.5 border transition cursor-pointer hover:brightness-110 ${evalBadgeClass}`}
+                                            >
+                                              CEF: {isEs ? cefEval.reasonEs : cefEval.reasonEn}
+                                            </button>
+                                          ) : (
+                                            <span className={`text-[9px] font-mono px-2 py-0.5 border ${evalBadgeClass}`}>
+                                              CEF: {isEs ? cefEval.reasonEs : cefEval.reasonEn}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
 
-                                      return (
-                                        <button
-                                          key={scoreVal}
-                                          type="button"
-                                          onClick={() => setCategoryScore(block.categoryId, block.ccy, scoreVal, block.smartTitle, summaryText)}
-                                          className={`w-8 h-7 sm:w-8 sm:h-6 inline-flex items-center justify-center text-[10px] font-bold border transition cursor-pointer ${
-                                            isScoreActive
-                                              ? activeColor
-                                              : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink)] hover:border-[var(--line-strong)]'
-                                          }`}
-                                        >
-                                          {scoreVal > 0 ? `+${scoreVal}` : scoreVal}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              </td>
-                            </tr>
+                                      <div className="flex items-center gap-1.5 font-mono shrink-0 self-end sm:self-auto">
+                                        <span className="text-[10px] text-[var(--ink-muted)] mr-1 uppercase">
+                                          {isEs ? 'Puntuación:' : 'Score:'}
+                                        </span>
+                                        {[2, 1, 0, -1, -2].map(scoreVal => {
+                                          const isScoreActive = currentScore === scoreVal;
+                                          const activeColor =
+                                            scoreVal === 2
+                                              ? 'bg-emerald-600 text-white border-emerald-400 shadow-sm'
+                                              : scoreVal === 1
+                                              ? 'bg-emerald-500 text-white border-emerald-300 shadow-sm'
+                                              : scoreVal === 0
+                                              ? 'bg-[var(--surface-2)] text-white border-[var(--line-strong)] shadow-sm'
+                                              : scoreVal === -1
+                                              ? 'bg-rose-500 text-white border-rose-400 shadow-sm'
+                                              : 'bg-rose-700 text-white border-rose-500 shadow-sm';
+
+                                          return (
+                                            <button
+                                              key={scoreVal}
+                                              type="button"
+                                              onClick={() => setCategoryScore(block.categoryId, block.ccy, scoreVal, block.smartTitle, summaryText)}
+                                              className={`w-8 h-7 sm:w-8 sm:h-6 inline-flex items-center justify-center text-[10px] font-bold border transition cursor-pointer ${
+                                                isScoreActive
+                                                  ? activeColor
+                                                  : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink)] hover:border-[var(--line-strong)]'
+                                              }`}
+                                            >
+                                              {scoreVal > 0 ? `+${scoreVal}` : scoreVal}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })()}
                           </React.Fragment>
                         );
                       })}

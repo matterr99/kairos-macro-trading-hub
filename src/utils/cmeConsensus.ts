@@ -1,5 +1,6 @@
 import { ConsensusEvent, Language } from '../types';
 import { parseMacroNumber, parseTimeToMinutes } from './macroParsing';
+import { evaluateCefSingleEvent } from './cefEventEngine';
 
 /**
  * CME / Econoday weekly consensus-range import.
@@ -174,11 +175,22 @@ export function groupConsensusEventsByDay(
 function evaluate(
   actual: string,
   consensus: string,
-  inverse: boolean
+  inverse: boolean,
+  indicatorName?: string
 ): 'none' | 'green' | 'red' {
   const a = parseMacroNumber(actual);
   const c = parseMacroNumber(consensus);
   if (a === null || c === null) return 'none';
+  if (indicatorName) {
+    const cef = evaluateCefSingleEvent({
+      event: indicatorName,
+      actual,
+      forecast: consensus,
+    });
+    if (cef.score > 0) return 'green';
+    if (cef.score < 0) return 'red';
+    return 'none';
+  }
   if (Math.abs(a - c) <= Math.max(1e-6, Math.abs(c) * 1e-6)) return 'none';
   const better = inverse ? a < c : a > c;
   return better ? 'green' : 'red';
@@ -221,7 +233,7 @@ export function parseCmeConsensusJson(text: string): CmeImportResult {
       consensus: r.consensus || '-',
       range: `${r.low} to ${r.high}`,
       prior: r.previous || '-',
-      status: evaluate(actual, r.consensus || '', inverse),
+      status: evaluate(actual, r.consensus || '', inverse, indicator),
       dateIso: cleanIso,
       dayLabel: dayLabel(cleanIso),
       source: 'cme',

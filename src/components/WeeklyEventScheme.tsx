@@ -14,6 +14,7 @@ import {
 import { Language } from '../types';
 import { ToolHeader } from './ToolHeader';
 import { ToolGuide } from './ToolGuide';
+import { evaluateCefSingleEvent, classifyCefDataTier } from '../utils/cefEventEngine';
 import {
   parseMacroNumber,
   parseTimeToMinutes,
@@ -64,6 +65,8 @@ function classifyEventCategory(title: string, coreRuleId?: string | null): {
 } {
   const s = title.toLowerCase();
   const id = (coreRuleId || '').toLowerCase();
+  const tier = classifyCefDataTier(title, coreRuleId || undefined);
+  const isHardOrCb = tier === 'cb_king' || tier === 'hard';
 
   if (
     /rate decision|interest rate|monetary policy|press conference|fomc|ecb|boe|boj|rba|rbnz|boc|snb|powell|lagarde|bailey|ueda|bullock|macklem|minutes|speech|testifies|decisi[oó]n de tipos|pol[ií]tica monetaria|discurso|actas/.test(
@@ -83,7 +86,7 @@ function classifyEventCategory(title: string, coreRuleId?: string | null): {
     id.includes('ppi') ||
     id.includes('wpi')
   ) {
-    return { category: 'INFLATION', isTier1: true };
+    return { category: 'INFLATION', isTier1: isHardOrCb };
   }
 
   if (
@@ -98,7 +101,7 @@ function classifyEventCategory(title: string, coreRuleId?: string | null): {
     id.includes('wages') ||
     id.includes('earnings')
   ) {
-    return { category: 'JOBS', isTier1: true };
+    return { category: 'JOBS', isTier1: isHardOrCb };
   }
 
   if (
@@ -112,7 +115,7 @@ function classifyEventCategory(title: string, coreRuleId?: string | null): {
     id.includes('spending') ||
     id.includes('permits')
   ) {
-    return { category: 'GROWTH', isTier1: true };
+    return { category: 'GROWTH', isTier1: isHardOrCb };
   }
 
   if (
@@ -125,10 +128,10 @@ function classifyEventCategory(title: string, coreRuleId?: string | null): {
     id.includes('zew') ||
     id.includes('tankan')
   ) {
-    return { category: 'PMI', isTier1: true };
+    return { category: 'PMI', isTier1: false };
   }
 
-  return { category: 'MACRO', isTier1: Boolean(coreRuleId) };
+  return { category: 'MACRO', isTier1: isHardOrCb };
 }
 
 function evaluateSurprise(
@@ -139,12 +142,14 @@ function evaluateSurprise(
   const act = parseMacroNumber(actualStr);
   const fcst = parseMacroNumber(forecastStr);
   if (act === null || fcst === null) return 'pending';
-  const relEps = Math.max(1e-6, Math.abs(fcst) * 1e-6);
-  if (Math.abs(act - fcst) <= relEps) return 'inline';
-  const s = title.toLowerCase();
-  const isInverse = /unemployment|desempleo|jobless|claimant|solicitudes/.test(s);
-  const better = isInverse ? act < fcst : act > fcst;
-  return better ? 'beat' : 'miss';
+  const cef = evaluateCefSingleEvent({
+    event: title,
+    actual: actualStr,
+    forecast: forecastStr,
+  });
+  if (cef.score > 0) return 'beat';
+  if (cef.score < 0) return 'miss';
+  return 'inline';
 }
 
 export function resolveDaySlot(dayKey: string): { slot: number; shortEn: string; shortEs: string; rest: string } {
