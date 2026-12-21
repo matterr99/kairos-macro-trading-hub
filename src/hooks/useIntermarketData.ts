@@ -74,8 +74,8 @@ export function useIntermarketData() {
     const apiBase = getApiBaseUrl();
 
     try {
-      // 1. Prefer unified /api/intermarket
-      const res = await fetchJson(`${apiBase}/api/intermarket`, signal);
+      // 1. Prefer unified /api/intermarket (bypass Worker cache on manual sync)
+      const res = await fetchJson(`${apiBase}/api/intermarket?refresh=1`, signal);
       const body = res.data as {
         series?: Record<string, IntermarketSeriesPoint>;
         updatedAt?: string;

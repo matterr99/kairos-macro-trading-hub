@@ -165,7 +165,7 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
       // 1. Prefer unified /api/rates (24M BIS + optional FRED overlay)
       try {
         const ratesPayload = await fetchJsonWithTimeout<RenderRatesApiResponse>(
-          `${apiBase}/api/rates`,
+          `${apiBase}/api/rates?refresh=1`,
           signal
         );
 

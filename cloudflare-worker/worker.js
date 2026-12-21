@@ -82,8 +82,15 @@ const ALLOWED_SYNC_KEYS = new Set([
 
 const KV_STATE_KEY = 'kairos_workspace_state_v1';
 const MAX_STATE_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
-const CACHE_TTL_RATES_MS = 60 * 60 * 1000; // 60 minutes
+const CACHE_TTL_RATES_MS = 15 * 60 * 1000; // 15 minutes
+const CACHE_TTL_INTERMARKET_MS = 5 * 60 * 1000; // 5 minutes
 const CACHE_TTL_CALENDAR_MS = 15 * 60 * 1000; // 15 minutes
+
+const YAHOO_INTERMARKET_MAP = {
+  DGS10: '^TNX',
+  VIXCLS: '^VIX',
+  DCOILWTICO: 'CL=F',
+};
 
 // Per-isolate memory cache + safe Cache API fallback
 const memCache = new Map();
@@ -237,13 +244,7 @@ async function fetchFredSeries(seriesId, env, ctx) {
   return data;
 }
 
-async function fetchBisPolicyRates(ctx) {
-  const cacheKey = 'https://kairos-cache.internal/bis/ws_cbpol_24m';
-  const cached = await getHybridCache(cacheKey);
-  if (cached) return cached;
-
-  const url =
-    'https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/M.US+XM+GB+AU+CA+NZ+JP+CH?lastNObservations=24&format=sdmx-json';
+async function parseBisSdmxRates(url) {
   const resp = await fetch(url, { headers: { Accept: 'application/json' } });
   if (!resp.ok) {
     throw new Error(`BIS API HTTP ${resp.status}`);
@@ -298,20 +299,86 @@ async function fetchBisPolicyRates(ctx) {
       };
     }
   }
+  return rates;
+}
+
+async function fetchBisPolicyRates(ctx, bypassCache = false) {
+  const cacheKey = 'https://kairos-cache.internal/bis/ws_cbpol_24m_daily';
+  if (!bypassCache) {
+    const cached = await getHybridCache(cacheKey);
+    if (cached) return cached;
+  }
+
+  const monthlyUrl =
+    'https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/M.US+XM+GB+AU+CA+NZ+JP+CH?lastNObservations=24&format=sdmx-json';
+  const dailyUrl =
+    'https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/D.US+XM+GB+AU+CA+NZ+JP+CH?lastNObservations=10&format=sdmx-json';
+
+  const [monthlyResult, dailyResult] = await Promise.allSettled([
+    parseBisSdmxRates(monthlyUrl),
+    parseBisSdmxRates(dailyUrl),
+  ]);
+
+  const rates = monthlyResult.status === 'fulfilled' ? monthlyResult.value : {};
+  const dailyRates = dailyResult.status === 'fulfilled' ? dailyResult.value : {};
+
+  if (Object.keys(rates).length === 0 && Object.keys(dailyRates).length === 0) {
+    throw new Error('Unable to fetch BIS monthly or daily policy rates');
+  }
+
+  // Overlay newer daily BIS observations onto monthly 24M history
+  for (const [bankCode, daily] of Object.entries(dailyRates)) {
+    const existing = rates[bankCode];
+    if (!existing || daily.date >= existing.date) {
+      let nextHistory = existing && Array.isArray(existing.history) ? [...existing.history] : [...daily.history];
+      if (existing && nextHistory.length > 0) {
+        const monthKey = daily.date.slice(0, 7);
+        const lastIdx = nextHistory.length - 1;
+        if (nextHistory[lastIdx] && String(nextHistory[lastIdx].date).slice(0, 7) === monthKey) {
+          nextHistory[lastIdx] = { date: daily.date, rate: daily.rate };
+        } else {
+          nextHistory.push({ date: daily.date, rate: daily.rate });
+          if (nextHistory.length > 24) {
+            nextHistory = nextHistory.slice(nextHistory.length - 24);
+          }
+        }
+      }
+      rates[bankCode] = {
+        rate: daily.rate,
+        previousRate:
+          daily.previousRate !== null && daily.previousRate !== daily.rate
+            ? daily.previousRate
+            : existing && existing.previousRate !== undefined
+            ? existing.previousRate
+            : daily.previousRate,
+        date: daily.date,
+        previousDate:
+          daily.previousRate !== null && daily.previousRate !== daily.rate
+            ? daily.previousDate
+            : existing && existing.previousDate !== undefined
+            ? existing.previousDate
+            : daily.previousDate,
+        source: 'BIS_WS_CBPOL_D',
+        history: nextHistory,
+      };
+    }
+  }
 
   await setHybridCache(cacheKey, rates, CACHE_TTL_RATES_MS, ctx);
   return rates;
 }
 
-async function handleRates(env, ctx) {
+async function handleRates(env, ctx, bypassCache = false) {
   const cacheKey = 'https://kairos-cache.internal/rates/combined_24m';
-  const cached = await getHybridCache(cacheKey);
-  if (cached) return { status: 200, body: cached };
+  if (!bypassCache) {
+    const cached = await getHybridCache(cacheKey);
+    if (cached) return { status: 200, body: cached };
+  }
 
   const rates = {};
 
   try {
-    const bisRates = await fetchBisPolicyRates(ctx);
+    const bisRates = await fetchBisPolicyRates(ctx, bypassCache);
     Object.assign(rates, bisRates);
   } catch (err) {
     console.warn('BIS fetch failed:', err && err.message ? err.message : err);
@@ -419,53 +486,106 @@ async function handleFxRates(ctx) {
   return { status: 200, body: payload };
 }
 
-async function handleIntermarket(env, ctx) {
-  if (!env || !env.FRED_API_KEY) {
-    return {
-      status: 503,
-      body: { error: 'FRED_API_KEY secret is not configured on Cloudflare Worker.' },
-    };
+async function fetchYahooQuote(symbol) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=5d&interval=1d`;
+  const resp = await fetch(url, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0',
+      Accept: 'application/json',
+    },
+  });
+  if (!resp.ok) return null;
+  const data = await resp.json();
+  const result = data && data.chart && data.chart.result && data.chart.result[0];
+  const meta = result && result.meta;
+  if (!meta || typeof meta.regularMarketPrice !== 'number' || !Number.isFinite(meta.regularMarketPrice)) {
+    return null;
   }
 
-  const cacheKey = 'https://kairos-cache.internal/intermarket/v1';
-  const cached = await getHybridCache(cacheKey);
-  if (cached) return { status: 200, body: cached };
+  const closes =
+    (result.indicators &&
+      result.indicators.quote &&
+      result.indicators.quote[0] &&
+      result.indicators.quote[0].close) ||
+    [];
+  const validCloses = closes.filter((v) => typeof v === 'number' && Number.isFinite(v));
+  const value = Number(meta.regularMarketPrice.toFixed(4));
+  let prev = null;
+  if (validCloses.length >= 2) {
+    prev = Number(validCloses[validCloses.length - 2].toFixed(4));
+  } else if (typeof meta.chartPreviousClose === 'number' && Number.isFinite(meta.chartPreviousClose)) {
+    prev = Number(meta.chartPreviousClose.toFixed(4));
+  }
+  const delta = prev !== null ? Number((value - prev).toFixed(4)) : null;
+  const date = meta.regularMarketTime
+    ? new Date(meta.regularMarketTime * 1000).toISOString().slice(0, 10)
+    : new Date().toISOString().slice(0, 10);
+
+  return { value, prev, delta, date };
+}
+
+async function handleIntermarket(env, ctx, bypassCache = false) {
+  const cacheKey = 'https://kairos-cache.internal/intermarket/v2';
+  if (!bypassCache) {
+    const cached = await getHybridCache(cacheKey);
+    if (cached) return { status: 200, body: cached };
+  }
 
   const series = {};
-  await Promise.all(
-    INTERMARKET_SERIES_IDS.map(async (seriesId) => {
-      try {
-        const fred = await fetchFredSeries(seriesId, env, ctx);
-        const valid = (fred.observations || [])
-          .filter((o) => o.value && o.value !== '.' && Number.isFinite(Number(o.value)))
-          .sort((a, b) => b.date.localeCompare(a.date));
 
-        if (valid.length > 0) {
-          const value = Number(parseFloat(valid[0].value).toFixed(4));
-          const prev = valid.length > 1 ? Number(parseFloat(valid[1].value).toFixed(4)) : null;
-          const delta = prev !== null ? Number((value - prev).toFixed(4)) : null;
-          series[seriesId] = {
-            value,
-            prev,
-            delta,
-            date: valid[0].date,
-          };
+  // 1. Fetch FRED series (if key is configured)
+  if (env && env.FRED_API_KEY) {
+    await Promise.all(
+      INTERMARKET_SERIES_IDS.map(async (seriesId) => {
+        try {
+          const fred = await fetchFredSeries(seriesId, env, ctx);
+          const valid = (fred.observations || [])
+            .filter((o) => o.value && o.value !== '.' && Number.isFinite(Number(o.value)))
+            .sort((a, b) => b.date.localeCompare(a.date));
+
+          if (valid.length > 0) {
+            const value = Number(parseFloat(valid[0].value).toFixed(4));
+            const prev = valid.length > 1 ? Number(parseFloat(valid[1].value).toFixed(4)) : null;
+            const delta = prev !== null ? Number((value - prev).toFixed(4)) : null;
+            series[seriesId] = {
+              value,
+              prev,
+              delta,
+              date: valid[0].date,
+            };
+          }
+        } catch (err) {
+          console.warn(`Intermarket fetch skipped for ${seriesId}:`, err && err.message ? err.message : err);
+        }
+      })
+    );
+  }
+
+  // 2. Overlay live intraday Yahoo Finance quotes when fresher than FRED
+  await Promise.all(
+    Object.entries(YAHOO_INTERMARKET_MAP).map(async ([seriesId, yahooSymbol]) => {
+      try {
+        const quote = await fetchYahooQuote(yahooSymbol);
+        if (!quote) return;
+        const existing = series[seriesId];
+        if (!existing || quote.date >= existing.date) {
+          series[seriesId] = quote;
         }
       } catch (err) {
-        console.warn(`Intermarket fetch skipped for ${seriesId}:`, err && err.message ? err.message : err);
+        console.warn(`Yahoo overlay skipped for ${seriesId}:`, err && err.message ? err.message : err);
       }
     })
   );
 
   if (Object.keys(series).length === 0) {
-    return { status: 502, body: { error: 'Unable to retrieve intermarket data from FRED.' } };
+    return { status: 502, body: { error: 'Unable to retrieve intermarket data from FRED or Yahoo Finance.' } };
   }
 
   const payload = {
     series,
     updatedAt: new Date().toISOString(),
   };
-  await setHybridCache(cacheKey, payload, CACHE_TTL_RATES_MS, ctx);
+  await setHybridCache(cacheKey, payload, CACHE_TTL_INTERMARKET_MS, ctx);
   return { status: 200, body: payload };
 }
 
@@ -677,7 +797,8 @@ export default {
 
     if (request.method === 'GET' && path === '/api/rates') {
       try {
-        const res = await handleRates(env, ctx);
+        const bypassCache = url.searchParams.get('refresh') === '1';
+        const res = await handleRates(env, ctx, bypassCache);
         return jsonResponse(res.body, res.status, corsHeaders);
       } catch (err) {
         return jsonResponse({ error: (err && err.message) || 'Rates proxy error' }, 502, corsHeaders);
@@ -695,7 +816,8 @@ export default {
 
     if (request.method === 'GET' && path === '/api/intermarket') {
       try {
-        const res = await handleIntermarket(env, ctx);
+        const bypassCache = url.searchParams.get('refresh') === '1';
+        const res = await handleIntermarket(env, ctx, bypassCache);
         return jsonResponse(res.body, res.status, corsHeaders);
       } catch (err) {
         return jsonResponse({ error: (err && err.message) || 'Intermarket proxy error' }, 502, corsHeaders);
