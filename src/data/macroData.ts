@@ -271,7 +271,7 @@ export const DEFAULT_CURRENCY_INDICATORS: Record<string, MacroIndicator[]> = {
     { name: "Employment Change", date: "2026-08-20", time: "21:30:00", previous: 45.0, forecast: 20.0, actual: 15.0, type: "JOBS_K", weight: "1.0" },
     { name: "Unemployment Rate", date: "2026-08-20", time: "21:30:00", previous: 0.044, forecast: 0.044, actual: 0.045, type: "UNEMP_RATE", weight: "1.0" },
     { name: "Wage Price Index (WPI)", date: "2026-08-12", time: "21:30:00", previous: 0.008, forecast: 0.008, actual: 0.009, type: "PCT_GROWTH", weight: "1.0" },
-    { name: "Household Spending MoM", date: "2026-09-02", time: "21:30:00", previous: 0.002, forecast: 0.003, actual: 0.001, type: "PCT_GROWTH", weight: "1.0" },
+    { name: "GDP QoQ", date: "2026-09-02", time: "21:30:00", previous: 0.002, forecast: 0.003, actual: 0.001, type: "PCT_GROWTH", weight: "1.0" },
     { name: "Trade Balance", date: "2026-08-06", time: "21:30:00", previous: 5.5, forecast: 5.2, actual: 5.8, type: "TRADE_BAL", weight: "1.0" },
     { name: "China Mfg PMI", date: "2026-08-01", time: "21:45:00", previous: 49.5, forecast: 49.8, actual: 50.2, type: "PMI", weight: "1.0" },
     { name: "Judo Mfg PMI", date: "2026-08-21", time: "19:00:00", previous: 47.5, forecast: 48.0, actual: 48.2, type: "PMI", weight: "0.5" },

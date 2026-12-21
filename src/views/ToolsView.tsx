@@ -1326,7 +1326,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname === "employment change" && (clean === "employment change" || clean.startsWith("employment change ("))) return i;
         if (iname === "unemployment rate" && (clean === "unemployment rate" || clean.startsWith("unemployment rate ("))) return i;
         if (iname.includes("wage price index") && !clean.includes("qoq") && (clean.includes("wage price index") || clean.includes("wpi"))) return i;
-        if (iname === "household spending mom" && !clean.includes("yoy") && !clean.includes("qoq") && clean.includes("household spending")) return i;
+        if (iname === "gdp qoq" && clean.includes("gdp") && clean.includes("qoq") && !clean.includes("yoy")) return i;
         if (iname === "trade balance" && (clean.includes("trade balance") || clean.includes("balanza comercial"))) return i;
         if (iname === "china mfg pmi" && (clean.includes("china") || clean.includes("caixin") || ctry === 'cn' || ctry === 'cnh' || ctry === 'cny') && clean.includes("manufacturing pmi") && !clean.includes("non-manufacturing") && !clean.includes("services")) return i;
         if (iname === "judo mfg pmi" && clean.includes("manufacturing pmi") && !clean.includes("services") && !clean.includes("china") && !clean.includes("caixin") && !clean.includes("final")) return i;
