@@ -277,7 +277,7 @@ export const DEFAULT_CURRENCY_INDICATORS: Record<string, MacroIndicator[]> = {
     { name: "Judo Mfg PMI", date: "2026-08-21", time: "19:00:00", previous: 47.5, forecast: 48.0, actual: 48.2, type: "PMI", weight: "0.5" },
     { name: "Judo Services PMI", date: "2026-08-21", time: "19:00:00", previous: 50.4, forecast: 50.6, actual: 50.8, type: "AUD_SERVICES", weight: "0.5" },
     { name: "NAB Business Confidence", date: "2026-08-11", time: "20:30:00", previous: 4, forecast: 5, actual: 6, type: "SURVEY_5", weight: "0.5" },
-    { name: "Westpac Consumer Sentiment", date: "2026-08-11", time: "19:30:00", previous: 82.7, forecast: 83.5, actual: 84.1, type: "CONFIDENCE", weight: "0.5" }
+    { name: "Westpac Consumer Sentiment MoM", date: "2026-08-11", time: "19:30:00", previous: -0.027, forecast: 0.000, actual: 0.067, type: "PCT_GROWTH", weight: "0.5" }
   ],
   CAD: [
     { name: "BoC Trimmed-Mean CPI YoY", date: "2026-08-18", time: "08:30:00", previous: 0.028, forecast: 0.028, actual: 0.027, type: "CPI", weight: "2.0" },
@@ -287,7 +287,7 @@ export const DEFAULT_CURRENCY_INDICATORS: Record<string, MacroIndicator[]> = {
     { name: "Retail Sales MoM", date: "2026-08-21", time: "08:30:00", previous: -0.008, forecast: 0.004, actual: 0.003, type: "PCT_GROWTH", weight: "1.0" },
     { name: "Monthly GDP MoM", date: "2026-07-31", time: "08:30:00", previous: 0.003, forecast: 0.002, actual: 0.002, type: "PCT_GROWTH", weight: "1.0" },
     { name: "Trade Balance", date: "2026-08-05", time: "08:30:00", previous: 0.6, forecast: 0.8, actual: 1.1, type: "TRADE_BAL", weight: "1.0" },
-    { name: "CFIB Business Barometer", date: "2026-08-06", time: "10:00:00", previous: 55.4, forecast: 56.0, actual: 55.9, type: "CONFIDENCE", weight: "0.5" },
+    { name: "IPPI MoM", date: "2026-08-06", time: "08:30:00", previous: 0.002, forecast: 0.003, actual: 0.004, type: "CPI", weight: "0.5" },
     { name: "S&P Mfg PMI", date: "2026-08-04", time: "09:30:00", previous: 47.8, forecast: 48.5, actual: 48.1, type: "PMI", weight: "0.5" },
     { name: "Ivey PMI", date: "2026-08-07", time: "10:00:00", previous: 57.6, forecast: 56.5, actual: 57.1, type: "PMI", weight: "0.5" }
   ],
@@ -318,7 +318,7 @@ export const DEFAULT_CURRENCY_INDICATORS: Record<string, MacroIndicator[]> = {
   CHF: [
     { name: "CPI MoM", date: "2026-08-04", time: "02:30:00", previous: -0.002, forecast: 0.001, actual: -0.001, type: "CPI", weight: "2.0" },
     { name: "Trade Balance", date: "2026-08-20", time: "02:00:00", previous: 4.1, forecast: 4.3, actual: 4.8, type: "TRADE_BAL", weight: "2.0" },
-    { name: "Procure Services PMI", date: "2026-08-05", time: "03:30:00", previous: 52.4, forecast: 53.0, actual: 52.7, type: "PMI", weight: "1.0" },
+    { name: "ZEW Expectations", date: "2026-08-05", time: "04:00:00", previous: 10.0, forecast: 12.0, actual: 11.5, type: "CONFIDENCE", weight: "0.5" },
     { name: "Procure Mfg PMI", date: "2026-08-04", time: "03:30:00", previous: 43.1, forecast: 44.5, actual: 43.9, type: "PMI", weight: "1.0" },
     { name: "KOF Economic Barometer", date: "2026-07-30", time: "03:00:00", previous: 101.0, forecast: 101.5, actual: 101.2, type: "CONFIDENCE", weight: "1.0" },
     { name: "PPI MoM", date: "2026-08-14", time: "02:30:00", previous: -0.001, forecast: 0.001, actual: 0.000, type: "CPI", weight: "1.0" },

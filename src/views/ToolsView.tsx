@@ -1358,7 +1358,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         if (iname === "retail sales mom" && !clean.includes("core") && !clean.includes("yoy") && (clean === "retail sales (mom)" || clean.startsWith("retail sales (mom)"))) return i;
         if (iname === "monthly gdp mom" && (clean.startsWith("gdp (mom)") || clean === "gdp (mom)" || clean.includes("monthly gdp"))) return i;
         if (iname === "trade balance" && (clean.includes("trade balance") || clean.includes("balanza comercial"))) return i;
-        if (iname === "cfib business barometer" && !clean.includes("wholesale") && !clean.includes("boc") && (clean.includes("business barometer") || clean.includes("cfib"))) return i;
+        if (iname === "ippi mom" && !clean.includes("yoy") && (clean.includes("ippi") || (clean.includes("ppi") && clean.includes("mom")))) return i;
         if (iname === "s&p mfg pmi" && clean.includes("manufacturing pmi") && !clean.includes("ivey") && !clean.includes("final")) return i;
         if (iname === "ivey pmi" && clean.includes("ivey pmi") && !clean.includes("n.s.a")) return i;
       }
@@ -1367,7 +1367,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       if (targetCurr === "CHF") {
         if (iname === "cpi mom" && !clean.includes("core") && !clean.includes("yoy") && (clean === "cpi (mom)" || clean.startsWith("cpi (mom)"))) return i;
         if (iname === "trade balance" && (clean.includes("trade balance") || clean.includes("balanza comercial"))) return i;
-        if (iname === "procure services pmi" && (clean.includes("services pmi") || clean.includes("procure services") || clean.includes("procure.ch services"))) return i;
+        if (iname === "zew expectations" && clean.includes("zew")) return i;
         if (iname === "procure mfg pmi" && clean.includes("manufacturing pmi")) return i;
         if (iname.includes("kof") && clean.includes("kof")) return i;
         if (iname === "ppi mom" && !clean.includes("yoy") && (clean.includes("ppi (mom)") || clean.includes("producer"))) return i;
@@ -1888,11 +1888,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         return parseFloat((num / 1000).toFixed(1));
       }
       return parseFloat(num.toFixed(1));
-    }
-
-    // Westpac Consumer Sentiment percentage release (must run before generic isExplicitPercent check)
-    if (evLower.includes('westpac') && isExplicitPercent) {
-      return parseFloat((83.5 * (1 + num / 100)).toFixed(1));
     }
 
     // Percentage types stored as decimals (CPI, GDP, Retail Sales, Card Transactions)
