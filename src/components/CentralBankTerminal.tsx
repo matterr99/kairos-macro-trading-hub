@@ -16,6 +16,10 @@ import {
   BarChart3,
   ArrowLeftRight,
   SlidersHorizontal,
+  Edit3,
+  Check,
+  X,
+  RotateCcw,
 } from 'lucide-react';
 import { CentralBankTerminalProps, CentralBankRateData } from '../types/centralBank';
 import { useCentralBankRates } from '../hooks/useCentralBankRates';
@@ -53,7 +57,13 @@ export function CentralBankTerminal({
     liveCount,
     hasLiveHistory,
     lastUpdated,
+    activeOverrides,
+    setManualRateOverride,
+    clearManualRateOverride,
   } = useCentralBankRates();
+
+  const [editingBankCode, setEditingBankCode] = useState<string | null>(null);
+  const [editingRateInput, setEditingRateInput] = useState<string>('');
 
   const [selectedBankKey, setSelectedBankKey] = useState<string>('Overview');
   const [overviewTab, setOverviewTab] = useState<OverviewChartTab>('cycles');
@@ -585,11 +595,89 @@ export function CentralBankTerminal({
                           </td>
 
                           {/* Benchmark Rate */}
-                          <td className="p-3.5 text-center text-[var(--ink)] font-semibold tabular-nums">
-                            {b.latestRate.toFixed(2)}%
-                            <span className="block text-[9px] font-normal text-[var(--ink-faint)]">
-                              {b.latestDate}
-                            </span>
+                          <td
+                            className="p-3.5 text-center text-[var(--ink)] font-semibold tabular-nums"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {editingBankCode === b.code ? (
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  const parsed = parseFloat(editingRateInput);
+                                  if (Number.isFinite(parsed)) {
+                                    setManualRateOverride(b.code, parsed);
+                                  }
+                                  setEditingBankCode(null);
+                                }}
+                                className="inline-flex items-center justify-center gap-1"
+                              >
+                                <input
+                                  type="number"
+                                  step="0.05"
+                                  autoFocus
+                                  value={editingRateInput}
+                                  onChange={(e) => setEditingRateInput(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Escape') setEditingBankCode(null);
+                                  }}
+                                  className="w-16 px-1.5 py-0.5 text-center text-xs font-mono bg-[var(--bg)] border border-[var(--accent)] rounded-[2px] text-[var(--ink)] focus:outline-none"
+                                />
+                                <button
+                                  type="submit"
+                                  title={isEs ? 'Guardar tasa manual' : 'Save manual rate'}
+                                  className="p-1 text-[#10B981] hover:bg-[#10B981]/15 rounded-[2px] cursor-pointer"
+                                >
+                                  <Check className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingBankCode(null)}
+                                  title={isEs ? 'Cancelar' : 'Cancel'}
+                                  className="p-1 text-[var(--ink-muted)] hover:bg-[var(--surface-2)] rounded-[2px] cursor-pointer"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </form>
+                            ) : (
+                              <div className="inline-flex flex-col items-center">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <span>{b.latestRate.toFixed(2)}%</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingBankCode(b.code);
+                                      setEditingRateInput(b.latestRate.toFixed(2));
+                                    }}
+                                    title={
+                                      isEs
+                                        ? 'Editar tasa manualmente (se auto-actualiza cuando BIS publique una fecha más reciente)'
+                                        : 'Override rate manually (auto-expires when BIS publishes a newer date)'
+                                    }
+                                    className="p-0.5 text-[var(--ink-faint)] hover:text-[var(--accent)] rounded-[2px] cursor-pointer transition-colors"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                  </button>
+                                  {activeOverrides[b.code] && (
+                                    <button
+                                      type="button"
+                                      onClick={() => clearManualRateOverride(b.code)}
+                                      title={isEs ? 'Restaurar tasa de BIS/FRED' : 'Reset to live BIS/FRED rate'}
+                                      className="p-0.5 text-amber-400 hover:text-amber-300 rounded-[2px] cursor-pointer transition-colors"
+                                    >
+                                      <RotateCcw className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                                <span className="inline-flex items-center gap-1 text-[9px] font-normal text-[var(--ink-faint)]">
+                                  <span>{b.latestDate}</span>
+                                  {activeOverrides[b.code] && (
+                                    <span className="text-[8px] font-mono px-1 py-px rounded-[2px] text-amber-400 bg-amber-500/10 border border-amber-500/30">
+                                      MANUAL
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            )}
                           </td>
 
                           {/* Last Move (MoM) */}

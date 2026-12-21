@@ -12,7 +12,53 @@ import { getApiBaseUrl } from '../utils/cloudSync';
 
 export const RENDER_PROXY_BASE = 'https://central-bank-tool.onrender.com';
 export const CB_LIVE_RATES_CACHE_KEY = 'kairos_cb_live_rates_cache_v1';
+export const CB_RATE_OVERRIDES_KEY = 'kairos_cb_implied_overrides_v1';
 const REQUEST_TIMEOUT_MS = 25000;
+
+export interface ManualRateOverride {
+  rate: number;
+  setAt: string; // YYYY-MM-DD
+}
+
+function loadManualOverrides(): Record<string, ManualRateOverride> {
+  try {
+    const raw = localStorage.getItem(CB_RATE_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const clean: Record<string, ManualRateOverride> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (
+        v &&
+        typeof v === 'object' &&
+        typeof (v as ManualRateOverride).rate === 'number' &&
+        Number.isFinite((v as ManualRateOverride).rate) &&
+        typeof (v as ManualRateOverride).setAt === 'string' &&
+        (v as ManualRateOverride).setAt.length >= 10
+      ) {
+        clean[k] = {
+          rate: Number((v as ManualRateOverride).rate.toFixed(4)),
+          setAt: (v as ManualRateOverride).setAt.slice(0, 10),
+        };
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function saveManualOverrides(next: Record<string, ManualRateOverride>): void {
+  try {
+    if (Object.keys(next).length === 0) {
+      localStorage.removeItem(CB_RATE_OVERRIDES_KEY);
+    } else {
+      localStorage.setItem(CB_RATE_OVERRIDES_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 interface RemoteBankHistoryItem {
   date: string;
@@ -55,6 +101,9 @@ interface UseCentralBankRatesResult {
   liveCount: number;
   hasLiveHistory: boolean;
   lastUpdated: Date | null;
+  activeOverrides: Record<string, ManualRateOverride>;
+  setManualRateOverride: (bankCode: string, rate: number) => void;
+  clearManualRateOverride: (bankCode: string) => void;
 }
 
 async function fetchJsonWithTimeout<T>(url: string, parentSignal?: AbortSignal): Promise<T> {
@@ -149,10 +198,36 @@ async function fetchFredSeries(
 
 export function useCentralBankRates(): UseCentralBankRatesResult {
   const [rawMap, setRawMap] = useState<Record<string, RawLiveBankState>>({});
+  const [overrides, setOverrides] = useState<Record<string, ManualRateOverride>>(() =>
+    loadManualOverrides()
+  );
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isError, setIsError] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+
+  const setManualRateOverride = useCallback((bankCode: string, rate: number) => {
+    if (!Number.isFinite(rate)) return;
+    const today = new Date().toISOString().slice(0, 10);
+    setOverrides((prev) => {
+      const next = {
+        ...prev,
+        [bankCode]: { rate: Number(rate.toFixed(4)), setAt: today },
+      };
+      saveManualOverrides(next);
+      return next;
+    });
+  }, []);
+
+  const clearManualRateOverride = useCallback((bankCode: string) => {
+    setOverrides((prev) => {
+      if (!prev[bankCode]) return prev;
+      const next = { ...prev };
+      delete next[bankCode];
+      saveManualOverrides(next);
+      return next;
+    });
+  }, []);
 
   const syncFromProxy = useCallback(async (signal?: AbortSignal) => {
     setIsLoading(true);
@@ -291,16 +366,44 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
     await syncFromProxy();
   }, [syncFromProxy]);
 
+  const activeOverrides = useMemo(() => {
+    const active: Record<string, ManualRateOverride> = {};
+    for (const [bankCode, ov] of Object.entries(overrides)) {
+      const live = rawMap[bankCode];
+      if (!live || live.latestDate < ov.setAt) {
+        active[bankCode] = ov;
+      }
+    }
+    return active;
+  }, [overrides, rawMap]);
+
   const data = useMemo(() => {
     const result: Record<string, CentralBankRateData> = {};
     const referenceMs = Date.now();
 
     for (const config of G10_CENTRAL_BANK_CONFIGS) {
       const live = rawMap[config.code];
-      const latestRate = live ? live.latestRate : config.fallbackRate;
-      const previousRate = live ? live.previousRate : config.fallbackPreviousRate;
-      const latestDate = live ? live.latestDate : '2026-11';
-      const previousDate = live ? live.previousDate : '2026-10';
+      const activeOv = activeOverrides[config.code];
+      const latestRate = activeOv
+        ? activeOv.rate
+        : live
+        ? live.latestRate
+        : config.fallbackRate;
+      const previousRate = activeOv
+        ? live
+          ? live.latestRate
+          : config.fallbackRate
+        : live
+        ? live.previousRate
+        : config.fallbackPreviousRate;
+      const latestDate = activeOv ? activeOv.setAt : live ? live.latestDate : '2026-11';
+      const previousDate = activeOv
+        ? live
+          ? live.latestDate
+          : '2026-11'
+        : live
+        ? live.previousDate
+        : '2026-10';
 
       const { history, hasLiveHistory } = normalizeBankHistory({
         remoteHistory: live?.history,
@@ -348,7 +451,7 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
     }
 
     return result;
-  }, [rawMap]);
+  }, [rawMap, activeOverrides]);
 
   const liveCount = useMemo(
     () => Object.values(data).filter((b) => b.isLive).length,
@@ -370,5 +473,8 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
     liveCount,
     hasLiveHistory,
     lastUpdated,
+    activeOverrides,
+    setManualRateOverride,
+    clearManualRateOverride,
   };
 }
