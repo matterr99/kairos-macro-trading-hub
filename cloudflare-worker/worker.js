@@ -90,6 +90,7 @@ const YAHOO_INTERMARKET_MAP = {
   DGS10: '^TNX',
   VIXCLS: '^VIX',
   DCOILWTICO: 'CL=F',
+  DTWEXBGS: 'DX-Y.NYB',
 };
 
 // Per-isolate memory cache + safe Cache API fallback
@@ -524,6 +525,44 @@ async function fetchYahooQuote(symbol) {
   return { value, prev, delta, date };
 }
 
+async function fetchCnbcUs2yQuote() {
+  const url = 'https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=US2Y&output=json';
+  const resp = await fetch(url, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0',
+      Accept: 'application/json',
+    },
+  });
+  if (!resp.ok) return null;
+  const data = await resp.json();
+  const q =
+    data &&
+    data.FormattedQuoteResult &&
+    Array.isArray(data.FormattedQuoteResult.FormattedQuote) &&
+    data.FormattedQuoteResult.FormattedQuote[0];
+  if (!q || !q.last) return null;
+
+  const parsePct = (raw) => {
+    const n = parseFloat(String(raw || '').replace(/[^0-9.\-+]/g, ''));
+    return Number.isFinite(n) ? n : null;
+  };
+  const value = parsePct(q.last);
+  if (value === null) return null;
+  const prev = parsePct(q.previous_day_closing);
+  const delta = prev !== null ? Number((value - prev).toFixed(4)) : parsePct(q.change);
+  const date =
+    typeof q.last_time === 'string' && q.last_time.length >= 10
+      ? q.last_time.slice(0, 10)
+      : new Date().toISOString().slice(0, 10);
+
+  return {
+    value: Number(value.toFixed(4)),
+    prev: prev !== null ? Number(prev.toFixed(4)) : null,
+    delta: delta !== null ? Number(delta.toFixed(4)) : null,
+    date,
+  };
+}
+
 async function handleIntermarket(env, ctx, bypassCache = false) {
   const cacheKey = 'https://kairos-cache.internal/intermarket/v2';
   if (!bypassCache) {
@@ -561,9 +600,9 @@ async function handleIntermarket(env, ctx, bypassCache = false) {
     );
   }
 
-  // 2. Overlay live intraday Yahoo Finance quotes when fresher than FRED
-  await Promise.all(
-    Object.entries(YAHOO_INTERMARKET_MAP).map(async ([seriesId, yahooSymbol]) => {
+  // 2. Overlay live intraday Yahoo Finance quotes + CNBC US2Y when fresher than FRED
+  await Promise.all([
+    ...Object.entries(YAHOO_INTERMARKET_MAP).map(async ([seriesId, yahooSymbol]) => {
       try {
         const quote = await fetchYahooQuote(yahooSymbol);
         if (!quote) return;
@@ -574,8 +613,42 @@ async function handleIntermarket(env, ctx, bypassCache = false) {
       } catch (err) {
         console.warn(`Yahoo overlay skipped for ${seriesId}:`, err && err.message ? err.message : err);
       }
-    })
-  );
+    }),
+    (async () => {
+      try {
+        const us2y = await fetchCnbcUs2yQuote();
+        if (!us2y) return;
+        const existing = series.DGS2;
+        if (!existing || us2y.date >= existing.date) {
+          series.DGS2 = us2y;
+        }
+      } catch (err) {
+        console.warn('CNBC US2Y overlay skipped:', err && err.message ? err.message : err);
+      }
+    })(),
+  ]);
+
+  // 3. Recompute live 10Y-2Y spread whenever DGS10 and DGS2 are fresher than FRED T10Y2Y
+  if (series.DGS10 && series.DGS2) {
+    const spreadDate = series.DGS10.date >= series.DGS2.date ? series.DGS10.date : series.DGS2.date;
+    const existingSpread = series.T10Y2Y;
+    if (!existingSpread || spreadDate >= existingSpread.date) {
+      const value = Number((series.DGS10.value - series.DGS2.value).toFixed(4));
+      const prev =
+        series.DGS10.prev !== null && series.DGS2.prev !== null
+          ? Number((series.DGS10.prev - series.DGS2.prev).toFixed(4))
+          : existingSpread && existingSpread.prev !== undefined
+          ? existingSpread.prev
+          : null;
+      const delta = prev !== null ? Number((value - prev).toFixed(4)) : null;
+      series.T10Y2Y = {
+        value,
+        prev,
+        delta,
+        date: spreadDate,
+      };
+    }
+  }
 
   if (Object.keys(series).length === 0) {
     return { status: 502, body: { error: 'Unable to retrieve intermarket data from FRED or Yahoo Finance.' } };

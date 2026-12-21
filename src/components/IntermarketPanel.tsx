@@ -67,12 +67,12 @@ const INTERMARKET_CARDS: CardMeta[] = [
   },
   {
     id: 'DTWEXBGS',
-    label: 'Broad USD Trade-Weighted Index',
-    labelEs: 'Índice Amplio USD (Ponderado)',
+    label: 'US Dollar Index (DXY)',
+    labelEs: 'Índice Dólar USD (DXY)',
     unit: '',
     decimals: 2,
-    fxLink: 'Tracks broad USD strength across major trade partners to confirm the DXY trend.',
-    fxLinkEs: 'Mide la fuerza del USD frente a socios comerciales clave para confirmar la tendencia del DXY.',
+    fxLink: 'Tracks live USD strength against major G10 currencies to confirm the macro USD trend.',
+    fxLinkEs: 'Mide la fuerza del USD en tiempo real frente a divisas G10 para confirmar la tendencia del dólar.',
   },
 ];
 
