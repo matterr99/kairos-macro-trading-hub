@@ -197,6 +197,14 @@ function normalizeTimeToken(rawTime: string, currentTimeMins: number | null): st
   return t;
 }
 
+function getLocalIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function assignValueTokens(
   tokens: string[],
   eventDateIso: string,
@@ -207,22 +215,15 @@ function assignValueTokens(
     return { actual: tokens[0], forecast: tokens[1], previous: tokens[2] };
   }
   if (tokens.length === 2) {
-    const todayIso = new Date().toISOString().slice(0, 10);
-    let isPast = true;
+    const localTodayIso = getLocalIsoDate();
+    let isPast = false;
     if (/^\d{4}-\d{2}-\d{2}$/.test(eventDateIso)) {
-      if (eventDateIso < todayIso) {
+      if (eventDateIso < localTodayIso) {
         isPast = true;
-      } else if (eventDateIso > todayIso) {
-        isPast = false;
-      } else if (currentTimeMins !== null) {
+      } else if (eventDateIso === localTodayIso && currentTimeMins !== null) {
         const hm = timeStr.match(/^(\d{1,2}):(\d{2})$/);
         isPast = hm ? parseInt(hm[1], 10) * 60 + parseInt(hm[2], 10) <= currentTimeMins : false;
-      } else {
-        isPast = false;
       }
-    } else if (currentTimeMins !== null) {
-      const hm = timeStr.match(/^(\d{1,2}):(\d{2})$/);
-      isPast = hm ? parseInt(hm[1], 10) * 60 + parseInt(hm[2], 10) <= currentTimeMins : true;
     }
 
     if (isPast) {
@@ -251,7 +252,7 @@ export function parseRawInvestingPaste(rawText: string): string[][] {
     .filter(Boolean);
 
   const rows: string[][] = [HEADERS];
-  let currentDate = new Date().toISOString().slice(0, 10);
+  let currentDate = getLocalIsoDate();
   let currentTimeMins: number | null = null;
 
   // Detect Current Time banner: e.g. "Current Time: 14:25 (GMT-4:00)"
@@ -319,13 +320,28 @@ export function parseRawInvestingPaste(rawText: string): string[][] {
       }
     }
 
-    // FORMAT B1: Tab-separated single-line browser table copy ("08:30\tUSD\t...\tEvent\tActual\tForecast\tPrevious")
-    // Preserves empty cells (e.g. blank Forecast `\t\t`) without guessing from time-of-day.
+    // FORMAT B1: Tab-separated single-line browser/Excel table copy
+    // Supports both Time-first ("08:30\tUSD\t...\tEvent\tActual\tForecast\tPrevious")
+    // and Date-first ("2026-08-07\t08:30\tUSD\tEvent\tActual\tForecast\tPrevious").
     if (line.includes('\t')) {
       const cols = line.split('\t').map((c) => stripMarkdownLink(c).trim());
+      let timeColIdx = -1;
       if (cols.length >= 4 && isStandaloneTimeLine(cols[0])) {
-        const timeStr = normalizeTimeToken(cols[0], currentTimeMins);
-        const curIdx = cols.findIndex((c, idx) => idx >= 1 && idx <= 2 && KNOWN_CUR_CODES.has(c.toUpperCase()));
+        timeColIdx = 0;
+      } else if (
+        cols.length >= 5 &&
+        (/^\d{4}-\d{2}-\d{2}$/.test(cols[0]) || /^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}$/.test(cols[0])) &&
+        isStandaloneTimeLine(cols[1])
+      ) {
+        currentDate = parseCalendarDateHeaderToIso(cols[0]);
+        timeColIdx = 1;
+      }
+
+      if (timeColIdx !== -1) {
+        const timeStr = normalizeTimeToken(cols[timeColIdx], currentTimeMins);
+        const curIdx = cols.findIndex(
+          (c, idx) => idx >= timeColIdx + 1 && idx <= timeColIdx + 2 && KNOWN_CUR_CODES.has(c.toUpperCase())
+        );
         if (curIdx !== -1) {
           const rawCcy = cols[curIdx].toUpperCase();
           // Find the event name cell (first non-empty non-numeric cell after currency, skipping blank/star Imp. cell)
@@ -341,6 +357,14 @@ export function parseRawInvestingPaste(rawText: string): string[][] {
           if (eventIdx !== -1) {
             const eventName = cols[eventIdx].replace(/\s+/g, ' ').trim();
             const valCols = cols.slice(eventIdx + 1);
+            // Strip trailing empty cells from copy artifacts
+            while (valCols.length > 3 && !valCols[valCols.length - 1]) {
+              valCols.pop();
+            }
+            // Strip leading blank/icon cells (e.g. Revised icon column between Event and Actual) when >3 cells remain
+            while (valCols.length > 3 && !isNumericValueLine(valCols[0])) {
+              valCols.shift();
+            }
             if (eventName && !/^holiday$/i.test(eventName)) {
               let actual = '';
               let forecast = '';
