@@ -2,7 +2,7 @@ export type Language = 'en' | 'es';
 
 export type Theme = 'dark' | 'light';
 
-export type NavigationTab = 'console' | 'research' | 'academy' | 'tools';
+export type NavigationTab = 'console' | 'research' | 'tools';
 
 export type ToolSubTab =
   | 'all'

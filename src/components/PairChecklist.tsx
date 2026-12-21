@@ -624,11 +624,11 @@ export function PairChecklist({
         <div className="macro-card p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 min-w-0">
             {/* Risk Regime Override */}
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto min-w-0">
               <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)] shrink-0">
                 {isEs ? 'Riesgo (P4):' : 'Risk (P4):'}
               </span>
-              <div className="inline-flex flex-wrap rounded border border-[var(--line)] overflow-hidden max-w-full">
+              <div className="grid grid-cols-2 sm:inline-flex rounded border border-[var(--line)] overflow-hidden w-full sm:w-auto">
                 {(
                   [
                     { id: 'auto', label: `Auto (${formatRiskLabel(autoIm.autoRiskRegime)})` },
@@ -656,11 +656,11 @@ export function PairChecklist({
             </div>
 
             {/* Oil (WTI) 3-State Override */}
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto min-w-0">
               <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)] shrink-0">
                 {isEs ? 'Crudo (WTI):' : 'Oil (WTI):'}
               </span>
-              <div className="inline-flex flex-wrap rounded border border-[var(--line)] overflow-hidden max-w-full">
+              <div className="grid grid-cols-2 sm:inline-flex rounded border border-[var(--line)] overflow-hidden w-full sm:w-auto">
                 {(
                   [
                     {
@@ -707,11 +707,11 @@ export function PairChecklist({
             </label>
 
             {/* Calendar Scope */}
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto min-w-0">
               <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)] shrink-0">
                 {isEs ? 'Calendario:' : 'Calendar:'}
               </span>
-              <div className="inline-flex flex-wrap rounded border border-[var(--line)] overflow-hidden max-w-full">
+              <div className="grid grid-cols-3 sm:inline-flex rounded border border-[var(--line)] overflow-hidden w-full sm:w-auto">
                 {(
                   [
                     { id: 'both', label: isEs ? 'Ambas' : 'Both' },

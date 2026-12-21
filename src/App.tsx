@@ -10,7 +10,6 @@ import { Footer } from './components/Footer';
 import { TickerTape } from './components/TickerTape';
 import { ConsoleView } from './views/ConsoleView';
 import { ResearchView } from './views/ResearchView';
-import { AcademyView } from './views/AcademyView';
 import { ArticleReaderModal } from './views/ArticleReaderModal';
 import { CloudSyncModal } from './components/CloudSyncModal';
 import { useCloudSync } from './hooks/useCloudSync';
@@ -144,8 +143,6 @@ export default function App() {
             language={language}
           />
         )}
-
-        {currentTab === 'academy' && <AcademyView language={language} onSelectTab={handleTabChange} />}
 
         {currentTab === 'tools' && (
           <Suspense

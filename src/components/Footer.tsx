@@ -121,14 +121,6 @@ export function Footer({ onSelectTab, language = 'en', theme = 'dark' }: FooterP
               </li>
               <li>
                 <button
-                  onClick={() => { onSelectTab('academy'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                  className={linkClass}
-                >
-                  {language === 'es' ? 'Academia Macro' : 'Macro Academy'}
-                </button>
-              </li>
-              <li>
-                <button
                   onClick={() => { onSelectTab('tools', 'central-banks'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   className={linkClass}
                 >

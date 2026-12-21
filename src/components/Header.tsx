@@ -194,8 +194,7 @@ export function Header({
   const navItems: { id: NavigationTab; label: string; subTab?: ToolSubTab }[] = [
     { id: 'console', label: t.nav.console },
     { id: 'tools', label: t.nav.tools },
-    { id: 'research', label: t.nav.research },
-    { id: 'academy', label: t.nav.academy }
+    { id: 'research', label: t.nav.research }
   ];
 
   const dividerClass = isLight ? 'divide-slate-900/15' : 'divide-white/[0.08]';

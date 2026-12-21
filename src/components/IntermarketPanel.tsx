@@ -207,8 +207,8 @@ export function IntermarketPanel({ language = 'en', onReturnToHub }: Intermarket
         )}
 
         {/* Automated Risk Regime Banner */}
-        <div className="macro-panel p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1.5">
+        <div className="macro-panel p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 min-w-0">
+          <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-[var(--accent)]" />
               <span className="text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
@@ -234,7 +234,7 @@ export function IntermarketPanel({ language = 'en', onReturnToHub }: Intermarket
           </div>
 
           {updatedStamp && (
-            <div className="inline-flex items-center gap-1.5 text-[10px] text-[var(--ink-muted)] shrink-0 tabular-nums">
+            <div className="inline-flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--ink-muted)] shrink-0 tabular-nums">
               <Clock className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
               <span>{isEs ? 'Última Actualización:' : 'Last Data Update:'}</span>
               <span className="font-semibold text-[var(--ink)]">{updatedStamp}</span>
