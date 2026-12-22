@@ -24,6 +24,7 @@ import {
   CurrencyCalendarSummary,
   readCurrencyCalendarEvents,
 } from '../utils/calendarToQuantDesk';
+import { getActiveTradingSession, TradingSessionStatus } from '../utils/tradingSession';
 import {
   CANONICAL_G8_PAIRS,
   DEFAULT_MANUAL_ENTRY,
@@ -233,6 +234,16 @@ export function PairChecklist({
   const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
   const [focusSsiDraft, setFocusSsiDraft] = useState<string>('');
   const [focusSsiEditing, setFocusSsiEditing] = useState<boolean>(false);
+  const [sessionStatus, setSessionStatus] = useState<TradingSessionStatus>(() =>
+    getActiveTradingSession()
+  );
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setSessionStatus(getActiveTradingSession());
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     savePairChecklistState(state);
@@ -738,17 +749,32 @@ export function PairChecklist({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleRefreshAll}
-            disabled={cbLoading || imLoading}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-mono uppercase tracking-wider border border-[var(--line)] rounded bg-[var(--surface)] hover:bg-[var(--surface-2)] text-[var(--ink)] transition-colors cursor-pointer disabled:opacity-50 shrink-0"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${cbLoading || imLoading ? 'animate-spin' : ''}`}
-            />
-            {isEs ? 'Sincronizar Datos' : 'Sync Live Data'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+            <span
+              title={isEs ? sessionStatus.detailEs : sessionStatus.detailEn}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[10px] font-mono font-bold uppercase tracking-wider rounded border ${
+                sessionStatus.tone === 'optimal'
+                  ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300'
+                  : sessionStatus.tone === 'caution'
+                  ? 'border-amber-500/50 bg-amber-500/10 text-amber-300'
+                  : 'border-rose-500/50 bg-rose-500/10 text-rose-300'
+              }`}
+            >
+              <span>{isEs ? sessionStatus.labelEs : sessionStatus.labelEn}</span>
+              <span className="opacity-75">· {sessionStatus.nyTime}</span>
+            </span>
+            <button
+              type="button"
+              onClick={handleRefreshAll}
+              disabled={cbLoading || imLoading}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-mono uppercase tracking-wider border border-[var(--line)] rounded bg-[var(--surface)] hover:bg-[var(--surface-2)] text-[var(--ink)] transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${cbLoading || imLoading ? 'animate-spin' : ''}`}
+              />
+              {isEs ? 'Sincronizar Datos' : 'Sync Live Data'}
+            </button>
+          </div>
         </div>
 
         {handoffNotice && (
@@ -843,12 +869,42 @@ export function PairChecklist({
                   {activePair.quoteCalScore >= 0 ? '+' : ''}
                   {activePair.quoteCalScore}
                 </div>
-                <div className="text-[11px] text-[var(--ink-muted)] font-mono">
-                  {isEs ? 'Neto:' : 'Net:'}{' '}
-                  {activePair.netCalWeight >= 0 ? '+' : ''}
-                  {activePair.netCalWeight} · {activePair.activeEventsCount}{' '}
-                  {isEs ? 'ev.' : 'ev.'}
+                <div className="text-[11px] text-[var(--ink-muted)] font-mono flex flex-wrap items-center gap-1.5">
+                  <span>
+                    {isEs ? 'Neto:' : 'Net:'}{' '}
+                    {activePair.netCalWeight >= 0 ? '+' : ''}
+                    {activePair.netCalWeight} · {activePair.activeEventsCount}{' '}
+                    {isEs ? 'ev.' : 'ev.'}
+                  </span>
+                  {activePair.p1Freshness === 'prior_only' && (
+                    <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded border border-amber-500/50 bg-amber-500/15 text-amber-300">
+                      {isEs ? 'SOLO PREVIO' : 'PRIOR ONLY'}
+                    </span>
+                  )}
+                  {activePair.p1Freshness === 'fresh_confirmed' && (
+                    <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded border border-emerald-500/50 bg-emerald-500/15 text-emerald-300">
+                      {isEs ? 'CONFIRMADO' : 'CONFIRMED'}
+                    </span>
+                  )}
+                  {activePair.p1Freshness === 'fresh_conflict' && (
+                    <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded border border-rose-500/50 bg-rose-500/15 text-rose-300">
+                      {isEs ? 'GIRO' : 'FLIP'}
+                    </span>
+                  )}
+                  {activePair.p1Freshness === 'fresh_only' && (
+                    <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded border border-sky-500/50 bg-sky-500/15 text-sky-300">
+                      {isEs ? 'NUEVO' : 'FRESH'}
+                    </span>
+                  )}
                 </div>
+                {(activePair.netPrevWeight !== 0 || activePair.netCurrWeight !== 0) && (
+                  <div className="text-[10px] font-mono text-[var(--ink-faint)]">
+                    {isEs ? 'Ant:' : 'Prev:'} {activePair.netPrevWeight >= 0 ? '+' : ''}
+                    {activePair.netPrevWeight} · {isEs ? 'Act:' : 'Curr:'}{' '}
+                    {activePair.netCurrWeight >= 0 ? '+' : ''}
+                    {activePair.netCurrWeight}
+                  </div>
+                )}
               </div>
 
               {/* P2: Retail SSI (Manual) */}
@@ -1328,6 +1384,22 @@ export function PairChecklist({
                             {ctx.netCalWeight >= 0 ? '+' : ''}
                             {ctx.netCalWeight}
                           </span>
+                          {ctx.p1Freshness === 'prior_only' && (
+                            <span
+                              title={isEs ? 'Solo eventos de semana previa' : 'Prior-week events only'}
+                              className="px-1 py-0.5 text-[8px] font-bold uppercase rounded border border-amber-500/50 bg-amber-500/15 text-amber-300"
+                            >
+                              {isEs ? 'PREV' : 'PREV'}
+                            </span>
+                          )}
+                          {ctx.p1Freshness === 'fresh_conflict' && (
+                            <span
+                              title={isEs ? 'Semana actual contradice sesgo previo' : 'Current week opposes prior bias'}
+                              className="px-1 py-0.5 text-[8px] font-bold uppercase rounded border border-rose-500/50 bg-rose-500/15 text-rose-300"
+                            >
+                              {isEs ? 'GIRO' : 'FLIP'}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">

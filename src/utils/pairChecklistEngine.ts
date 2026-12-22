@@ -56,6 +56,7 @@ export type OilRegime = 'bullish' | 'neutral' | 'bearish';
 export type OilOverride = 'auto' | OilRegime;
 export type OilCrashOverride = 'auto' | 'yes' | 'no';
 export type PairVerdict = 'a_plus' | 'standard' | 'watch' | 'vetoed' | 'skip';
+export type P1Freshness = 'fresh_confirmed' | 'fresh_only' | 'fresh_conflict' | 'prior_only' | 'none';
 
 export interface PairManualEntry {
   ssiLongPct: number | null;
@@ -281,7 +282,14 @@ export interface EvaluatedPairContext {
   // P1 Calendar
   baseCalScore: number;
   quoteCalScore: number;
+  basePrevScore: number;
+  baseCurrScore: number;
+  quotePrevScore: number;
+  quoteCurrScore: number;
   netCalWeight: number;
+  netPrevWeight: number;
+  netCurrWeight: number;
+  p1Freshness: P1Freshness;
   activeEventsCount: number;
   hasMajorCatalyst: boolean;
   p1Direction: TradeDirection;
@@ -358,11 +366,34 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
   const quoteCal = calendarByCurrency[quote];
   const baseCalScore = baseCal?.totalScore ?? 0;
   const quoteCalScore = quoteCal?.totalScore ?? 0;
+  const basePrevScore = baseCal?.prevScore ?? 0;
+  const baseCurrScore = baseCal?.currScore ?? 0;
+  const quotePrevScore = quoteCal?.prevScore ?? 0;
+  const quoteCurrScore = quoteCal?.currScore ?? 0;
   const netCalWeight = baseCalScore - quoteCalScore;
+  const netPrevWeight = basePrevScore - quotePrevScore;
+  const netCurrWeight = baseCurrScore - quoteCurrScore;
   const baseEvents = baseCal?.events ?? [];
   const quoteEvents = quoteCal?.events ?? [];
-  const activeEventsCount = baseEvents.length + quoteEvents.length;
-  const hasMajorCatalyst = [...baseEvents, ...quoteEvents].some(
+  const allPairEvents = [...baseEvents, ...quoteEvents];
+  const activeEventsCount = allPairEvents.length;
+  const hasCurrentWeekEvents = allPairEvents.some((ev) => ev.week === 'current');
+  const hasPrevWeekEvents = allPairEvents.some((ev) => ev.week === 'previous');
+  const p1Freshness: P1Freshness =
+    activeEventsCount === 0
+      ? 'none'
+      : !hasCurrentWeekEvents && hasPrevWeekEvents
+      ? 'prior_only'
+      : !hasPrevWeekEvents && hasCurrentWeekEvents
+      ? 'fresh_only'
+      : netPrevWeight !== 0 &&
+        netCurrWeight !== 0 &&
+        Math.sign(netPrevWeight) !== Math.sign(netCurrWeight)
+      ? 'fresh_conflict'
+      : netCurrWeight === 0 && netPrevWeight !== 0
+      ? 'prior_only'
+      : 'fresh_confirmed';
+  const hasMajorCatalyst = allPairEvents.some(
     (ev) =>
       (ev.bias === 'very_bullish' || ev.bias === 'very_bearish') &&
       MAJOR_EVENT_TYPES.has(ev.type)
@@ -538,6 +569,26 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
   }
 
   // Non-blocking Guardrails
+  if (p1Freshness === 'prior_only') {
+    guardrails.push(
+      isEs
+        ? 'Solo Sesgo Previo (P1): Sin catalizadores nuevos esta semana — válido en Semanas Escasas; verifica squawks en vivo (Financial Juice) y aparca antes de noticias de alto impacto.'
+        : 'Prior Bias Only (P1): 100% Prior Week events with no fresh catalysts yet — valid in Scarcity Weeks; verify live squawks (Financial Juice) and park before upcoming high-impact releases.'
+    );
+  } else if (p1Freshness === 'fresh_conflict') {
+    guardrails.push(
+      isEs
+        ? 'Cambio de Sesgo (P1): Los datos de esta semana contradicen el Sesgo Previo — en Semanas Abundantes el dato duro actual prevalece.'
+        : 'Direction Shift (P1): This week’s net calendar data opposes Prior Week bias — in Abundance Weeks fresh hard data overrides prior bias.'
+    );
+  }
+  if (effectiveRiskRegime === 'risk_on' && sellingCcy === 'NZD') {
+    guardrails.push(
+      isEs
+        ? 'Precaución Risk-On NZD: Vender NZD (divisa commodity) contra un entorno Risk-On / materias primas al alza añade riesgo de ruptura alcista.'
+        : 'NZD Risk-On Caution: Shorting commodity currency NZD into a Risk-On / rising-commodities regime carries elevated upside breakout risk.'
+    );
+  }
   if (base === 'CHF' || quote === 'CHF') {
     guardrails.push(
       isEs
@@ -595,7 +646,14 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
     manual,
     baseCalScore,
     quoteCalScore,
+    basePrevScore,
+    baseCurrScore,
+    quotePrevScore,
+    quoteCurrScore,
     netCalWeight,
+    netPrevWeight,
+    netCurrWeight,
+    p1Freshness,
     activeEventsCount,
     hasMajorCatalyst,
     p1Direction,

@@ -14,6 +14,7 @@ import {
   getCefTierLabel,
   classifyCefDataTier,
 } from '../utils/cefEventEngine';
+import { getActiveTradingSession, TradingSessionStatus } from '../utils/tradingSession';
 
 interface MacroEvent {
   time: string;
@@ -593,6 +594,16 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
   const [isSyncingCalendar, setIsSyncingCalendar] = useState<boolean>(false);
   const [isPasteModalOpen, setIsPasteModalOpen] = useState<boolean>(false);
   const [rawPasteText, setRawPasteText] = useState<string>('');
+  const [sessionStatus, setSessionStatus] = useState<TradingSessionStatus>(() =>
+    getActiveTradingSession()
+  );
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setSessionStatus(getActiveTradingSession());
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
     const id = Date.now();
@@ -2152,6 +2163,37 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
                         classes: 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--line-strong)]'
                       };
 
+                const strongCurrNet = strongData.currList.reduce((acc, item) => acc + item.score, 0);
+                const weakCurrNet = weakData.currList.reduce((acc, item) => acc + item.score, 0);
+                const hasCurrEvents = strongData.currList.length > 0 || weakData.currList.length > 0;
+                const hasPriorConflict =
+                  (strongData.prevTotal !== 0 && strongCurrNet !== 0 && Math.sign(strongData.prevTotal) !== Math.sign(strongCurrNet)) ||
+                  (weakData.prevTotal !== 0 && weakCurrNet !== 0 && Math.sign(weakData.prevTotal) !== Math.sign(weakCurrNet));
+
+                const freshnessBadge = !hasCurrEvents
+                  ? {
+                      label: isEs ? 'SOLO SESGO PREVIO' : 'PRIOR BIAS ONLY',
+                      title: isEs
+                        ? 'Sin catalizadores puntuados esta semana — válido en Semanas Escasas; verifica squawks en vivo y noticias próximas.'
+                        : 'No fresh catalysts scored this week — valid in Scarcity Weeks; check live squawks & upcoming high-impact events.',
+                      classes: 'bg-amber-950/80 text-amber-300 border-amber-500/50',
+                    }
+                  : hasPriorConflict
+                  ? {
+                      label: isEs ? 'CAMBIO DE SESGO' : 'DIRECTION SHIFT',
+                      title: isEs
+                        ? 'Los eventos de esta semana contradicen el sesgo de la semana previa.'
+                        : 'This week’s scored events oppose the prior week’s bias.',
+                      classes: 'bg-rose-950/80 text-rose-300 border-rose-500/50',
+                    }
+                  : {
+                      label: isEs ? 'CONFIRMADO ESTA SEM.' : 'CONFIRMED THIS WEEK',
+                      title: isEs
+                        ? 'Catalizadores de esta semana confirman la dirección del par.'
+                        : 'Current-week catalysts confirm the pair direction.',
+                      classes: 'bg-emerald-950/80 text-emerald-300 border-emerald-500/50',
+                    };
+
                 return (
                   <div key={d.pair} className="macro-card p-4 sm:p-5 space-y-3 flex flex-col justify-start h-full">
                     <div className="flex items-center justify-between border-b border-[var(--line)] pb-3 gap-2">
@@ -2163,6 +2205,12 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
                           <span className="font-black text-[var(--accent)] text-lg font-mono tracking-tight">{d.pair}</span>
                           <span className={`text-[9px] font-bold px-1.5 py-0.5 border uppercase tracking-wider ${tierBadge.classes}`}>
                             {tierBadge.label}
+                          </span>
+                          <span
+                            title={freshnessBadge.title}
+                            className={`text-[9px] font-mono font-bold px-1.5 py-0.5 border uppercase tracking-wider ${freshnessBadge.classes}`}
+                          >
+                            {freshnessBadge.label}
                           </span>
                         </div>
                       </div>
@@ -2339,8 +2387,20 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
               </p>
             </div>
 
-            {/* Score scale legend */}
+            {/* Score scale legend + live session badge */}
             <div className="flex items-center gap-1.5 text-[9px] font-mono flex-wrap">
+              <span
+                title={isEs ? sessionStatus.detailEs : sessionStatus.detailEn}
+                className={`px-2 py-0.5 border font-bold uppercase tracking-wider ${
+                  sessionStatus.tone === 'optimal'
+                    ? 'bg-emerald-950/70 text-emerald-300 border-emerald-500/50'
+                    : sessionStatus.tone === 'caution'
+                    ? 'bg-amber-950/70 text-amber-300 border-amber-500/50'
+                    : 'bg-rose-950/70 text-rose-300 border-rose-500/50'
+                }`}
+              >
+                {isEs ? sessionStatus.labelEs : sessionStatus.labelEn} · {sessionStatus.nyTime}
+              </span>
               <span className="px-2 py-0.5 bg-emerald-950/80 text-emerald-300 border border-emerald-500/50 font-bold">{isEs ? '+4 a +10' : '+4 to +10'}</span>
               <span className="px-2 py-0.5 bg-yellow-950/70 text-yellow-300 border border-yellow-500/50 font-bold">{isEs ? '+1 a +3' : '+1 to +3'}</span>
               <span className="px-2 py-0.5 bg-[var(--surface-2)] text-[var(--ink)] border border-[var(--line-strong)] font-bold">0</span>
@@ -2406,6 +2466,35 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
                                 className="text-[8px] font-mono font-bold uppercase px-1.5 py-0.5 bg-[var(--surface-2)] text-[var(--ink-muted)] border border-[var(--line)]"
                               >
                                 {isEs ? 'DURO' : 'HARD'}
+                              </span>
+                            ) : prev !== 0 && ev === 0 ? (
+                              <span
+                                title={
+                                  isEs
+                                    ? 'Solo Sesgo Previo — sin eventos puntuados esta semana todavía.'
+                                    : 'Prior Bias Only — no current-week scored events yet.'
+                                }
+                                className="text-[8px] font-mono font-bold uppercase px-1.5 py-0.5 bg-amber-950/70 text-amber-300 border border-amber-500/50"
+                              >
+                                {isEs ? 'SOLO PREVIO' : 'PRIOR ONLY'}
+                              </span>
+                            ) : prev !== 0 && ev !== 0 && Math.sign(prev) !== Math.sign(ev) ? (
+                              <span
+                                title={
+                                  isEs
+                                    ? 'Los datos de esta semana contradicen el sesgo de la semana previa.'
+                                    : 'This week’s prints oppose last week’s prior bias.'
+                                }
+                                className="text-[8px] font-mono font-bold uppercase px-1.5 py-0.5 bg-rose-950/70 text-rose-300 border border-rose-500/50"
+                              >
+                                {isEs ? 'GIRO' : 'FLIP'}
+                              </span>
+                            ) : ev !== 0 ? (
+                              <span
+                                title={isEs ? regime.noteEs : regime.noteEn}
+                                className="text-[8px] font-mono font-bold uppercase px-1.5 py-0.5 bg-[var(--surface-2)] text-[var(--ink-muted)] border border-[var(--line)]"
+                              >
+                                {isEs ? 'ESCASA' : 'SCARCITY'}
                               </span>
                             ) : null}
                           </div>

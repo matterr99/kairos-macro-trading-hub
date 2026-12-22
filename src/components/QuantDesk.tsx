@@ -13,6 +13,11 @@ import {
   deriveAutoRiskRegime,
   loadPairChecklistState,
 } from '../utils/pairChecklistEngine';
+import {
+  evaluateSessionForTrade,
+  getActiveTradingSession,
+  TradingSessionStatus,
+} from '../utils/tradingSession';
 
 interface QuantDeskProps {
   onReturnToHub: () => void;
@@ -24,6 +29,12 @@ interface EventRow {
   type: string;
   bias: 'very_bullish' | 'bullish' | 'bearish' | 'very_bearish' | 'none';
   note: string;
+  week?: 'current' | 'previous';
+}
+
+function resolveEventWeek(evt: Pick<EventRow, 'week' | 'note'>): 'current' | 'previous' {
+  if (evt.week === 'previous' || evt.week === 'current') return evt.week;
+  return /^\[(Prev|Ant)\]/i.test((evt.note || '').trim()) ? 'previous' : 'current';
 }
 
 interface PillarsState {
@@ -69,14 +80,20 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   const [noteGeo, setNoteGeo] = useState<string>('');
   const [executionModel, setExecutionModel] = useState<'standard_principal' | 'standard_secondary' | 'news_le'>('standard_principal');
   const [accountMode, setAccountMode] = useState<'challenge' | 'funded'>('challenge');
+  const [weekRegime, setWeekRegime] = useState<'scarcity' | 'abundance'>('scarcity');
+  const [sessionStatus, setSessionStatus] = useState<TradingSessionStatus>(() => getActiveTradingSession());
   const [preTradeChecks, setPreTradeChecks] = useState<{
     noPendingNews: boolean;
+    activeSession: boolean;
+    extramacroChecked: boolean;
     cleanZone: boolean;
     validPattern: boolean;
     noOverexposure: boolean;
     controlZone: boolean;
   }>({
     noPendingNews: false,
+    activeSession: false,
+    extramacroChecked: false,
     cleanZone: false,
     validPattern: false,
     noOverexposure: false,
@@ -104,7 +121,11 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   };
 
   useEffect(() => {
+    const id = window.setInterval(() => {
+      setSessionStatus(getActiveTradingSession());
+    }, 60_000);
     return () => {
+      window.clearInterval(id);
       if (autoFillTimerRef.current !== null) window.clearTimeout(autoFillTimerRef.current);
       if (calendarNoticeTimerRef.current !== null) window.clearTimeout(calendarNoticeTimerRef.current);
     };
@@ -119,9 +140,10 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
             id: `${prefix}_cal_${idx}_${ts}_${Math.random().toString(36).slice(2, 6)}`,
             type: ev.type,
             bias: ev.bias,
-            note: ev.note
+            note: ev.note,
+            week: ev.week
           }))
-        : [{ id: `${prefix}_${ts}_${Math.random().toString(36).slice(2, 6)}`, type: 'none', bias: 'none', note: '' }];
+        : [{ id: `${prefix}_${ts}_${Math.random().toString(36).slice(2, 6)}`, type: 'none', bias: 'none', note: '', week: 'current' }];
     return { rows, summary };
   };
 
@@ -159,6 +181,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         if (data.p5Notes !== undefined) setP5Notes(data.p5Notes);
         if (data.executionModel) setExecutionModel(data.executionModel);
         if (data.accountMode) setAccountMode(data.accountMode);
+        if (data.weekRegime === 'scarcity' || data.weekRegime === 'abundance') setWeekRegime(data.weekRegime);
         if (data.preTradeChecks && typeof data.preTradeChecks === 'object') {
           setPreTradeChecks(prev => ({ ...prev, ...data.preTradeChecks }));
         }
@@ -171,22 +194,30 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
           });
         }
         if (Array.isArray(data.baseEvents) && data.baseEvents.length > 0) {
-          const mappedBase: EventRow[] = data.baseEvents.map((e: any, idx: number) => ({
-            id: `b_${idx}_${Date.now()}`,
-            type: e.type || 'none',
-            bias: e.bias || 'none',
-            note: localizeCalendarNote(e.note || '', language)
-          }));
+          const mappedBase: EventRow[] = data.baseEvents.map((e: any, idx: number) => {
+            const note = localizeCalendarNote(e.note || '', language);
+            return {
+              id: `b_${idx}_${Date.now()}`,
+              type: e.type || 'none',
+              bias: e.bias || 'none',
+              note,
+              week: resolveEventWeek({ week: e.week, note })
+            };
+          });
           hasSavedBaseEvents = mappedBase.some((e) => e.type !== 'none' || e.bias !== 'none' || Boolean(e.note));
           setBaseEvents(mappedBase);
         }
         if (Array.isArray(data.quoteEvents) && data.quoteEvents.length > 0) {
-          const mappedQuote: EventRow[] = data.quoteEvents.map((e: any, idx: number) => ({
-            id: `q_${idx}_${Date.now()}`,
-            type: e.type || 'none',
-            bias: e.bias || 'none',
-            note: localizeCalendarNote(e.note || '', language)
-          }));
+          const mappedQuote: EventRow[] = data.quoteEvents.map((e: any, idx: number) => {
+            const note = localizeCalendarNote(e.note || '', language);
+            return {
+              id: `q_${idx}_${Date.now()}`,
+              type: e.type || 'none',
+              bias: e.bias || 'none',
+              note,
+              week: resolveEventWeek({ week: e.week, note })
+            };
+          });
           hasSavedQuoteEvents = mappedQuote.some((e) => e.type !== 'none' || e.bias !== 'none' || Boolean(e.note));
           setQuoteEvents(mappedQuote);
         }
@@ -271,6 +302,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       p5Notes,
       executionModel,
       accountMode,
+      weekRegime,
       preTradeChecks,
       state: pillars,
       baseEvents: baseEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note })),
@@ -337,25 +369,71 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     </>
   );
 
+  let basePrevScore = 0;
+  let baseCurrScore = 0;
+  let quotePrevScore = 0;
+  let quoteCurrScore = 0;
+  let hasPrevEvents = false;
+  let hasCurrEvents = false;
+
   baseEvents.forEach(evt => {
     if (evt.type === 'Geopolitics' && evt.bias !== 'none') hasGeopolitics = true;
     if ((evt.bias === 'very_bullish' || evt.bias === 'very_bearish') && isMajorType(evt.type)) hasMajorCatalyst = true;
-    if (evt.bias === 'very_bullish') { baseScore += 2; activeEventsCount++; }
-    else if (evt.bias === 'bullish') { baseScore += 1; activeEventsCount++; }
-    else if (evt.bias === 'bearish') { baseScore -= 1; activeEventsCount++; }
-    else if (evt.bias === 'very_bearish') { baseScore -= 2; activeEventsCount++; }
+    let delta = 0;
+    if (evt.bias === 'very_bullish') delta = 2;
+    else if (evt.bias === 'bullish') delta = 1;
+    else if (evt.bias === 'bearish') delta = -1;
+    else if (evt.bias === 'very_bearish') delta = -2;
+    if (delta !== 0) {
+      baseScore += delta;
+      activeEventsCount++;
+      if (resolveEventWeek(evt) === 'previous') {
+        basePrevScore += delta;
+        hasPrevEvents = true;
+      } else {
+        baseCurrScore += delta;
+        hasCurrEvents = true;
+      }
+    }
   });
 
   quoteEvents.forEach(evt => {
     if (evt.type === 'Geopolitics' && evt.bias !== 'none') hasGeopolitics = true;
     if ((evt.bias === 'very_bullish' || evt.bias === 'very_bearish') && isMajorType(evt.type)) hasMajorCatalyst = true;
-    if (evt.bias === 'very_bullish') { quoteScore += 2; activeEventsCount++; }
-    else if (evt.bias === 'bullish') { quoteScore += 1; activeEventsCount++; }
-    else if (evt.bias === 'bearish') { quoteScore -= 1; activeEventsCount++; }
-    else if (evt.bias === 'very_bearish') { quoteScore -= 2; activeEventsCount++; }
+    let delta = 0;
+    if (evt.bias === 'very_bullish') delta = 2;
+    else if (evt.bias === 'bullish') delta = 1;
+    else if (evt.bias === 'bearish') delta = -1;
+    else if (evt.bias === 'very_bearish') delta = -2;
+    if (delta !== 0) {
+      quoteScore += delta;
+      activeEventsCount++;
+      if (resolveEventWeek(evt) === 'previous') {
+        quotePrevScore += delta;
+        hasPrevEvents = true;
+      } else {
+        quoteCurrScore += delta;
+        hasCurrEvents = true;
+      }
+    }
   });
 
   const netWeight = baseScore - quoteScore;
+  const netPrevWeight = basePrevScore - quotePrevScore;
+  const netCurrWeight = baseCurrScore - quoteCurrScore;
+  const p1Freshness: 'prior_only' | 'fresh_confirmed' | 'fresh_conflict' | 'fresh_only' | 'none' =
+    activeEventsCount === 0
+      ? 'none'
+      : !hasCurrEvents && hasPrevEvents
+      ? 'prior_only'
+      : !hasPrevEvents && hasCurrEvents
+      ? 'fresh_only'
+      : netPrevWeight !== 0 && netCurrWeight !== 0 && Math.sign(netPrevWeight) !== Math.sign(netCurrWeight)
+      ? 'fresh_conflict'
+      : netCurrWeight === 0 && netPrevWeight !== 0
+      ? 'prior_only'
+      : 'fresh_confirmed';
+  const sessionEval = evaluateSessionForTrade(sessionStatus, baseCurrency, quoteCurrency, executionModel);
 
   const step1Direction = netWeight > 0 ? 'buy' : netWeight < 0 ? 'sell' : 'none';
   const oppositeDirection = step1Direction === 'buy' ? 'sell' : step1Direction === 'sell' ? 'buy' : 'none';
@@ -418,11 +496,42 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         : '⚠️ Risk / VIX Veto (Class 49): Risk Sentiment (P4) opposes — do NOT short havens (JPY/CHF) or buy risk (AUD/GBP) into VIX spikes.'
     );
   }
-  if (riskOpposes && sellingCcy === 'AUD') {
+  if (riskOpposes && ['AUD', 'NZD'].includes(sellingCcy)) {
     pairAlerts.push(
       isEs
-        ? '⚠️ Veto Risk-On AUD (Clase 52): P4 (VIX/Materias Primas) en contra — evitar cortos swing en AUD si S&P 500 y materias primas suben con fuerza.'
-        : '⚠️ AUD Risk-On Veto (Class 52): P4 (VIX/Commodities) opposes — avoid swing-shorting AUD while equities & broad commodities surge.'
+        ? `⚠️ Veto Risk-On ${sellingCcy} (Clase 52): P4 (VIX/Materias Primas) en contra — evitar cortos swing en ${sellingCcy} si S&P 500 y materias primas suben con fuerza.`
+        : `⚠️ ${sellingCcy} Risk-On Veto (Class 52): P4 (VIX/Commodities) opposes — avoid swing-shorting ${sellingCcy} while equities & broad commodities surge.`
+    );
+  }
+  if (sessionEval.tone === 'avoid') {
+    pairAlerts.push(
+      isEs
+        ? `⚠️ Sesión NO Óptima (${sessionStatus.labelEs} · ${sessionStatus.nyTime}): ${sessionEval.messageEs}`
+        : `⚠️ Non-Optimal Session (${sessionStatus.labelEn} · ${sessionStatus.nyTime}): ${sessionEval.messageEn}`
+    );
+  }
+  if (p1Freshness === 'prior_only') {
+    pairAlerts.push(
+      weekRegime === 'abundance'
+        ? (isEs
+            ? '⚠️ Solo Sesgo Previo en Semana Abundante (Clase 55): Sin datos nuevos aún — espera a los datos duros de esta semana antes de operar.'
+            : '⚠️ Prior Bias Only in Abundance Week (Class 55): No fresh prints yet — wait for this week’s hard data before entering.')
+        : (isEs
+            ? '⚠️ Solo Sesgo Previo (P1): 100% eventos de la semana pasada — válido en Semanas Escasas; verifica squawks en vivo (Financial Juice) y aparca antes de noticias de alto impacto.'
+            : '⚠️ Prior Bias Only (P1): 100% prior-week events — valid in Scarcity Weeks; check live squawks (Financial Juice) and park before upcoming high-impact releases.')
+    );
+  } else if (p1Freshness === 'fresh_conflict') {
+    pairAlerts.push(
+      isEs
+        ? '⚠️ Conflicto Sesgo Previo vs. Esta Semana (Clase 55): Los datos nuevos contradicen el sesgo previo — en Semanas Abundantes el dato duro actual prevalece.'
+        : '⚠️ Prior Bias vs. This Week Conflict (Class 55): Fresh catalysts oppose prior-week bias — in Abundance Weeks, new hard data overrides prior bias.'
+    );
+  }
+  if (activeEventsCount > 0 && !noteGeo.trim()) {
+    pairAlerts.push(
+      isEs
+        ? 'ℹ️ Extramacro / Geopolítica vacía: Verifica un squawk en vivo (ej. Financial Juice) por shocks de petróleo, geopolítica o aranceles antes de entrar.'
+        : 'ℹ️ Extramacro / Geopolitics blank: Verify a live squawk (e.g., Financial Juice) for oil, geopolitical, or tariff shocks before entering.'
     );
   }
   if (new Date().getDay() === 5) {
@@ -447,8 +556,9 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     );
   }
 
+  const totalChecks = 7;
   const checkedCount = Object.values(preTradeChecks).filter(Boolean).length;
-  const isExecutionReady = isApproved && checkedCount === 5 && (accountMode !== 'funded' || isAPlus);
+  const isExecutionReady = isApproved && checkedCount === totalChecks && (accountMode !== 'funded' || isAPlus);
 
   // Add / remove event rows
   const addBaseEvent = () => {
@@ -724,6 +834,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       setAccountMode('challenge');
       setPreTradeChecks({
         noPendingNews: false,
+        activeSession: false,
+        extramacroChecked: false,
         cleanZone: false,
         validPattern: false,
         noOverexposure: false,
@@ -752,6 +864,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       p5Notes,
       executionModel,
       accountMode,
+      weekRegime,
       preTradeChecks,
       state: pillars,
       baseEvents: baseEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note })),
@@ -790,6 +903,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         if (data.p5Notes !== undefined) setP5Notes(data.p5Notes);
         if (data.executionModel) setExecutionModel(data.executionModel);
         if (data.accountMode) setAccountMode(data.accountMode);
+        if (data.weekRegime === 'scarcity' || data.weekRegime === 'abundance') setWeekRegime(data.weekRegime);
         if (data.preTradeChecks && typeof data.preTradeChecks === 'object') {
           setPreTradeChecks(prev => ({ ...prev, ...data.preTradeChecks }));
         }
@@ -1008,12 +1122,12 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               ? [
                   'Elige el par Base/Cotizada o pulsa "Auto-Fill desde Valoración y BC".',
                   'Añade los eventos recientes (P1) y marca los otros pilares (P2–P5).',
-                  'Completa el checklist de 5 puntos antes de entrar.',
+                  'Completa el checklist de 7 puntos antes de entrar.',
                 ]
               : [
                   'Pick your Base/Quote pair or click "Auto-Fill from Valuation & CB".',
                   'Log recent Tier-1 events (P1) and set SSI, Valuation, Risk, and CB (P2–P5).',
-                  'Complete the 5-point Pre-Trade Checklist before taking the trade.',
+                  'Complete the 7-point Pre-Trade Checklist before taking the trade.',
                 ]
           }
           keyRule={
@@ -1230,6 +1344,32 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                     <div className="inline-flex items-center bg-[var(--bg)] border border-[var(--line)] rounded-sm p-0.5">
                       {(
                         [
+                          { id: 'scarcity', en: 'Scarcity Wk', es: 'Sem. Escasa' },
+                          { id: 'abundance', en: 'Abundance Wk', es: 'Sem. Abundante' }
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setWeekRegime(opt.id)}
+                          title={
+                            opt.id === 'scarcity'
+                              ? (isEs ? 'Pocos datos duros: el Sesgo Previo pesa más (Clase 55)' : 'Few hard releases: Prior Bias carries higher weight (Class 55)')
+                              : (isEs ? 'CPI/NFP/BC esta semana: el dato duro nuevo prevalece (Clase 55)' : 'CPI/NFP/CB this week: fresh hard data overrides prior bias (Class 55)')
+                          }
+                          className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-[2px] transition cursor-pointer ${
+                            weekRegime === opt.id
+                              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                              : 'text-[var(--ink-muted)] hover:text-[var(--ink)] border border-transparent'
+                          }`}
+                        >
+                          {isEs ? opt.es : opt.en}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="inline-flex items-center bg-[var(--bg)] border border-[var(--line)] rounded-sm p-0.5">
+                      {(
+                        [
                           { id: 'previous', en: 'Previous', es: 'Anterior' },
                           { id: 'current', en: 'Current', es: 'Actual' },
                           { id: 'both', en: 'Both', es: 'Ambas' }
@@ -1263,6 +1403,56 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 {calendarSyncNotice && (
                   <div className="text-[11px] font-mono text-[#10B981] bg-emerald-950/20 border border-emerald-800/40 px-3 py-1.5 rounded-sm">
                     {calendarSyncNotice}
+                  </div>
+                )}
+
+                {activeEventsCount > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-sm bg-[var(--bg)] border border-[var(--line)] font-mono text-[10px]">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="text-amber-300 font-bold">
+                        {isEs ? 'SESGO PREVIO:' : 'PRIOR BIAS:'} {formatSignedScore(netPrevWeight)}
+                      </span>
+                      <span className="text-[var(--ink-muted)]">·</span>
+                      <span className="text-emerald-300 font-bold">
+                        {isEs ? 'ESTA SEMANA:' : 'THIS WEEK:'} {formatSignedScore(netCurrWeight)}
+                      </span>
+                    </div>
+                    {p1Freshness === 'prior_only' && (
+                      <span className="px-2 py-0.5 rounded-[2px] border border-amber-500/50 bg-amber-950/60 text-amber-300 font-bold uppercase">
+                        {isEs ? 'SOLO SESGO PREVIO' : 'PRIOR BIAS ONLY'}
+                      </span>
+                    )}
+                    {p1Freshness === 'fresh_confirmed' && (
+                      <span className="px-2 py-0.5 rounded-[2px] border border-emerald-500/50 bg-emerald-950/60 text-emerald-300 font-bold uppercase">
+                        {isEs ? 'CONFIRMADO ESTA SEM.' : 'CONFIRMED THIS WEEK'}
+                      </span>
+                    )}
+                    {p1Freshness === 'fresh_conflict' && (
+                      <span className="px-2 py-0.5 rounded-[2px] border border-rose-500/50 bg-rose-950/60 text-rose-300 font-bold uppercase">
+                        {isEs ? 'CONFLICTO / GIRO' : 'CONFLICTING SHIFT'}
+                      </span>
+                    )}
+                    {p1Freshness === 'fresh_only' && (
+                      <span className="px-2 py-0.5 rounded-[2px] border border-sky-500/50 bg-sky-950/60 text-sky-300 font-bold uppercase">
+                        {isEs ? 'CATALIZADORES NUEVOS' : 'FRESH CATALYSTS'}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {p1Freshness === 'prior_only' && (
+                  <div className="text-[11px] font-sans text-amber-200 bg-amber-950/30 border border-amber-500/40 px-3 py-2 rounded-sm leading-snug">
+                    {isEs
+                      ? '⚠️ Pilar 1 depende 100% del Sesgo Previo (sin datos nuevos de esta semana). Válido en Semanas Escasas — revisa squawks en vivo (Financial Juice) y aparca antes de noticias de alto impacto.'
+                      : '⚠️ Pillar 1 relies 100% on Prior-Week Bias (no fresh catalysts this week yet). Valid in Scarcity Weeks — verify live squawks (Financial Juice) and park before upcoming high-impact releases.'}
+                  </div>
+                )}
+
+                {p1Freshness === 'fresh_conflict' && (
+                  <div className="text-[11px] font-sans text-rose-200 bg-rose-950/30 border border-rose-500/40 px-3 py-2 rounded-sm leading-snug">
+                    {isEs
+                      ? '⚡ Los eventos de esta semana contradicen el Sesgo Previo. En Semanas Abundantes, los datos duros actuales invalidan o reemplazan el sesgo de la semana pasada.'
+                      : '⚡ This week’s catalysts oppose Prior-Week Bias. In Abundance Weeks, fresh hard data overrides last week’s bias.'}
                   </div>
                 )}
 
@@ -1320,6 +1510,25 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                                 <option value="bearish" className="text-orange-400">🟠 {isEs ? 'BAJISTA (-1)' : 'BEARISH (-1)'}</option>
                                 <option value="very_bearish" className="text-rose-400">🔴 {isEs ? 'MUY BAJISTA (-2)' : 'VERY BEARISH (-2)'}</option>
                               </select>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateBaseEvent(evt.id, {
+                                    week: resolveEventWeek(evt) === 'previous' ? 'current' : 'previous'
+                                  })
+                                }
+                                title={isEs ? 'Alternar entre Esta Semana y Sesgo Previo' : 'Toggle between This Week and Prior Bias'}
+                                className={`px-2 py-1 text-[9px] font-bold uppercase tracking-wider rounded-sm border shrink-0 transition cursor-pointer ${
+                                  resolveEventWeek(evt) === 'previous'
+                                    ? 'bg-amber-950/50 text-amber-300 border-amber-500/50'
+                                    : 'bg-emerald-950/40 text-emerald-300 border-emerald-500/40'
+                                }`}
+                              >
+                                {resolveEventWeek(evt) === 'previous'
+                                  ? (isEs ? 'PREVIO' : 'PRIOR')
+                                  : (isEs ? 'ESTA SEM.' : 'THIS WK')}
+                              </button>
 
                               <button 
                                 type="button" 
@@ -1400,6 +1609,25 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                                 <option value="bearish" className="text-orange-400">🟠 {isEs ? 'BAJISTA (-1)' : 'BEARISH (-1)'}</option>
                                 <option value="very_bearish" className="text-rose-400">🔴 {isEs ? 'MUY BAJISTA (-2)' : 'VERY BEARISH (-2)'}</option>
                               </select>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateQuoteEvent(evt.id, {
+                                    week: resolveEventWeek(evt) === 'previous' ? 'current' : 'previous'
+                                  })
+                                }
+                                title={isEs ? 'Alternar entre Esta Semana y Sesgo Previo' : 'Toggle between This Week and Prior Bias'}
+                                className={`px-2 py-1 text-[9px] font-bold uppercase tracking-wider rounded-sm border shrink-0 transition cursor-pointer ${
+                                  resolveEventWeek(evt) === 'previous'
+                                    ? 'bg-amber-950/50 text-amber-300 border-amber-500/50'
+                                    : 'bg-emerald-950/40 text-emerald-300 border-emerald-500/40'
+                                }`}
+                              >
+                                {resolveEventWeek(evt) === 'previous'
+                                  ? (isEs ? 'PREVIO' : 'PRIOR')
+                                  : (isEs ? 'ESTA SEM.' : 'THIS WK')}
+                              </button>
 
                               <button 
                                 type="button" 
@@ -1768,8 +1996,31 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 }`}
               >
                 {isExecutionReady
-                  ? (isEs ? '✓ LISTO PARA EJECUTAR (5/5)' : '✓ EXECUTION READY (5/5)')
-                  : (isEs ? `CHECKLIST (${checkedCount}/5)` : `CHECKLIST (${checkedCount}/5)`)}
+                  ? (isEs ? `✓ LISTO PARA EJECUTAR (${totalChecks}/${totalChecks})` : `✓ EXECUTION READY (${totalChecks}/${totalChecks})`)
+                  : (isEs ? `CHECKLIST (${checkedCount}/${totalChecks})` : `CHECKLIST (${checkedCount}/${totalChecks})`)}
+              </span>
+            </div>
+
+            {/* LIVE SESSION & ROLLOVER GUARDRAIL BAR */}
+            <div
+              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-sm border text-[11px] ${
+                sessionEval.tone === 'optimal'
+                  ? 'bg-emerald-950/25 border-emerald-500/40 text-emerald-200'
+                  : sessionEval.tone === 'caution'
+                  ? 'bg-amber-950/25 border-amber-500/40 text-amber-200'
+                  : 'bg-rose-950/25 border-rose-500/50 text-rose-200'
+              }`}
+            >
+              <div className="flex flex-wrap items-center gap-2 font-mono">
+                <span className="font-bold uppercase tracking-wider">
+                  {isEs ? sessionStatus.labelEs : sessionStatus.labelEn}
+                </span>
+                <span className="opacity-75">
+                  · {sessionStatus.nyTime} ({sessionStatus.utcTime})
+                </span>
+              </div>
+              <span className="font-sans text-[11px] opacity-90">
+                {isEs ? sessionEval.messageEs : sessionEval.messageEn}
               </span>
             </div>
 
@@ -1860,6 +2111,18 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       label: isEs
                         ? `Sin noticia de alto impacto pendiente en ${baseCurrency} o ${quoteCurrency} (aparcar divisa antes de tipos/NFP/CPI).`
                         : `No pending high-impact release on ${baseCurrency} or ${quoteCurrency} (park currency before rates/NFP/CPI).`
+                    },
+                    {
+                      key: 'activeSession' as const,
+                      label: isEs
+                        ? 'En sesión institucional activa (Londres / Solape Londres–NY) — o noticia planificada L.E. en Asia (AUD/NZD/JPY); NO en rollover.'
+                        : 'In active institutional session (London / London–NY Overlap) — or planned tier-1 Asian News (L.E.) on AUD/NZD/JPY; NOT NY close/rollover.'
+                    },
+                    {
+                      key: 'extramacroChecked' as const,
+                      label: isEs
+                        ? 'Extramacro y geopolítica verificados en squawk en vivo (ej. Financial Juice: petróleo, conflictos, aranceles, bancos centrales).'
+                        : 'Live extramacro & geopolitics checked via real-time squawk (e.g., Financial Juice: oil, shipping/geopolitics, tariffs, CB comments).'
                     },
                     {
                       key: 'cleanZone' as const,
@@ -2110,7 +2373,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
             </h2>
             <span className="text-[9px] font-mono text-slate-500 uppercase">
               {baseCurrency} {formatSignedScore(baseScore)} · {quoteCurrency} {formatSignedScore(quoteScore)} ·{' '}
-              {isEs ? 'Neto' : 'Net'} {formatSignedScore(netWeight)} ({activeEventsCount} {isEs ? 'Eventos' : 'Events'})
+              {isEs ? 'Neto' : 'Net'} {formatSignedScore(netWeight)} ({isEs ? 'Prev' : 'Prior'} {formatSignedScore(netPrevWeight)} · {isEs ? 'Act' : 'Curr'} {formatSignedScore(netCurrWeight)} · {weekRegime === 'scarcity' ? (isEs ? 'Escasa' : 'Scarcity') : (isEs ? 'Abundante' : 'Abundance')})
             </span>
           </div>
 
@@ -2129,7 +2392,12 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   <td className="p-2 border border-slate-300 font-bold font-mono">
                     <span className="bg-slate-200 text-slate-900 px-1.5 py-0.5 text-[10px] mr-1">{baseCurrency}</span> (Base)
                   </td>
-                  <td className="p-2 border border-slate-300 font-semibold text-slate-900">{getEventTypeLabel(e.type)}</td>
+                  <td className="p-2 border border-slate-300 font-semibold text-slate-900">
+                    <span>{getEventTypeLabel(e.type)}</span>
+                    <span className={`ml-1.5 px-1 py-0.5 text-[8px] font-mono font-bold uppercase border ${resolveEventWeek(e) === 'previous' ? 'bg-amber-50 text-amber-800 border-amber-300' : 'bg-emerald-50 text-emerald-800 border-emerald-300'}`}>
+                      {resolveEventWeek(e) === 'previous' ? (isEs ? 'SESGO PREVIO' : 'PRIOR BIAS') : (isEs ? 'ESTA SEM.' : 'THIS WEEK')}
+                    </span>
+                  </td>
                   <td className="p-2 border border-slate-300 font-mono text-[11px] font-bold">
                     <span className={e.bias.includes('bullish') ? 'text-emerald-700' : e.bias.includes('bearish') ? 'text-rose-700' : 'text-slate-600'}>
                       {formatBiasLabel(e.bias)}
@@ -2143,7 +2411,12 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   <td className="p-2 border border-slate-300 font-bold font-mono">
                     <span className="bg-slate-200 text-slate-900 px-1.5 py-0.5 text-[10px] mr-1">{quoteCurrency}</span> ({isEs ? 'Cotizada' : 'Quote'})
                   </td>
-                  <td className="p-2 border border-slate-300 font-semibold text-slate-900">{getEventTypeLabel(e.type)}</td>
+                  <td className="p-2 border border-slate-300 font-semibold text-slate-900">
+                    <span>{getEventTypeLabel(e.type)}</span>
+                    <span className={`ml-1.5 px-1 py-0.5 text-[8px] font-mono font-bold uppercase border ${resolveEventWeek(e) === 'previous' ? 'bg-amber-50 text-amber-800 border-amber-300' : 'bg-emerald-50 text-emerald-800 border-emerald-300'}`}>
+                      {resolveEventWeek(e) === 'previous' ? (isEs ? 'SESGO PREVIO' : 'PRIOR BIAS') : (isEs ? 'ESTA SEM.' : 'THIS WEEK')}
+                    </span>
+                  </td>
                   <td className="p-2 border border-slate-300 font-mono text-[11px] font-bold">
                     <span className={e.bias.includes('bullish') ? 'text-emerald-700' : e.bias.includes('bearish') ? 'text-rose-700' : 'text-slate-600'}>
                       {formatBiasLabel(e.bias)}
@@ -2271,8 +2544,9 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
           <div className="mt-3 border border-slate-300 bg-slate-50 p-3 text-[10px] font-mono flex flex-wrap justify-between gap-2">
             <span><strong>{isEs ? 'MODELO:' : 'MODEL:'}</strong> {getExecutionModelLabel(executionModel)}</span>
             <span><strong>{isEs ? 'CUENTA:' : 'ACCOUNT:'}</strong> {getAccountModeLabel(accountMode)}</span>
+            <span><strong>{isEs ? 'SESIÓN:' : 'SESSION:'}</strong> {isEs ? sessionStatus.labelEs : sessionStatus.labelEn} ({sessionStatus.nyTime})</span>
             <span>
-              <strong>{isEs ? 'CHECKLIST:' : 'CHECKLIST:'}</strong> {checkedCount}/5
+              <strong>{isEs ? 'CHECKLIST:' : 'CHECKLIST:'}</strong> {checkedCount}/{totalChecks}
               {isExecutionReady ? (isEs ? ' (LISTO)' : ' (READY)') : ''}
             </span>
           </div>
