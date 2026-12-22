@@ -2064,7 +2064,12 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       <button
                         key={m.id}
                         type="button"
-                        onClick={() => setExecutionModel(m.id)}
+                        onClick={() => {
+                          if ((executionModel === 'news_le') !== (m.id === 'news_le')) {
+                            setPreTradeChecks({ ...DEFAULT_PRE_TRADE_CHECKS });
+                          }
+                          setExecutionModel(m.id);
+                        }}
                         className={`w-full text-left p-2.5 rounded-sm border transition cursor-pointer ${
                           executionModel === m.id
                             ? 'bg-[var(--accent)]/10 border-[var(--accent)] text-[var(--ink)]'
@@ -2111,56 +2116,104 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 </div>
               </div>
 
-              {/* Right 7 cols: 5 Mandatory Pre-Trade Checkboxes */}
+              {/* Right 7 cols: 7 Mandatory Pre-Trade Checkboxes (Dynamic for Standard vs L.E. News) */}
               <div className="lg:col-span-7 bg-[var(--bg)] border border-[var(--line)] p-4 rounded-sm space-y-2.5">
                 <span className="text-[9px] text-[var(--ink-muted)] font-bold uppercase tracking-wider block">
-                  {isEs ? '3. Checklist Pre-Entrada (Clases 32, 34, 38, 46, 50)' : '3. Pre-Entry Checklist (Classes 32, 34, 38, 46, 50)'}
+                  {executionModel === 'news_le'
+                    ? (isEs ? '3. Checklist Pre-Entrada — Trading de Noticias L.E. (Clases 25–27)' : '3. Pre-Entry Checklist — News Trading L.E. (Classes 25–27)')
+                    : (isEs ? '3. Checklist Pre-Entrada (Clases 32, 34, 38, 46, 50)' : '3. Pre-Entry Checklist (Classes 32, 34, 38, 46, 50)')}
                 </span>
                 <div className="space-y-2 font-sans text-xs">
-                  {[
-                    {
-                      key: 'noPendingNews' as const,
-                      label: isEs
-                        ? `Sin noticia de alto impacto pendiente en ${baseCurrency} o ${quoteCurrency} (aparcar divisa antes de tipos/NFP/CPI).`
-                        : `No pending high-impact release on ${baseCurrency} or ${quoteCurrency} (park currency before rates/NFP/CPI).`
-                    },
-                    {
-                      key: 'activeSession' as const,
-                      label: isEs
-                        ? 'En sesión institucional activa (Londres / Solape Londres–NY) — o noticia planificada L.E. en Asia (AUD/NZD/JPY); NO en rollover.'
-                        : 'In active institutional session (London / London–NY Overlap) — or planned tier-1 Asian News (L.E.) on AUD/NZD/JPY; NOT NY close/rollover.'
-                    },
-                    {
-                      key: 'extramacroChecked' as const,
-                      label: isEs
-                        ? 'Extramacro y geopolítica verificados en squawk en vivo (ej. Financial Juice: petróleo, conflictos, aranceles, bancos centrales).'
-                        : 'Live extramacro & geopolitics checked via real-time squawk (e.g., Financial Juice: oil, shipping/geopolitics, tariffs, CB comments).'
-                    },
-                    {
-                      key: 'cleanZone' as const,
-                      label: isEs
-                        ? 'Precio saliendo de zona de reacción limpia (4H/1D) — NO entrar directamente contra una zona opuesta.'
-                        : 'Price reacting from a clean 4H/1D reaction zone — NOT entering directly into an opposing zone.'
-                    },
-                    {
-                      key: 'validPattern' as const,
-                      label: isEs
-                        ? 'Confirmación válida en 15m/30m (≥3 toques, bandera/cuña/tendencia, cierre de vela, sin 5m ni comprimir mechas).'
-                        : 'Valid 15m/30m confirmation (≥3 touches, flag/wedge/trendline, candle close, no 5m, no compressed wicks).'
-                    },
-                    {
-                      key: 'noOverexposure' as const,
-                      label: isEs
-                        ? 'Sin exposición correlacionada abierta (AUD/NZD, EUR/GBP, CAD/USD) y ≤ 3 ideas activas.'
-                        : 'No correlated exposure open (AUD/NZD, EUR/GBP, CAD/USD) and ≤ 3 active ideas.'
-                    },
-                    {
-                      key: 'controlZone' as const,
-                      label: isEs
-                        ? 'Dentro de la Zona de Control (Analista → Gestor → Trader separados; sin factores estresantes ni prisa).'
-                        : 'Inside Control Zone (Analyst → Risk Manager → Trader separated; no stress triggers or FOMO).'
-                    }
-                  ].map(item => (
+                  {(executionModel === 'news_le'
+                    ? [
+                        {
+                          key: 'noPendingNews' as const,
+                          label: isEs
+                            ? `Sin otro dato duro mayor (CPI/PCE/NFP/BC) en ${baseCurrency} o ${quoteCurrency} en las próximas 24h que frene el flujo institucional.`
+                            : `No bigger tier-1 hard data (CPI/PCE/NFP/CB) on ${baseCurrency} or ${quoteCurrency} within 24h freezing institutional flow.`
+                        },
+                        {
+                          key: 'activeSession' as const,
+                          label: isEs
+                            ? 'Ruptura limpia fuera de Límites de Expectación (L.E. Extremo) — sin sub-datos mixtos ni contradictorios.'
+                            : 'Clean L.E. Extreme break outside Límites de Expectación — no mixed or conflicting sub-prints.'
+                        },
+                        {
+                          key: 'extramacroChecked' as const,
+                          label: isEs
+                            ? 'Extramacro y geopolítica verificados en squawk en vivo (ej. Financial Juice) sin titulares opuestos.'
+                            : 'Live extramacro & geopolitics checked via real-time squawk (e.g., Financial Juice) with no opposing headlines.'
+                        },
+                        {
+                          key: 'cleanZone' as const,
+                          label: isEs
+                            ? 'Ventana de impulso 10–40 pips tras el dato (descartar si < 10 pips / reacción muerta, o 60+ pips / movimiento escapado).'
+                            : '10–40 pip impulse window on release (skip if < 10 pips / muted reaction, or 60+ pips / escaped move).'
+                        },
+                        {
+                          key: 'validPattern' as const,
+                          label: isEs
+                            ? 'Estructura limpia en 1H/30m, SL 10–60 pips, RR 1:1 a 1:2 máx. y salida intradía (NO mantener hacia otro dato mayor).'
+                            : 'Clean 1H/30m structure, SL 10–60 pips, RR 1:1–1:2 max, intraday exit (do NOT hold into major upcoming data).'
+                        },
+                        {
+                          key: 'noOverexposure' as const,
+                          label: isEs
+                            ? 'Contraparte fuerte o neutra (Principio Básico — evitar débil vs. débil) y ≤ 3 ideas activas.'
+                            : 'Strong or neutral counterparty (Principio Básico — avoid weak vs. weak) and ≤ 3 active ideas.'
+                        },
+                        {
+                          key: 'controlZone' as const,
+                          label: isEs
+                            ? 'Cuenta dedicada de Noticias (4ª cuenta en Challenge Paso 1) y dentro de la Zona de Control (sin FOMO).'
+                            : 'Dedicated 4th News Account (if Challenge Step 1) and inside Control Zone (no FOMO).'
+                        }
+                      ]
+                    : [
+                        {
+                          key: 'noPendingNews' as const,
+                          label: isEs
+                            ? `Sin noticia de alto impacto pendiente en ${baseCurrency} o ${quoteCurrency} (aparcar divisa antes de tipos/NFP/CPI).`
+                            : `No pending high-impact release on ${baseCurrency} or ${quoteCurrency} (park currency before rates/NFP/CPI).`
+                        },
+                        {
+                          key: 'activeSession' as const,
+                          label: isEs
+                            ? 'En sesión institucional activa (Londres / Solape Londres–NY) — o noticia planificada L.E. en Asia (AUD/NZD/JPY); NO en rollover.'
+                            : 'In active institutional session (London / London–NY Overlap) — or planned tier-1 Asian News (L.E.) on AUD/NZD/JPY; NOT NY close/rollover.'
+                        },
+                        {
+                          key: 'extramacroChecked' as const,
+                          label: isEs
+                            ? 'Extramacro y geopolítica verificados en squawk en vivo (ej. Financial Juice: petróleo, conflictos, aranceles, bancos centrales).'
+                            : 'Live extramacro & geopolitics checked via real-time squawk (e.g., Financial Juice: oil, shipping/geopolitics, tariffs, CB comments).'
+                        },
+                        {
+                          key: 'cleanZone' as const,
+                          label: isEs
+                            ? 'Precio saliendo de zona de reacción limpia (4H/1D) — NO entrar directamente contra una zona opuesta.'
+                            : 'Price reacting from a clean 4H/1D reaction zone — NOT entering directly into an opposing zone.'
+                        },
+                        {
+                          key: 'validPattern' as const,
+                          label: isEs
+                            ? 'Confirmación válida en 15m/30m (≥3 toques, bandera/cuña/tendencia, cierre de vela, sin 5m ni comprimir mechas).'
+                            : 'Valid 15m/30m confirmation (≥3 touches, flag/wedge/trendline, candle close, no 5m, no compressed wicks).'
+                        },
+                        {
+                          key: 'noOverexposure' as const,
+                          label: isEs
+                            ? 'Sin exposición correlacionada abierta (AUD/NZD, EUR/GBP, CAD/USD) y ≤ 3 ideas activas.'
+                            : 'No correlated exposure open (AUD/NZD, EUR/GBP, CAD/USD) and ≤ 3 active ideas.'
+                        },
+                        {
+                          key: 'controlZone' as const,
+                          label: isEs
+                            ? 'Dentro de la Zona de Control (Analista → Gestor → Trader separados; sin factores estresantes ni prisa).'
+                            : 'Inside Control Zone (Analyst → Risk Manager → Trader separated; no stress triggers or FOMO).'
+                        }
+                      ]
+                  ).map(item => (
                     <label
                       key={item.key}
                       className={`flex items-start gap-2.5 p-2.5 rounded-sm border cursor-pointer transition ${
@@ -2558,7 +2611,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
             <span><strong>{isEs ? 'CUENTA:' : 'ACCOUNT:'}</strong> {getAccountModeLabel(accountMode)}</span>
             <span><strong>{isEs ? 'SESIÓN:' : 'SESSION:'}</strong> {isEs ? sessionStatus.labelEs : sessionStatus.labelEn} ({sessionStatus.nyTime})</span>
             <span>
-              <strong>{isEs ? 'CHECKLIST:' : 'CHECKLIST:'}</strong> {checkedCount}/{totalChecks}
+              <strong>{executionModel === 'news_le' ? 'L.E. CHECKLIST:' : 'CHECKLIST:'}</strong> {checkedCount}/{totalChecks}
               {isExecutionReady ? (isEs ? ' (LISTO)' : ' (READY)') : ''}
             </span>
           </div>
