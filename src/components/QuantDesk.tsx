@@ -46,6 +46,16 @@ interface PillarsState {
 
 const G10_CURRENCIES = ['EUR', 'USD', 'GBP', 'AUD', 'NZD', 'CAD', 'CHF', 'JPY'];
 
+const DEFAULT_PRE_TRADE_CHECKS = {
+  noPendingNews: false,
+  activeSession: false,
+  extramacroChecked: false,
+  cleanZone: false,
+  validPattern: false,
+  noOverexposure: false,
+  controlZone: false
+};
+
 export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   const isEs = language === 'es';
   const [autoFillNotice, setAutoFillNotice] = useState<string | null>(null);
@@ -276,6 +286,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       !p5Notes &&
       executionModel === 'standard_principal' &&
       accountMode === 'challenge' &&
+      weekRegime === 'scarcity' &&
       Object.values(preTradeChecks).every((v) => !v) &&
       pillars.p2 === 'neutral' &&
       pillars.p3 === 'neutral' &&
@@ -305,15 +316,15 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       weekRegime,
       preTradeChecks,
       state: pillars,
-      baseEvents: baseEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note })),
-      quoteEvents: quoteEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note }))
+      baseEvents: baseEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note, week: resolveEventWeek(e) })),
+      quoteEvents: quoteEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note, week: resolveEventWeek(e) }))
     };
     try {
       localStorage.setItem('kairos_sentiment_definer_data', JSON.stringify(data));
     } catch {
       // ignore
     }
-  }, [hasHydrated, baseCurrency, quoteCurrency, calendarScope, noteCB, noteGeo, p4Vix, p4Oil, p4Gold, p4Notes, p5Notes, executionModel, accountMode, preTradeChecks, pillars, baseEvents, quoteEvents]);
+  }, [hasHydrated, baseCurrency, quoteCurrency, calendarScope, noteCB, noteGeo, p4Vix, p4Oil, p4Gold, p4Notes, p5Notes, executionModel, accountMode, weekRegime, preTradeChecks, pillars, baseEvents, quoteEvents]);
 
   // Mathematical Score Calculation (Aligned with Finanstrading Course Rules: 3-or-1, CB King, Contradiction Veto)
   let baseScore = 0;
@@ -820,8 +831,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       setBaseCurrency('EUR');
       setQuoteCurrency('AUD');
       setCalendarScope('both');
-      setBaseEvents([{ id: `b_${Date.now()}`, type: 'none', bias: 'none', note: '' }]);
-      setQuoteEvents([{ id: `q_${Date.now()}`, type: 'none', bias: 'none', note: '' }]);
+      setBaseEvents([{ id: `b_${Date.now()}`, type: 'none', bias: 'none', note: '', week: 'current' }]);
+      setQuoteEvents([{ id: `q_${Date.now()}`, type: 'none', bias: 'none', note: '', week: 'current' }]);
       setPillars({ p2: 'neutral', p3: 'neutral', p4: 'neutral', p5: 'neutral' });
       setP4Vix('');
       setP4Oil('');
@@ -832,15 +843,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       setNoteGeo('');
       setExecutionModel('standard_principal');
       setAccountMode('challenge');
-      setPreTradeChecks({
-        noPendingNews: false,
-        activeSession: false,
-        extramacroChecked: false,
-        cleanZone: false,
-        validPattern: false,
-        noOverexposure: false,
-        controlZone: false
-      });
+      setWeekRegime('scarcity');
+      setPreTradeChecks({ ...DEFAULT_PRE_TRADE_CHECKS });
     }
   };
 
@@ -867,8 +871,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       weekRegime,
       preTradeChecks,
       state: pillars,
-      baseEvents: baseEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note })),
-      quoteEvents: quoteEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note }))
+      baseEvents: baseEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note, week: resolveEventWeek(e) })),
+      quoteEvents: quoteEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note, week: resolveEventWeek(e) }))
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -905,7 +909,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         if (data.accountMode) setAccountMode(data.accountMode);
         if (data.weekRegime === 'scarcity' || data.weekRegime === 'abundance') setWeekRegime(data.weekRegime);
         if (data.preTradeChecks && typeof data.preTradeChecks === 'object') {
-          setPreTradeChecks(prev => ({ ...prev, ...data.preTradeChecks }));
+          setPreTradeChecks({ ...DEFAULT_PRE_TRADE_CHECKS, ...data.preTradeChecks });
         }
         if (data.state) {
           setPillars({
@@ -916,20 +920,28 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
           });
         }
         if (Array.isArray(data.baseEvents) && data.baseEvents.length > 0) {
-          setBaseEvents(data.baseEvents.map((item: any, idx: number) => ({
-            id: `b_${idx}_${Date.now()}`,
-            type: item.type || 'none',
-            bias: item.bias || 'none',
-            note: localizeCalendarNote(item.note || '', language)
-          })));
+          setBaseEvents(data.baseEvents.map((item: any, idx: number) => {
+            const note = localizeCalendarNote(item.note || '', language);
+            return {
+              id: `b_${idx}_${Date.now()}`,
+              type: item.type || 'none',
+              bias: item.bias || 'none',
+              note,
+              week: resolveEventWeek({ week: item.week, note })
+            };
+          }));
         }
         if (Array.isArray(data.quoteEvents) && data.quoteEvents.length > 0) {
-          setQuoteEvents(data.quoteEvents.map((item: any, idx: number) => ({
-            id: `q_${idx}_${Date.now()}`,
-            type: item.type || 'none',
-            bias: item.bias || 'none',
-            note: localizeCalendarNote(item.note || '', language)
-          })));
+          setQuoteEvents(data.quoteEvents.map((item: any, idx: number) => {
+            const note = localizeCalendarNote(item.note || '', language);
+            return {
+              id: `q_${idx}_${Date.now()}`,
+              type: item.type || 'none',
+              bias: item.bias || 'none',
+              note,
+              week: resolveEventWeek({ week: item.week, note })
+            };
+          }));
         }
       } catch {
         alert(isEs ? 'Archivo de respaldo no válido' : 'Invalid backup JSON file');

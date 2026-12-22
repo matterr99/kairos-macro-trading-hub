@@ -704,12 +704,12 @@ export function buildQuantDeskPayloadFromPair(
 
   const baseEvents =
     baseCal.events.length > 0
-      ? baseCal.events.map((ev) => ({ type: ev.type, bias: ev.bias, note: ev.note }))
-      : [{ type: 'none', bias: 'none', note: '' }];
+      ? baseCal.events.map((ev) => ({ type: ev.type, bias: ev.bias, note: ev.note, week: ev.week }))
+      : [{ type: 'none', bias: 'none', note: '', week: 'current' as const }];
   const quoteEvents =
     quoteCal.events.length > 0
-      ? quoteCal.events.map((ev) => ({ type: ev.type, bias: ev.bias, note: ev.note }))
-      : [{ type: 'none', bias: 'none', note: '' }];
+      ? quoteCal.events.map((ev) => ({ type: ev.type, bias: ev.bias, note: ev.note, week: ev.week }))
+      : [{ type: 'none', bias: 'none', note: '', week: 'current' as const }];
 
   const vix = intermarketSnapshot?.series?.VIXCLS?.value;
   const oil = intermarketSnapshot?.series?.DCOILWTICO?.value;
@@ -744,8 +744,11 @@ export function buildQuantDeskPayloadFromPair(
     p5Notes: ctx.manual.note || '',
     executionModel: 'standard_principal',
     accountMode: 'challenge',
+    weekRegime: ctx.p1Freshness === 'prior_only' || ctx.p1Freshness === 'none' ? 'scarcity' : 'abundance',
     preTradeChecks: {
       noPendingNews: false,
+      activeSession: false,
+      extramacroChecked: false,
       cleanZone: false,
       validPattern: false,
       noOverexposure: false,

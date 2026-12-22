@@ -34,7 +34,7 @@ function formatNyTime(now: Date): string {
       timeZone: 'America/New_York',
       hour: '2-digit',
       minute: '2-digit',
-      hour12: false,
+      hourCycle: 'h23',
     }).format(now);
     return `${formatted} NY`;
   } catch {
@@ -42,15 +42,43 @@ function formatNyTime(now: Date): string {
   }
 }
 
+const WEEKDAY_MAP: Record<string, number> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
+
+function getZonedHourAndDay(now: Date, timeZone: string): { day: number; hour: number } {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      weekday: 'short',
+      hour: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(now);
+    const weekdayPart = parts.find((p) => p.type === 'weekday')?.value ?? '';
+    const hourPart = parts.find((p) => p.type === 'hour')?.value ?? '';
+    const day = WEEKDAY_MAP[weekdayPart] ?? now.getUTCDay();
+    const hour = Number.parseInt(hourPart, 10);
+    return { day, hour: Number.isFinite(hour) ? hour % 24 : now.getUTCHours() };
+  } catch {
+    return { day: now.getUTCDay(), hour: now.getUTCHours() };
+  }
+}
+
 export function getActiveTradingSession(now: Date = new Date()): TradingSessionStatus {
-  const day = now.getUTCDay(); // 0 = Sun, 5 = Fri, 6 = Sat
-  const hour = now.getUTCHours();
+  const ny = getZonedHourAndDay(now, 'America/New_York');
+  const lon = getZonedHourAndDay(now, 'Europe/London');
   const utcTime = formatUtcTime(now);
   const nyTime = formatNyTime(now);
-  const isFridayAfternoon = day === 5 && hour >= 16;
+  const isFridayAfternoon = ny.day === 5 && ny.hour >= 12;
 
-  // Weekend: Sat all day, Sun before 22:00 UTC, or Fri >= 20:00 UTC
-  if (day === 6 || (day === 0 && hour < 22) || (day === 5 && hour >= 20)) {
+  // Weekend: Sat all day, Sun before 17:00 NY open, or Fri >= 17:00 NY close
+  if (ny.day === 6 || (ny.day === 0 && ny.hour < 17) || (ny.day === 5 && ny.hour >= 17)) {
     return {
       id: 'weekend',
       tone: 'avoid',
@@ -64,8 +92,8 @@ export function getActiveTradingSession(now: Date = new Date()): TradingSessionS
     };
   }
 
-  // London-NY Overlap: 12:00 - 16:00 UTC
-  if (hour >= 12 && hour < 16) {
+  // London-NY Overlap: London open (08:00-17:00 London) & NY 08:00-12:00 (DST-accurate year-round)
+  if (lon.hour >= 8 && lon.hour < 17 && ny.hour >= 8 && ny.hour < 12) {
     return {
       id: 'london_ny_overlap',
       tone: 'optimal',
@@ -79,8 +107,8 @@ export function getActiveTradingSession(now: Date = new Date()): TradingSessionS
     };
   }
 
-  // London Session: 07:00 - 12:00 UTC
-  if (hour >= 7 && hour < 12) {
+  // London Session (pre-NY): London open (08:00-17:00 London) before NY 08:00
+  if (lon.hour >= 8 && lon.hour < 17 && ny.hour < 8) {
     return {
       id: 'london',
       tone: 'optimal',
@@ -94,8 +122,8 @@ export function getActiveTradingSession(now: Date = new Date()): TradingSessionS
     };
   }
 
-  // Late NY (Post-Overlap): 16:00 - 20:00 UTC
-  if (hour >= 16 && hour < 20) {
+  // Late NY (Post-Overlap): 12:00 - 16:00 NY
+  if (ny.hour >= 12 && ny.hour < 16) {
     return {
       id: 'ny_late',
       tone: 'caution',
@@ -113,8 +141,8 @@ export function getActiveTradingSession(now: Date = new Date()): TradingSessionS
     };
   }
 
-  // NY Close / Rollover: 20:00 - 23:00 UTC
-  if (hour >= 20 && hour < 23) {
+  // NY Close / Rollover: 16:00 - 19:00 NY
+  if (ny.hour >= 16 && ny.hour < 19) {
     return {
       id: 'ny_rollover',
       tone: 'avoid',
@@ -128,7 +156,7 @@ export function getActiveTradingSession(now: Date = new Date()): TradingSessionS
     };
   }
 
-  // Asia / Low-Volume: 23:00 - 07:00 UTC
+  // Asia / Low-Volume: 19:00 NY until London 08:00 open
   return {
     id: 'asia',
     tone: 'avoid',
