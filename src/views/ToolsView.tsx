@@ -1504,6 +1504,34 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     return null;
   };
 
+  // Region to G10 currency mapping (declared before Consensus useMemos to avoid TDZ)
+  const INVESTING_COM_MAP: Record<string, string> = {
+    'US': 'USD',
+    'UK': 'GBP',
+    'JP': 'JPY',
+    'CH': 'CHF',
+    'CA': 'CAD',
+    'AU': 'AUD',
+    'NZ': 'NZD',
+    'DE': 'EUR',
+    'FR': 'EUR',
+    'IT': 'EUR',
+    'ES': 'EUR',
+    'EU': 'EUR',
+    'EMU': 'EUR',
+    // Standard 3-letter codes & aliases
+    'USD': 'USD', 'USA': 'USD',
+    'GBP': 'GBP', 'GB': 'GBP', 'GBR': 'GBP',
+    'JPY': 'JPY', 'JPN': 'JPY',
+    'CHF': 'CHF', 'CHE': 'CHF',
+    'CAD': 'CAD', 'CAN': 'CAD',
+    'AUD': 'AUD', 'AUS': 'AUD',
+    'NZD': 'NZD', 'NZL': 'NZD',
+    'EUR': 'EUR', 'EA': 'EUR', 'GER': 'EUR', 'FRA': 'EUR', 'ITA': 'EUR', 'ESP': 'EUR'
+  };
+
+  const G10_CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF'];
+
   // High-precision matcher for raw pasted Investing.com prints -> Consensus events (CME & Weekly Calendar)
   const findMatchingPastedActual = (
     rawCcy: string,
@@ -2261,34 +2289,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     // Surveys & Confidence Indices (CONFIDENCE, INDEX_SMALL, SURVEY_5, ANZ_BIZ)
     return parseFloat(num.toFixed(2));
   };
-
-  // 2. REGION TO G10 CURRENCY MAPPING
-  const INVESTING_COM_MAP: Record<string, string> = {
-    'US': 'USD',
-    'UK': 'GBP',
-    'JP': 'JPY',
-    'CH': 'CHF',
-    'CA': 'CAD',
-    'AU': 'AUD',
-    'NZ': 'NZD',
-    'DE': 'EUR',
-    'FR': 'EUR',
-    'IT': 'EUR',
-    'ES': 'EUR',
-    'EU': 'EUR',
-    'EMU': 'EUR',
-    // Standard 3-letter codes & aliases
-    'USD': 'USD', 'USA': 'USD',
-    'GBP': 'GBP', 'GB': 'GBP', 'GBR': 'GBP',
-    'JPY': 'JPY', 'JPN': 'JPY',
-    'CHF': 'CHF', 'CHE': 'CHF',
-    'CAD': 'CAD', 'CAN': 'CAD',
-    'AUD': 'AUD', 'AUS': 'AUD',
-    'NZD': 'NZD', 'NZL': 'NZD',
-    'EUR': 'EUR', 'EA': 'EUR', 'GER': 'EUR', 'FRA': 'EUR', 'ITA': 'EUR', 'ESP': 'EUR'
-  };
-
-  const G10_CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF'];
 
   const processCurrencySpreadsheet = (file: File) => {
     if (!file) return;
