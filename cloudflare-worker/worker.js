@@ -109,6 +109,20 @@ const YAHOO_INTERMARKET_MAP = {
 
 // Per-isolate memory cache + safe Cache API fallback
 const memCache = new Map();
+const refreshCooldowns = new Map();
+const REFRESH_COOLDOWN_MS = 30 * 1000; // 30s cooldown for unauthenticated ?refresh=1
+let lastBisLkgHash = '';
+let lastBisLkgSavedMs = 0;
+
+function allowRefreshBypass(endpointKey) {
+  const now = Date.now();
+  const last = refreshCooldowns.get(endpointKey) || 0;
+  if (now - last < REFRESH_COOLDOWN_MS) {
+    return false;
+  }
+  refreshCooldowns.set(endpointKey, now);
+  return true;
+}
 
 function getMemCache(key) {
   const hit = memCache.get(key);
@@ -190,6 +204,7 @@ function jsonResponse(body, status = 200, extraHeaders = {}) {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
       ...extraHeaders,
     },
   });
@@ -400,15 +415,21 @@ async function handleRates(env, ctx, bypassCache = false) {
       Object.assign(rates, bisRates);
       if (env && env.KAIROS_STATE) {
         try {
-          const lkgPayload = JSON.stringify({
-            rates: bisRates,
-            savedAt: new Date().toISOString(),
-          });
-          const putPromise = env.KAIROS_STATE.put(KV_BIS_RATES_LKG_KEY, lkgPayload);
-          if (ctx && typeof ctx.waitUntil === 'function') {
-            ctx.waitUntil(putPromise);
-          } else {
-            await putPromise;
+          const ratesHash = JSON.stringify(bisRates);
+          const nowMs = Date.now();
+          if (ratesHash !== lastBisLkgHash || nowMs - lastBisLkgSavedMs > 6 * 60 * 60 * 1000) {
+            lastBisLkgHash = ratesHash;
+            lastBisLkgSavedMs = nowMs;
+            const lkgPayload = JSON.stringify({
+              rates: bisRates,
+              savedAt: new Date().toISOString(),
+            });
+            const putPromise = env.KAIROS_STATE.put(KV_BIS_RATES_LKG_KEY, lkgPayload);
+            if (ctx && typeof ctx.waitUntil === 'function') {
+              ctx.waitUntil(putPromise);
+            } else {
+              await putPromise;
+            }
           }
         } catch (kvErr) {
           console.warn('KV BIS LKG save failed:', kvErr && kvErr.message ? kvErr.message : kvErr);
@@ -791,7 +812,11 @@ async function handleWeeklyCalendar(weekParam, ctx) {
     rows.push([dateStr, timeStr, ccy, eventTitle, impact, actual, forecast, previous]);
   }
 
-  const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
+  const esc = (v) => {
+    const str = String(v || '');
+    const safe = /^[=@\t\r]/.test(str) || /^[+-](?![\d.])/.test(str) ? `'${str}` : str;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   const csv = rows.map((r) => r.map(esc).join(',')).join('\n');
   const payload = {
     week,
@@ -945,7 +970,7 @@ export default {
 
     if (request.method === 'GET' && path === '/api/rates') {
       try {
-        const bypassCache = url.searchParams.get('refresh') === '1';
+        const bypassCache = url.searchParams.get('refresh') === '1' && allowRefreshBypass('rates');
         const res = await handleRates(env, ctx, bypassCache);
         return jsonResponse(res.body, res.status, corsHeaders);
       } catch (err) {
@@ -964,7 +989,7 @@ export default {
 
     if (request.method === 'GET' && path === '/api/intermarket') {
       try {
-        const bypassCache = url.searchParams.get('refresh') === '1';
+        const bypassCache = url.searchParams.get('refresh') === '1' && allowRefreshBypass('intermarket');
         const res = await handleIntermarket(env, ctx, bypassCache);
         return jsonResponse(res.body, res.status, corsHeaders);
       } catch (err) {

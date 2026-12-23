@@ -5,7 +5,7 @@ import { ToolHeader } from './ToolHeader';
 import { ToolGuide } from './ToolGuide';
 import { G10_CENTRAL_BANK_CONFIGS } from '../utils/centralBankUtils';
 import { readStoredValuationTotals } from '../utils/valuationScoring';
-import { CB_LIVE_RATES_CACHE_KEY } from '../hooks/useCentralBankRates';
+import { CB_LIVE_RATES_CACHE_KEY, CB_RATE_OVERRIDES_KEY } from '../hooks/useCentralBankRates';
 import { INTERMARKET_CACHE_KEY } from '../hooks/useIntermarketData';
 import { CalendarWeekScope, readCurrencyCalendarEvents, localizeCalendarNote } from '../utils/calendarToQuantDesk';
 import {
@@ -705,19 +705,27 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       );
     }
 
-    // 2. Central Bank Live Rates (Pillar 5)
+    // 2. Central Bank Live Rates + Manual Overrides (Pillar 5)
     try {
       const liveRaw = sessionStorage.getItem(CB_LIVE_RATES_CACHE_KEY);
       const liveRates = liveRaw ? JSON.parse(liveRaw) : {};
+      const ovRaw = localStorage.getItem(CB_RATE_OVERRIDES_KEY);
+      const manualOverrides = ovRaw ? JSON.parse(ovRaw) : {};
       const baseCfg = G10_CENTRAL_BANK_CONFIGS.find((c) => c.currency === baseCurrency);
       const quoteCfg = G10_CENTRAL_BANK_CONFIGS.find((c) => c.currency === quoteCurrency);
       if (baseCfg && quoteCfg) {
+        const baseOv = manualOverrides?.[baseCfg.code]?.rate;
+        const quoteOv = manualOverrides?.[quoteCfg.code]?.rate;
         const baseEff =
-          typeof liveRates?.[baseCfg.code] === 'number'
+          typeof baseOv === 'number' && Number.isFinite(baseOv)
+            ? baseOv
+            : typeof liveRates?.[baseCfg.code] === 'number'
             ? liveRates[baseCfg.code]
             : baseCfg.fallbackRate;
         const quoteEff =
-          typeof liveRates?.[quoteCfg.code] === 'number'
+          typeof quoteOv === 'number' && Number.isFinite(quoteOv)
+            ? quoteOv
+            : typeof liveRates?.[quoteCfg.code] === 'number'
             ? liveRates[quoteCfg.code]
             : quoteCfg.fallbackRate;
         const p5Next: 'buy' | 'sell' | 'neutral' =
@@ -1339,7 +1347,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             
             {/* LEFT 7 COLS: POINT 1 ECONOMIC NEWS CATALYST GRID */}
-            <div className="lg:col-span-7 space-y-6">
+            <div className="lg:col-span-7 min-w-0 space-y-6">
               
               <div className="bg-[var(--surface)] rounded-sm border border-[var(--line)] p-5 sm:p-6 shadow-2xl space-y-5">
                 
@@ -1468,10 +1476,10 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-5">
                   
                   {/* BASE CURRENCY EVENTS PANEL */}
-                  <div className="bg-[var(--bg)] p-4 rounded-sm border border-[var(--line)] space-y-3 font-mono">
+                  <div className="bg-[var(--bg)] p-4 rounded-sm border border-[var(--line)] space-y-3 font-mono min-w-0">
                     <div className="flex justify-between items-center border-b border-[var(--line)] pb-2 gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-xs font-bold text-[var(--accent)] uppercase truncate">
@@ -1500,21 +1508,21 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                     
                     <div className="space-y-3">
                       {baseEvents.map((evt) => (
-                        <div key={evt.id} className="bg-[var(--surface)] border border-[var(--line)] rounded-sm p-3 space-y-2 relative">
-                          <div className="flex flex-col gap-2">
+                        <div key={evt.id} className="bg-[var(--surface)] border border-[var(--line)] rounded-sm p-3 space-y-2 relative min-w-0">
+                          <div className="flex flex-col gap-2 min-w-0">
                             <select 
                               value={evt.type} 
                               onChange={(e) => updateBaseEvent(evt.id, { type: e.target.value })}
-                              className="w-full bg-[var(--bg)] border border-[var(--line)] text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 cursor-pointer font-mono min-h-[38px] sm:min-h-[34px]"
+                              className="w-full min-w-0 bg-[var(--bg)] border border-[var(--line)] text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 cursor-pointer font-mono min-h-[38px] sm:min-h-[34px]"
                             >
                               {renderEventOptions()}
                             </select>
 
-                            <div className="flex items-center gap-2 w-full">
+                            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full min-w-0">
                               <select 
                                 value={evt.bias} 
                                 onChange={(e) => updateBaseEvent(evt.id, { bias: e.target.value as any })}
-                                className="flex-1 bg-[var(--bg)] border border-[var(--line)] text-[10px] sm:text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 font-bold cursor-pointer font-mono min-h-[38px] sm:min-h-[34px]"
+                                className="flex-1 min-w-0 bg-[var(--bg)] border border-[var(--line)] text-[10px] sm:text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 font-bold cursor-pointer font-mono min-h-[38px] sm:min-h-[34px]"
                               >
                                 <option value="none">-- {isEs ? 'SESGO' : 'BIAS'} --</option>
                                 <option value="very_bullish" className="text-emerald-400">🟢 {isEs ? 'MUY ALCISTA (+2)' : 'VERY BULLISH (+2)'}</option>
@@ -1570,7 +1578,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   </div>
 
                   {/* QUOTE CURRENCY EVENTS PANEL */}
-                  <div className="bg-[var(--bg)] p-4 rounded-sm border border-[var(--line)] space-y-3 font-mono">
+                  <div className="bg-[var(--bg)] p-4 rounded-sm border border-[var(--line)] space-y-3 font-mono min-w-0">
                     <div className="flex justify-between items-center border-b border-[var(--line)] pb-2 gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-xs font-bold text-[var(--accent)] uppercase truncate">
@@ -1599,21 +1607,21 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                     
                     <div className="space-y-3">
                       {quoteEvents.map((evt) => (
-                        <div key={evt.id} className="bg-[var(--surface)] border border-[var(--line)] rounded-sm p-3 space-y-2 relative">
-                          <div className="flex flex-col gap-2">
+                        <div key={evt.id} className="bg-[var(--surface)] border border-[var(--line)] rounded-sm p-3 space-y-2 relative min-w-0">
+                          <div className="flex flex-col gap-2 min-w-0">
                             <select 
                               value={evt.type} 
                               onChange={(e) => updateQuoteEvent(evt.id, { type: e.target.value })}
-                              className="w-full bg-[var(--bg)] border border-[var(--line)] text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 cursor-pointer font-mono min-h-[38px] sm:min-h-[34px]"
+                              className="w-full min-w-0 bg-[var(--bg)] border border-[var(--line)] text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 cursor-pointer font-mono min-h-[38px] sm:min-h-[34px]"
                             >
                               {renderEventOptions()}
                             </select>
 
-                            <div className="flex items-center gap-2 w-full">
+                            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full min-w-0">
                               <select 
                                 value={evt.bias} 
                                 onChange={(e) => updateQuoteEvent(evt.id, { bias: e.target.value as any })}
-                                className="flex-1 bg-[var(--bg)] border border-[var(--line)] text-[10px] sm:text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 font-bold cursor-pointer font-mono min-h-[38px] sm:min-h-[34px]"
+                                className="flex-1 min-w-0 bg-[var(--bg)] border border-[var(--line)] text-[10px] sm:text-xs p-2 sm:p-1.5 rounded-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]/50 font-bold cursor-pointer font-mono min-h-[38px] sm:min-h-[34px]"
                               >
                                 <option value="none">-- {isEs ? 'SESGO' : 'BIAS'} --</option>
                                 <option value="very_bullish" className="text-emerald-400">🟢 {isEs ? 'MUY ALCISTA (+2)' : 'VERY BULLISH (+2)'}</option>
@@ -1719,11 +1727,11 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
             </div>
 
             {/* RIGHT 5 COLS: POINTS 2-5 SUPPORTING MARKET FACTORS */}
-            <div className="lg:col-span-5 space-y-6">
+            <div className="lg:col-span-5 min-w-0 space-y-6">
               
               <div className="bg-[var(--surface)] rounded-sm border border-[var(--line)] p-5 sm:p-6 shadow-2xl space-y-4 font-mono">
                 
-                <div className="flex justify-between items-center border-b border-[var(--line)] pb-3">
+                <div className="flex flex-wrap justify-between items-center gap-2 border-b border-[var(--line)] pb-3">
                   <div>
                     <span className="text-[var(--accent)] font-bold text-[10px] tracking-widest uppercase block">
                       // {isEs ? 'PUNTOS 2–5: PILARES DE APOYO' : 'POINTS 2–5: SUPPORTING PILLARS'}
@@ -1739,8 +1747,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
 
                 {/* PILLAR 2: RETAIL SENTIMENT (SSI) */}
                 <div className="bg-[var(--bg)] border border-[var(--line)] p-4 rounded-sm space-y-3">
-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                    <div>
+                  <div className="flex flex-col sm:flex-row lg:flex-col 2xl:flex-row justify-between items-start sm:items-center lg:items-start 2xl:items-center gap-3">
+                    <div className="min-w-0">
                       <span className="text-[9px] text-[var(--ink-muted)] font-bold uppercase tracking-wider block">// {isEs ? 'PILAR 2' : 'PILLAR 2'}</span>
                       <h5 className="text-xs font-bold text-[var(--ink)] uppercase">{isEs ? 'Sentimiento Minorista (SSI)' : 'Retail Sentiment (SSI)'}</h5>
                       <p className="text-[11px] text-[var(--ink-muted)] font-sans mt-0.5">
@@ -1749,10 +1757,10 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                           : 'Your contrarian trade bias (select SELL if retail is heavily long, BUY if heavily short).'}
                       </p>
                     </div>
-                    <div className="flex gap-1.5 w-full sm:w-auto shrink-0 justify-end">
+                    <div className="flex gap-1.5 w-full sm:w-auto lg:w-full 2xl:w-auto shrink-0 justify-end">
                       <button 
                         onClick={() => togglePillar('p2', 'buy')} 
-                        className={`flex-1 sm:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
+                        className={`flex-1 sm:flex-initial lg:flex-1 2xl:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
                           pillars.p2 === 'buy' 
                             ? 'bg-[var(--accent)]/10 text-[var(--accent)] border-[var(--accent)]' 
                             : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--accent)]'
@@ -1762,7 +1770,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       </button>
                       <button 
                         onClick={() => togglePillar('p2', 'sell')} 
-                        className={`flex-1 sm:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
+                        className={`flex-1 sm:flex-initial lg:flex-1 2xl:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
                           pillars.p2 === 'sell' 
                             ? 'bg-rose-950/40 text-rose-300 border-rose-500' 
                             : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-muted)] hover:text-rose-400'
@@ -1772,7 +1780,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       </button>
                       <button 
                         onClick={() => togglePillar('p2', 'neutral')} 
-                        className={`flex-1 sm:flex-initial text-center sm:min-w-[56px] border text-[11px] sm:text-[10px] px-2.5 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
+                        className={`flex-1 sm:flex-initial lg:flex-1 2xl:flex-initial text-center sm:min-w-[56px] border text-[11px] sm:text-[10px] px-2.5 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
                           pillars.p2 === 'neutral' 
                             ? 'bg-[var(--surface-2)] text-[var(--ink)] border-[var(--line-strong)]' 
                             : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -1786,18 +1794,18 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
 
                 {/* PILLAR 3: CURRENCY WEIGHTING */}
                 <div className="bg-[var(--bg)] border border-[var(--line)] p-4 rounded-sm space-y-3">
-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                    <div>
+                  <div className="flex flex-col sm:flex-row lg:flex-col 2xl:flex-row justify-between items-start sm:items-center lg:items-start 2xl:items-center gap-3">
+                    <div className="min-w-0">
                       <span className="text-[9px] text-[var(--ink-muted)] font-bold uppercase tracking-wider block">// {isEs ? 'PILAR 3' : 'PILLAR 3'}</span>
                       <h5 className="text-xs font-bold text-[var(--ink)] uppercase">{isEs ? 'Ponderación de Divisas' : 'Currency Weighting'}</h5>
                       <p className="text-[11px] text-[var(--ink-muted)] font-sans mt-0.5">
                         {isEs ? 'Puntuación macro: inflación, empleo y PIB.' : 'Macro score based on inflation, jobs & GDP.'}
                       </p>
                     </div>
-                    <div className="flex gap-1.5 w-full sm:w-auto shrink-0 justify-end">
+                    <div className="flex gap-1.5 w-full sm:w-auto lg:w-full 2xl:w-auto shrink-0 justify-end">
                       <button 
                         onClick={() => togglePillar('p3', 'buy')} 
-                        className={`flex-1 sm:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
+                        className={`flex-1 sm:flex-initial lg:flex-1 2xl:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
                           pillars.p3 === 'buy' 
                             ? 'bg-[var(--accent)]/10 text-[var(--accent)] border-[var(--accent)]' 
                             : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--accent)]'
@@ -1807,7 +1815,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       </button>
                       <button 
                         onClick={() => togglePillar('p3', 'sell')} 
-                        className={`flex-1 sm:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
+                        className={`flex-1 sm:flex-initial lg:flex-1 2xl:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
                           pillars.p3 === 'sell' 
                             ? 'bg-rose-950/40 text-rose-300 border-rose-500' 
                             : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-muted)] hover:text-rose-400'
@@ -1817,7 +1825,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       </button>
                       <button 
                         onClick={() => togglePillar('p3', 'neutral')} 
-                        className={`flex-1 sm:flex-initial text-center sm:min-w-[56px] border text-[11px] sm:text-[10px] px-2.5 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
+                        className={`flex-1 sm:flex-initial lg:flex-1 2xl:flex-initial text-center sm:min-w-[56px] border text-[11px] sm:text-[10px] px-2.5 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
                           pillars.p3 === 'neutral' 
                             ? 'bg-[var(--surface-2)] text-[var(--ink)] border-[var(--line-strong)]' 
                             : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -1831,18 +1839,18 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
 
                 {/* PILLAR 4: RISK SENTIMENT */}
                 <div className="bg-[var(--bg)] border border-[var(--line)] p-4 rounded-sm space-y-3">
-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                    <div>
+                  <div className="flex flex-col sm:flex-row lg:flex-col 2xl:flex-row justify-between items-start sm:items-center lg:items-start 2xl:items-center gap-3">
+                    <div className="min-w-0">
                       <span className="text-[9px] text-[var(--ink-muted)] font-bold uppercase tracking-wider block">// {isEs ? 'PILAR 4' : 'PILLAR 4'}</span>
                       <h5 className="text-xs font-bold text-[var(--ink)] uppercase">{isEs ? 'Sentimiento de Riesgo (Intermercados)' : 'Risk Sentiment (Cross-Asset)'}</h5>
                       <p className="text-[11px] text-[var(--ink-muted)] font-sans mt-0.5">
                         {isEs ? 'Bolsas, oro y materias primas.' : 'Equities, gold & commodities.'}
                       </p>
                     </div>
-                    <div className="flex gap-1.5 w-full sm:w-auto shrink-0 justify-end">
+                    <div className="flex gap-1.5 w-full sm:w-auto lg:w-full 2xl:w-auto shrink-0 justify-end">
                       <button 
                         onClick={() => togglePillar('p4', 'buy')} 
-                        className={`flex-1 sm:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
+                        className={`flex-1 sm:flex-initial lg:flex-1 2xl:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
                           pillars.p4 === 'buy' 
                             ? 'bg-[var(--accent)]/10 text-[var(--accent)] border-[var(--accent)]' 
                             : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--accent)]'
@@ -1852,7 +1860,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       </button>
                       <button 
                         onClick={() => togglePillar('p4', 'sell')} 
-                        className={`flex-1 sm:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
+                        className={`flex-1 sm:flex-initial lg:flex-1 2xl:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
                           pillars.p4 === 'sell' 
                             ? 'bg-rose-950/40 text-rose-300 border-rose-500' 
                             : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-muted)] hover:text-rose-400'
@@ -1862,7 +1870,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       </button>
                       <button 
                         onClick={() => togglePillar('p4', 'neutral')} 
-                        className={`flex-1 sm:flex-initial text-center sm:min-w-[56px] border text-[11px] sm:text-[10px] px-2.5 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
+                        className={`flex-1 sm:flex-initial lg:flex-1 2xl:flex-initial text-center sm:min-w-[56px] border text-[11px] sm:text-[10px] px-2.5 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
                           pillars.p4 === 'neutral' 
                             ? 'bg-[var(--surface-2)] text-[var(--ink)] border-[var(--line-strong)]' 
                             : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -1874,7 +1882,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   </div>
 
                   {/* Commodity & Risk Inputs */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-[var(--line)]">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 2xl:grid-cols-3 gap-2 pt-2 border-t border-[var(--line)]">
                     <div>
                       <label className="block text-[8px] font-bold text-[var(--accent)] uppercase mb-1">
                         {isEs ? 'VIX (Sentimiento Global)' : 'VIX (Global Risk)'}
@@ -1911,7 +1919,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                         className="w-full bg-[var(--surface)] border border-[var(--line)] rounded-sm p-2 sm:p-1.5 text-xs focus:outline-none focus:border-[var(--accent)]/50 text-[var(--ink)] font-mono min-h-[36px] sm:min-h-[32px]"
                       />
                     </div>
-                    <div className="sm:col-span-3">
+                    <div className="sm:col-span-3 lg:col-span-1 2xl:col-span-3">
                       <label className="block text-[8px] font-bold text-[var(--ink-muted)] uppercase mb-1">
                         {isEs ? 'Notas de Riesgo' : 'Risk Sentiment Notes'}
                       </label>
@@ -1928,18 +1936,18 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
 
                 {/* PILLAR 5: CENTRAL BANKS & INTEREST RATES */}
                 <div className="bg-[var(--bg)] border border-[var(--line)] p-4 rounded-sm space-y-3">
-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                    <div>
+                  <div className="flex flex-col sm:flex-row lg:flex-col 2xl:flex-row justify-between items-start sm:items-center lg:items-start 2xl:items-center gap-3">
+                    <div className="min-w-0">
                       <span className="text-[9px] text-[var(--ink-muted)] font-bold uppercase tracking-wider block">// {isEs ? 'PILAR 5' : 'PILLAR 5'}</span>
                       <h5 className="text-xs font-bold text-[var(--ink)] uppercase">{isEs ? 'Tasas de Interés y Bancos Centrales' : 'Interest Rates & Policy'}</h5>
                       <p className="text-[11px] text-[var(--ink-muted)] font-sans mt-0.5">
                         {isEs ? 'Divergencia Hawkish vs Dovish y diferenciales.' : 'Hawkish vs Dovish divergence & yield spreads.'}
                       </p>
                     </div>
-                    <div className="flex gap-1.5 w-full sm:w-auto shrink-0 justify-end">
+                    <div className="flex gap-1.5 w-full sm:w-auto lg:w-full 2xl:w-auto shrink-0 justify-end">
                       <button 
                         onClick={() => togglePillar('p5', 'buy')} 
-                        className={`flex-1 sm:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
+                        className={`flex-1 sm:flex-initial lg:flex-1 2xl:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
                           pillars.p5 === 'buy' 
                             ? 'bg-[var(--accent)]/10 text-[var(--accent)] border-[var(--accent)]' 
                             : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--accent)]'
@@ -1949,7 +1957,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       </button>
                       <button 
                         onClick={() => togglePillar('p5', 'sell')} 
-                        className={`flex-1 sm:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
+                        className={`flex-1 sm:flex-initial lg:flex-1 2xl:flex-initial text-center sm:min-w-[76px] border text-[11px] sm:text-[10px] px-3 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
                           pillars.p5 === 'sell' 
                             ? 'bg-rose-950/40 text-rose-300 border-rose-500' 
                             : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-muted)] hover:text-rose-400'
@@ -1959,7 +1967,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       </button>
                       <button 
                         onClick={() => togglePillar('p5', 'neutral')} 
-                        className={`flex-1 sm:flex-initial text-center sm:min-w-[56px] border text-[11px] sm:text-[10px] px-2.5 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
+                        className={`flex-1 sm:flex-initial lg:flex-1 2xl:flex-initial text-center sm:min-w-[56px] border text-[11px] sm:text-[10px] px-2.5 py-2 sm:py-1.5 rounded-sm font-bold transition cursor-pointer min-h-[38px] sm:min-h-[34px] flex items-center justify-center ${
                           pillars.p5 === 'neutral' 
                             ? 'bg-[var(--surface-2)] text-[var(--ink)] border-[var(--line-strong)]' 
                             : 'bg-[var(--surface-2)] border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -2087,7 +2095,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   <span className="text-[9px] text-[var(--ink-muted)] font-bold uppercase tracking-wider block">
                     {isEs ? '2. Modo de Cuenta y Riesgo (Clases 35–36)' : '2. Account Risk Mode (Classes 35–36)'}
                   </span>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => setAccountMode('challenge')}

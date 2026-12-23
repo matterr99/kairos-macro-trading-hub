@@ -798,8 +798,10 @@
         function renderSummaryScores(totals) {
             const container = document.getElementById('currencySummary');
             container.innerHTML = '';
+            const allowedCcy = new Set(['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF']);
             for (const c in totals) {
-                const score = totals[c];
+                if (!allowedCcy.has(c)) continue;
+                const score = Number(totals[c]) || 0;
                 const scoreColor = score > 0 ? 'text-cyan-400' : score < 0 ? 'text-rose-400' : 'text-zinc-500';
                 container.innerHTML += `
                     <div class="bg-card py-3 px-2 rounded-sm border border-zinc-900 text-center cursor-pointer bg-card-hover transition-colors" onclick="switchTab('${c}')">

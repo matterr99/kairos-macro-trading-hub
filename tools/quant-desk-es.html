@@ -1103,19 +1103,19 @@
             pilBody.innerHTML = `
                 <tr>
                     <td><strong>Pilar 2: Estructura Técnica</strong> (Alineación Tendencia Diaria / 4-Horas)</td>
-                    <td style="text-align: right;" class="font-mono font-bold uppercase">${state.p2}</td>
+                    <td style="text-align: right;" class="font-mono font-bold uppercase">${escapeHtml(state.p2)}</td>
                 </tr>
                 <tr>
                     <td><strong>Pilar 3: Diferenciales de Rendimiento</strong> (Spreads de Bonos Soberanos 2A / 10A)</td>
-                    <td style="text-align: right;" class="font-mono font-bold uppercase">${state.p3}</td>
+                    <td style="text-align: right;" class="font-mono font-bold uppercase">${escapeHtml(state.p3)}</td>
                 </tr>
                 <tr>
                     <td><strong>Pilar 4: Sentimiento de Riesgo</strong> (Régimen Global, Petróleo: ${escapeHtml(document.getElementById('p4-oil').value || '—')}, Oro: ${escapeHtml(document.getElementById('p4-gold').value || '—')})</td>
-                    <td style="text-align: right;" class="font-mono font-bold uppercase">${state.p4}</td>
+                    <td style="text-align: right;" class="font-mono font-bold uppercase">${escapeHtml(state.p4)}</td>
                 </tr>
                 <tr>
                     <td><strong>Pilar 5: Bancos Centrales y Tipos</strong> (Divergencia Hawkish/Dovish: ${escapeHtml(document.getElementById('p5-notes').value || '—')})</td>
-                    <td style="text-align: right;" class="font-mono font-bold uppercase">${state.p5}</td>
+                    <td style="text-align: right;" class="font-mono font-bold uppercase">${escapeHtml(state.p5)}</td>
                 </tr>
             `;
 

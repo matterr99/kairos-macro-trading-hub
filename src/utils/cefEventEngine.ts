@@ -63,7 +63,7 @@ export function parseCefNumeric(raw: string | number | undefined | null): number
   let s = String(raw).trim();
   if (!s || s === '—' || s === '-' || s === '--' || s.toLowerCase() === 'n/a') return null;
 
-  s = s.replace(/,/g, '').replace(/\s+/g, '');
+  s = s.replace(/[$€£¥,]/g, '').replace(/\s+/g, '');
   const isPct = s.endsWith('%');
   if (isPct) s = s.slice(0, -1);
 
@@ -129,6 +129,8 @@ export function isCefInverseIndicator(eventName: string): boolean {
     norm.includes('unemployment') ||
     norm.includes('jobless') ||
     norm.includes('claimant count') ||
+    norm.includes('initial claims') ||
+    norm.includes('continuing claims') ||
     norm.includes('desempleo') ||
     norm.includes('paro')
   );
@@ -232,10 +234,11 @@ export function evaluateCefSingleEvent(
         rawScore = -2;
         isCriticalShock = true;
       }
-      // Class 46: Firmly in expansion (>50) with minor miss shouldn't score -2
-      if (actual >= 50 && rawScore < -1 && diff > -2.5) rawScore = -1;
       // Still in contraction (<50) shouldn't score +2 on modest bounce
-      if (actual < 50 && rawScore > 1) rawScore = 1;
+      if (actual < 50 && rawScore > 1) {
+        rawScore = 1;
+        isCriticalShock = false;
+      }
     }
   }
   // 2. Unemployment Rate (Inverse Polarity)
@@ -256,10 +259,16 @@ export function evaluateCefSingleEvent(
     }
   }
   // 3. Jobless Claims / Claimant Count (Inverse Polarity, in thousands)
-  else if (name.includes('jobless claims') || name.includes('claimant count') || name.includes('solicitudes de desempleo')) {
-    const absDiff = Math.abs(diff);
-    const threshold1 = absDiff >= 1000 ? 10_000 : 10;
-    const threshold2 = absDiff >= 1000 ? 25_000 : 25;
+  else if (
+    name.includes('jobless claims') ||
+    name.includes('initial claims') ||
+    name.includes('continuing claims') ||
+    name.includes('claimant count') ||
+    name.includes('solicitudes de desempleo')
+  ) {
+    const isScaledK = Math.abs(actual) >= 1000 || Math.abs(ref) >= 1000;
+    const threshold1 = isScaledK ? 10_000 : 10;
+    const threshold2 = isScaledK ? 25_000 : 25;
     if (diff <= -threshold2) rawScore = 2;
     else if (diff <= -threshold1) rawScore = 1;
     else if (diff < threshold1) rawScore = 0;

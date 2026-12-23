@@ -192,7 +192,7 @@ export function CentralBankTerminal({
         value={selectedBankKey}
         onChange={(e) => handleBankSelect(e.target.value)}
         aria-label={isEs ? 'Seleccionar Banco Central' : 'Select Central Bank'}
-        className="h-9 bg-[var(--surface)] border border-[var(--line-strong)] text-[var(--ink)] text-xs px-3 rounded-[2px] outline-none focus:border-[var(--accent)] font-mono cursor-pointer"
+        className="h-9 w-full sm:w-auto max-w-full min-w-0 bg-[var(--surface)] border border-[var(--line-strong)] text-[var(--ink)] text-xs px-3 rounded-[2px] outline-none focus:border-[var(--accent)] font-mono cursor-pointer"
       >
         <option value="Overview">
           {isEs ? 'Resumen (Todos los Bancos)' : 'Overview (All Banks)'}
@@ -564,7 +564,7 @@ export function CentralBankTerminal({
                         >
                           {/* Next Meeting */}
                           <td className="p-3.5 pl-4 text-[var(--ink-secondary)] font-semibold whitespace-nowrap">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="tabular-nums">{b.nextMeeting.split('T')[0]}</span>
                               <span
                                 className={`px-1.5 py-0.5 rounded-[2px] text-[9px] uppercase tracking-wider ${countdown.badgeClass}`}
@@ -576,7 +576,7 @@ export function CentralBankTerminal({
 
                           {/* Bank Name & Series Indicator */}
                           <td className="p-3.5 font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors whitespace-nowrap">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span
                                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                   b.isLive ? 'bg-[#10B981]' : 'bg-[var(--ink-faint)]'
@@ -740,7 +740,7 @@ export function CentralBankTerminal({
                     <ArrowLeft className="w-3.5 h-3.5" />
                     <span>{isEs ? 'Volver al Resumen' : 'Back to Overview'}</span>
                   </button>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-[var(--accent)] font-semibold uppercase tracking-wider">
                       {b.name}
                     </span>
@@ -839,7 +839,7 @@ export function CentralBankTerminal({
                 {/* History Chart + Table | Upcoming Schedule + What-If Carry */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                   {/* Left 2 Cols: History Chart + Recent 12 Releases Table */}
-                  <div className="lg:col-span-2 space-y-6">
+                  <div className="lg:col-span-2 min-w-0 space-y-6">
                     <SingleBankHistoryChart bank={b} whatIfBps={whatIfBps} isEs={isEs} />
 
                     <div className="macro-panel p-5 space-y-3">
@@ -920,7 +920,7 @@ export function CentralBankTerminal({
                   </div>
 
                   {/* Right Col: Upcoming Meeting Schedule + Transient What-If Carry Impact */}
-                  <div className="space-y-4">
+                  <div className="min-w-0 space-y-4">
                     <div className="macro-panel p-5 space-y-3">
                       <h3 className="text-xs font-semibold text-[var(--ink)] uppercase tracking-wider flex items-center gap-2 border-b border-[var(--line)] pb-2.5">
                         <Calendar className="w-4 h-4 text-[var(--accent)]" />
@@ -934,7 +934,7 @@ export function CentralBankTerminal({
                               key={iso}
                               className="flex items-center justify-between p-2 rounded-[2px] bg-[var(--bg-subtle)] border border-[var(--line)]"
                             >
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <span className="text-[10px] text-[var(--ink-faint)]">
                                   M{idx + 1}
                                 </span>
@@ -965,7 +965,7 @@ export function CentralBankTerminal({
                           : 'See how a ±25 bps move at the next meeting shifts spreads vs USD/EUR/JPY.'}
                       </p>
 
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3 gap-2">
                         <button
                           type="button"
                           onClick={() => setWhatIfBps(-25)}

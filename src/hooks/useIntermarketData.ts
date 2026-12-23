@@ -68,14 +68,17 @@ export function useIntermarketData() {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const sync = useCallback(async (signal?: AbortSignal) => {
+  const sync = useCallback(async (signal?: AbortSignal, forceRefresh: boolean = false) => {
     setIsLoading(true);
     setError(null);
     const apiBase = getApiBaseUrl();
 
     try {
-      // 1. Prefer unified /api/intermarket (bypass Worker cache on manual sync)
-      const res = await fetchJson(`${apiBase}/api/intermarket?refresh=1`, signal);
+      // 1. Prefer unified /api/intermarket (use Worker cache on mount, bypass on manual sync)
+      const res = await fetchJson(
+        `${apiBase}/api/intermarket${forceRefresh ? '?refresh=1' : ''}`,
+        signal
+      );
       const body = res.data as {
         series?: Record<string, IntermarketSeriesPoint>;
         updatedAt?: string;
@@ -164,7 +167,7 @@ export function useIntermarketData() {
   }, [sync]);
 
   const refetch = useCallback(async () => {
-    await sync();
+    await sync(undefined, true);
   }, [sync]);
 
   return {

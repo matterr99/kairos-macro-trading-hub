@@ -191,13 +191,13 @@ export function CloudSyncModal({
               <label className="block font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--ink-muted)]">
                 Cloudflare Worker URL
               </label>
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="url"
                   placeholder="https://kairos-macro-sync.yourname.workers.dev"
                   value={workerUrlInput}
                   onChange={(e) => setWorkerUrlInput(e.target.value)}
-                  className="w-full h-9 px-3 bg-[var(--bg-subtle)] border border-[var(--line-strong)] rounded-[2px] text-xs font-mono text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                  className="w-full min-w-0 flex-1 h-9 px-3 bg-[var(--bg-subtle)] border border-[var(--line-strong)] rounded-[2px] text-xs font-mono text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                   required
                 />
                 <button
@@ -296,7 +296,7 @@ export function CloudSyncModal({
 
           {/* Synced Tools Summary */}
           <div className="border-t border-[var(--line)] pt-4 space-y-2.5">
-            <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--ink-muted)]">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--ink-muted)]">
               <span>
                 {isEs
                   ? `Herramientas Sincronizadas (${toolSummary.length})`

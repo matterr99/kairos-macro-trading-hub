@@ -302,6 +302,8 @@ function hasMeaningfulValue(key: SyncedStorageKey, raw: string | null): boolean 
       case 'forex_dashboard_recent_changes_v1':
         return Object.keys(parsed).length > 0;
       case 'central_bank_terminal_v2':
+        return false;
+      case 'kairos_cb_implied_overrides_v1':
         return Object.keys(parsed).length > 0;
       case 'kairos_cme_consensus_v1':
         return Array.isArray(parsed) && parsed.length > 0;
@@ -576,11 +578,11 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
     }
   }
 
-  const cbRaw = safeNativeGet('central_bank_terminal_v2');
+  const cbOvRaw = safeNativeGet('kairos_cb_implied_overrides_v1');
   let cbCount = 0;
-  if (cbRaw) {
+  if (cbOvRaw) {
     try {
-      const cb = JSON.parse(cbRaw);
+      const cb = JSON.parse(cbOvRaw);
       cbCount = cb && typeof cb === 'object' ? Object.keys(cb).length : 0;
     } catch {
       cbCount = 0;
@@ -640,7 +642,7 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
     {
       id: 'centralBanks',
       hasData: cbCount > 0,
-      detail: cbCount > 0 ? `${cbCount} banks` : 'default',
+      detail: cbCount > 0 ? `${cbCount} override${cbCount > 1 ? 's' : ''}` : 'live',
     },
     {
       id: 'pairChecklist',

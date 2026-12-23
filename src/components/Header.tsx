@@ -211,10 +211,10 @@ export function Header({
       <div className={`w-full h-12 flex items-stretch justify-between divide-x ${dividerClass}`}>
         
         {/* Left Architectural Cluster: Brand Mark + Flush Navigation */}
-        <div className={`flex items-stretch divide-x ${dividerClass}`}>
+        <div className={`flex items-stretch divide-x min-w-0 ${dividerClass}`}>
           <button
             onClick={() => onSelectTab('console')}
-            className="px-4 sm:px-5 h-full flex items-center gap-3 text-left cursor-pointer focus:outline-none hover:bg-white/[0.02] transition-colors shrink-0"
+            className="px-3 sm:px-5 h-full flex items-center gap-2 sm:gap-3 text-left cursor-pointer focus:outline-none hover:bg-white/[0.02] transition-colors min-w-0"
             aria-label="Kairos Global Research"
           >
             <span
@@ -227,7 +227,7 @@ export function Header({
               K
             </span>
             <span className="font-sans font-semibold tracking-[0.06em] uppercase text-xs whitespace-nowrap">
-              KAIROS GLOBAL RESEARCH
+              KAIROS<span className="hidden sm:inline"> GLOBAL RESEARCH</span>
             </span>
           </button>
 
@@ -260,7 +260,7 @@ export function Header({
           
           {/* Live Session Clocks: TYO / LON / NY / UTC (+ Local if distinct) */}
           <div
-            className={`hidden xl:flex items-center gap-2.5 px-4 font-mono text-[11px] tabular-nums whitespace-nowrap ${
+            className={`hidden 2xl:flex items-center gap-2.5 px-4 font-mono text-[11px] tabular-nums whitespace-nowrap ${
               isLight ? 'text-[#5B6577]' : 'text-[#8A94A6]'
             }`}
           >
@@ -320,7 +320,7 @@ export function Header({
             return (
               <button
                 onClick={onOpenCloudSync}
-                className={`px-3 sm:px-3.5 h-full flex items-center justify-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                className={`px-2.5 sm:px-3.5 h-full flex items-center justify-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
                   isLight
                     ? 'text-[#5B6577] hover:text-[#0B0E11] hover:bg-slate-900/[0.04]'
                     : 'text-[#8A94A6] hover:text-[#F0F3F6] hover:bg-white/[0.04]'
@@ -344,7 +344,7 @@ export function Header({
           {/* Theme Toggle Cell */}
           <button
             onClick={onToggleTheme}
-            className={`w-12 h-full flex items-center justify-center transition-colors cursor-pointer ${
+            className={`w-10 sm:w-12 h-full flex items-center justify-center transition-colors cursor-pointer ${
               isLight
                 ? 'text-[#5B6577] hover:text-[#0B0E11] hover:bg-slate-900/[0.04]'
                 : 'text-[#8A94A6] hover:text-[#F0F3F6] hover:bg-white/[0.04]'
@@ -358,7 +358,7 @@ export function Header({
           {/* Language Toggle Cell */}
           <button
             onClick={onToggleLanguage}
-            className={`px-4 h-full flex items-center justify-center font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+            className={`px-2.5 sm:px-4 h-full flex items-center justify-center font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
               isLight
                 ? 'text-[#5B6577] hover:text-[#0B0E11] hover:bg-slate-900/[0.04]'
                 : 'text-[#8A94A6] hover:text-[#F0F3F6] hover:bg-white/[0.04]'
@@ -384,7 +384,7 @@ export function Header({
           {/* Mobile Drawer Toggle (<lg) */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className={`lg:hidden w-12 h-full flex items-center justify-center transition-colors cursor-pointer ${
+            className={`lg:hidden w-10 sm:w-12 h-full flex items-center justify-center transition-colors cursor-pointer ${
               isLight
                 ? 'text-[#0B0E11] hover:bg-slate-900/[0.04]'
                 : 'text-[#F0F3F6] hover:bg-white/[0.04]'

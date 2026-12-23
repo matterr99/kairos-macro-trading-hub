@@ -224,8 +224,14 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
   const bankInvestingFileRef = useRef<HTMLInputElement>(null);
   const currencyInvestingFileRef = useRef<HTMLInputElement>(null);
 
-  // Save ratesData to localStorage
+  const cbMountedRef = useRef(false);
+
+  // Save ratesData to localStorage only after user edits (never write defaults on mount)
   useEffect(() => {
+    if (!cbMountedRef.current) {
+      cbMountedRef.current = true;
+      return;
+    }
     try {
       localStorage.setItem('central_bank_terminal_v2', JSON.stringify(ratesData));
     } catch {}
@@ -647,17 +653,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     }
 
     if (typeUpper === 'UNEMP_RATE' || typeUpper === 'EUR_UNEMP_FIXED') {
-      if (isExplicitPercent || Math.abs(num) >= 0.20) {
-        num = num / 100.0;
-      }
-      return parseFloat(num.toFixed(4));
+      return parseFloat((num / 100.0).toFixed(4));
     }
 
     if (isPercentType(typeUpper)) {
-      if (isExplicitPercent || Math.abs(num) >= 0.05) {
-        num = num / 100.0;
-      }
-      return parseFloat(num.toFixed(4));
+      return parseFloat((num / 100.0).toFixed(4));
     }
 
     const evLower = eventName.toLowerCase();
@@ -999,12 +999,16 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
   const handleExportCSV = () => {
     try {
+      const csvCell = (val: string | number | null | undefined) => {
+        const str = val === null || val === undefined ? '' : String(val);
+        const safe = /^[=@\t\r]/.test(str) || /^[+-](?![\d.])/.test(str) ? `'${str}` : str;
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
       let csv = "Currency,Indicator,Date,Time,Actual,Forecast,Previous,Type,Net Change,Score\n";
       Object.keys(currencyIndicators).forEach(curr => {
         const list = currencyIndicators[curr] || [];
         list.forEach(ind => {
           const evalRes = evaluateIndicator(ind);
-          const name = `"${(ind.name || '').replace(/"/g, '""')}"`;
           const date = ind.date || '';
           const defaultInd = (DEFAULT_CURRENCY_INDICATORS[curr] || []).find(d => d.name === ind.name);
           const fallbackTime = defaultInd ? (defaultInd.time || "08:30:00") : "08:30:00";
@@ -1014,7 +1018,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           const prev = ind.previous !== null && ind.previous !== undefined ? ind.previous : '';
           const type = ind.type || '';
           const netChg = evalRes.netChange !== null && evalRes.netChange !== undefined ? evalRes.netChange : '';
-          csv += `${curr},${name},${date},${time},${act},${fcst},${prev},${type},${netChg},${evalRes.score}\n`;
+          csv += [curr, ind.name || '', date, time, act, fcst, prev, type, netChg, evalRes.score].map(csvCell).join(',') + '\n';
         });
       });
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -3650,7 +3654,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
                   return (
                   <div key={p.pair} className="bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--line-strong)] rounded-[2px] p-4 space-y-2.5 transition-colors">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-[var(--ink)] text-sm tracking-wide">{p.pair}</span>
                         <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-[2px] border uppercase tracking-wider ${
@@ -3710,15 +3714,15 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                   </h2>
                 </div>
 
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="flex items-center border border-[var(--line)] rounded-[2px] divide-x divide-[var(--line)] overflow-x-auto no-scrollbar touch-scroll text-xs">
+                <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto max-w-full">
+                  <div className="flex items-center max-w-full border border-[var(--line)] rounded-[2px] divide-x divide-[var(--line)] overflow-x-auto no-scrollbar touch-scroll text-xs">
                     {['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF'].map((c) => {
                       const hasChanges = Object.keys(recentIndicatorChanges).some((k) => k.startsWith(`${c}::`));
                       return (
                         <button
                           key={c}
                           onClick={() => setCurrencyActiveTab(c)}
-                          className={`relative px-3.5 h-9 uppercase tracking-[0.08em] text-[11px] transition cursor-pointer flex items-center justify-center gap-1.5 font-semibold ${
+                          className={`relative shrink-0 px-3.5 h-9 uppercase tracking-[0.08em] text-[11px] transition cursor-pointer flex items-center justify-center gap-1.5 font-semibold ${
                             (currencyActiveTab === c || (currencyActiveTab === 'dashboard' && c === 'USD'))
                               ? 'bg-[var(--ink)] text-[var(--bg)]'
                               : 'bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)]'
@@ -4197,12 +4201,12 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             }
             actions={
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                <div className="inline-flex rounded-[2px] border border-[var(--line-strong)] overflow-hidden h-9 shrink-0">
+                <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto rounded-[2px] border border-[var(--line-strong)] overflow-hidden min-h-9 shrink-0">
                   <button
                     type="button"
                     onClick={() => setConsensusViewMode('cme')}
                     disabled={cmeEvents.length === 0}
-                    className={`px-3 text-[10px] font-mono font-semibold uppercase tracking-wider cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                    className={`px-2 sm:px-3 py-1.5 text-[10px] leading-tight font-mono font-semibold uppercase tracking-wider cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                       consensusSource === 'cme'
                         ? 'bg-[var(--ink)] text-[var(--bg)]'
                         : 'bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -4215,7 +4219,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                     onClick={() => setConsensusViewMode('weekly')}
                     style={{ borderLeft: '1px solid var(--line)' }}
                     disabled={!hasCalendarData && consensusSource === 'sample'}
-                    className={`px-3 text-[10px] font-mono font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
+                    className={`px-2 sm:px-3 py-1.5 text-[10px] leading-tight font-mono font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
                       consensusSource === 'calendar' || (consensusViewMode === 'weekly' && consensusSource === 'sample')
                         ? 'bg-[var(--ink)] text-[var(--bg)]'
                         : 'bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -4227,7 +4231,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                     type="button"
                     onClick={() => setConsensusViewMode('valuation')}
                     disabled={!hasValuationData}
-                    className={`px-3 text-[10px] font-mono font-semibold uppercase tracking-wider cursor-pointer border-l border-[var(--line)] transition-colors ${
+                    className={`px-2 sm:px-3 py-1.5 text-[10px] leading-tight font-mono font-semibold uppercase tracking-wider cursor-pointer border-l border-[var(--line)] transition-colors ${
                       consensusSource === 'valuation'
                         ? 'bg-[var(--ink)] text-[var(--bg)]'
                         : 'bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'

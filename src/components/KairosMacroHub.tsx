@@ -543,9 +543,24 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
             categoryScores: reconcileCategoryScores(repairedDaysData, parsed.categoryScores),
             matrixEvents: parsed.matrixEvents || {},
             matrixTotals: parsed.matrixTotals || {},
-            matrixPrev: Object.assign({ USD: 0, EUR: 0, GBP: 0, JPY: 0, CAD: 0, AUD: 0, NZD: 0, CHF: 0, CNH: 0, VIX: 0, Oil: 0, Gold: 0 }, parsed.matrixPrev || {}),
-            matrixPrevBreakdown: Object.assign({ USD: [], EUR: [], GBP: [], JPY: [], CAD: [], AUD: [], NZD: [], CHF: [], CNH: [], VIX: [], Oil: [], Gold: [] }, parsed.matrixPrevBreakdown || {}),
-            intermarketScores: Object.assign({ VIX: 0, Oil: 0, Gold: 0 }, parsed.intermarketScores || {}),
+            matrixPrev: Object.fromEntries(
+              ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'NZD', 'CHF', 'CNH', 'VIX', 'Oil', 'Gold'].map((k) => [
+                k,
+                typeof parsed.matrixPrev?.[k] === 'number' ? parsed.matrixPrev[k] : 0,
+              ])
+            ),
+            matrixPrevBreakdown: Object.fromEntries(
+              ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'NZD', 'CHF', 'CNH', 'VIX', 'Oil', 'Gold'].map((k) => [
+                k,
+                Array.isArray(parsed.matrixPrevBreakdown?.[k]) ? parsed.matrixPrevBreakdown[k] : [],
+              ])
+            ),
+            intermarketScores: Object.fromEntries(
+              ['VIX', 'Oil', 'Gold'].map((k) => [
+                k,
+                typeof parsed.intermarketScores?.[k] === 'number' ? parsed.intermarketScores[k] : 0,
+              ])
+            ),
             dailyNotes: parsed.dailyNotes || {}
           };
         }

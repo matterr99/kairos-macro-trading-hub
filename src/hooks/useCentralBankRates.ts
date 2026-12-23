@@ -27,8 +27,10 @@ function loadManualOverrides(): Record<string, ManualRateOverride> {
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return {};
+    const allowedCodes = new Set(G10_CENTRAL_BANK_CONFIGS.map((c) => c.code));
     const clean: Record<string, ManualRateOverride> = {};
     for (const [k, v] of Object.entries(parsed)) {
+      if (!allowedCodes.has(k)) continue;
       if (
         v &&
         typeof v === 'object' &&

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Star,
   RefreshCw,
@@ -245,7 +245,13 @@ export function PairChecklist({
     return () => window.clearInterval(id);
   }, []);
 
+  const hasMountedRef = useRef(false);
+
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
     savePairChecklistState(state);
   }, [state]);
 
@@ -1205,14 +1211,14 @@ export function PairChecklist({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={isEs ? 'Buscar par...' : 'Filter pair...'}
-                className="pl-8 pr-2.5 py-1 text-xs font-mono bg-[var(--surface)] border border-[var(--line)] rounded text-[var(--ink)] w-32 focus:outline-none focus:border-[var(--ink)]"
+                className="pl-8 pr-2.5 py-1 text-xs font-mono bg-[var(--surface)] border border-[var(--line)] rounded text-[var(--ink)] w-full sm:w-36 focus:outline-none focus:border-[var(--ink)]"
               />
             </div>
 
             <select
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as SortMode)}
-              className="px-2.5 py-1 text-xs font-mono bg-[var(--surface)] border border-[var(--line)] rounded text-[var(--ink)]"
+              className="w-full sm:w-auto max-w-full min-w-0 px-2.5 py-1 text-xs font-mono bg-[var(--surface)] border border-[var(--line)] rounded text-[var(--ink)]"
             >
               <option value="confluence">
                 {isEs ? 'Orden: Mejor Contexto' : 'Sort: Best Context'}

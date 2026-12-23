@@ -1116,19 +1116,19 @@
             pilBody.innerHTML = `
                 <tr>
                     <td><strong>Pillar 2: Technical Structure</strong> (Daily / 4-Hour Trend Alignment)</td>
-                    <td style="text-align: right;" class="font-mono font-bold uppercase">${state.p2}</td>
+                    <td style="text-align: right;" class="font-mono font-bold uppercase">${escapeHtml(state.p2)}</td>
                 </tr>
                 <tr>
                     <td><strong>Pillar 3: Yield Differentials</strong> (2Y / 10Y Sovereign Bond Spreads)</td>
-                    <td style="text-align: right;" class="font-mono font-bold uppercase">${state.p3}</td>
+                    <td style="text-align: right;" class="font-mono font-bold uppercase">${escapeHtml(state.p3)}</td>
                 </tr>
                 <tr>
                     <td><strong>Pillar 4: Risk Sentiment</strong> (Cross-Asset Equities, Oil: ${escapeHtml(document.getElementById('p4-oil').value || '—')}, Gold: ${escapeHtml(document.getElementById('p4-gold').value || '—')})</td>
-                    <td style="text-align: right;" class="font-mono font-bold uppercase">${state.p4}</td>
+                    <td style="text-align: right;" class="font-mono font-bold uppercase">${escapeHtml(state.p4)}</td>
                 </tr>
                 <tr>
                     <td><strong>Pillar 5: Central Banks & Policy</strong> (Hawkish/Dovish Divergence: ${escapeHtml(document.getElementById('p5-notes').value || '—')})</td>
-                    <td style="text-align: right;" class="font-mono font-bold uppercase">${state.p5}</td>
+                    <td style="text-align: right;" class="font-mono font-bold uppercase">${escapeHtml(state.p5)}</td>
                 </tr>
             `;
 

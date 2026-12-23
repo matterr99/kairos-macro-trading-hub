@@ -413,13 +413,16 @@ body {
 ::-webkit-scrollbar-thumb:hover { background: var(--z-600); }
 
 /* Table Touch Wrapper */
-.table-touch-wrapper,
-.overflow-x-auto,
-.touch-scroll {
+.table-touch-wrapper {
   overflow-x: auto !important;
-  overflow-y: visible !important;
   -webkit-overflow-scrolling: touch !important;
   width: 100%;
+  scrollbar-width: thin;
+}
+
+.touch-scroll {
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch !important;
   scrollbar-width: thin;
 }
 

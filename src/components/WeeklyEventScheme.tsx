@@ -190,7 +190,7 @@ export function resolveDaySlot(dayKey: string): { slot: number; shortEn: string;
     ? new Date(Date.UTC(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3])))
     : new Date(raw);
   if (!Number.isNaN(d.getTime())) {
-    const jsDay = d.getUTCDay(); // 0=Sun..6=Sat
+    const jsDay = isoMatch ? d.getUTCDay() : d.getDay(); // 0=Sun..6=Sat
     const map = [
       { slot: 6, shortEn: 'SUNDAY', shortEs: 'DOMINGO' },
       { slot: 0, shortEn: 'MONDAY', shortEs: 'LUNES' },
@@ -678,7 +678,7 @@ export function WeeklyEventScheme({
                       key={item.pair}
                       className="p-2.5 bg-[var(--bg-subtle)] border border-[var(--line)] rounded-[2px] space-y-1"
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <span className="text-xs font-bold text-[var(--ink)]">{item.pair}</span>
                         <span
                           className={`text-[9px] px-1.5 py-0.5 rounded-[2px] border flex items-center gap-1 ${
@@ -711,9 +711,9 @@ export function WeeklyEventScheme({
             {/* Mon - Fri Scheme Board */}
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
               {weekdayBuckets.weekdays.map((bucket) => (
-                <div key={bucket.slot} className="macro-panel flex flex-col min-h-[260px]">
-                  <div className="px-3.5 py-2.5 border-b border-[var(--line)] bg-[var(--surface-2)] flex items-center justify-between gap-2">
-                    <div>
+                <div key={bucket.slot} className="macro-panel flex flex-col min-h-[260px] min-w-0">
+                  <div className="px-3.5 py-2.5 border-b border-[var(--line)] bg-[var(--surface-2)] flex items-center justify-between gap-2 min-w-0">
+                    <div className="min-w-0">
                       <div className="text-xs font-bold text-[var(--ink)] tracking-wider">
                         {bucket.title}
                       </div>
@@ -735,7 +735,7 @@ export function WeeklyEventScheme({
                           key={`${ev.ccy}-${ev.event}-${idx}`}
                           className="p-2.5 bg-[var(--bg-subtle)] border border-[var(--line)] rounded-[2px] space-y-1.5"
                         >
-                          <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
                             <div className="flex items-center gap-1.5">
                               <span className="text-[10px] text-[var(--ink-muted)] tabular-nums">
                                 {translateMacroEvent(ev.time, language)}

@@ -16,7 +16,11 @@ export interface WeeklyCalendarSyncResult {
 const HEADERS = ['Date', 'Time', 'Cur.', 'Event', 'Imp.', 'Actual', 'Forecast', 'Previous'];
 
 export function rowsToCsv(rows: string[][]): string {
-  const esc = (v: string) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const esc = (v: string) => {
+    const str = String(v ?? '');
+    const safe = /^[=@\t\r]/.test(str) || /^[+-](?![\d.])/.test(str) ? `'${str}` : str;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   return rows.map((r) => r.map(esc).join(',')).join('\n');
 }
 
@@ -113,9 +117,9 @@ function isStandaloneTimeLine(line: string): boolean {
 
 function isNumericValueLine(line: string): boolean {
   const s = line.trim();
-  if (!s) return false;
+  if (!s || s.length > 500) return false;
   if (/^holiday$/i.test(s)) return false;
-  return /^(?:[+-]?\d[\d,]*\.?\d*(?:%|B|M|K|T)?\s*){1,3}$/i.test(s);
+  return /^[+-]?\d[\d,]*(?:\.\d+)?(?:%|B|M|K|T)?(?:\s+[+-]?\d[\d,]*(?:\.\d+)?(?:%|B|M|K|T)?){0,2}$/i.test(s);
 }
 
 function extractNumericTokens(numBlock: string): string[] {
@@ -155,7 +159,25 @@ const MONTH_NAME_TO_NUM: Record<string, number> = {
 };
 
 function parseCalendarDateHeaderToIso(line: string): string {
-  const cleaned = line
+  const trimmed = line.trim();
+  const isoExact = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoExact) {
+    return `${isoExact[1]}-${isoExact[2]}-${isoExact[3]}`;
+  }
+
+  const dmyMatch = trimmed.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  if (dmyMatch) {
+    const p1 = parseInt(dmyMatch[1], 10);
+    const p2 = parseInt(dmyMatch[2], 10);
+    const yyyy = dmyMatch[3];
+    const day = p1 > 12 ? p1 : p2 > 12 ? p2 : p1;
+    const month = p1 > 12 ? p2 : p2 > 12 ? p1 : p2;
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${yyyy}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+  }
+
+  const cleaned = trimmed
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
@@ -402,9 +424,12 @@ export function parseRawInvestingPaste(rawText: string): string[][] {
     if (!KNOWN_CUR_CODES.has(rawCcy)) continue;
 
     const eventAndNums = stripMarkdownLink(ccyMatch[2]).replace(/\s+/g, ' ').trim();
-    const trailingBlockMatch = eventAndNums.match(
-      /^(.*?)(\s+(?:[+-]?\d[\d,]*\.?\d*(?:%|B|M|K|T)?\s*){1,3})$/i
-    );
+    const trailingBlockMatch =
+      eventAndNums.length <= 500
+        ? eventAndNums.match(
+            /^(.*?)(\s+[+-]?\d[\d,]*(?:\.\d+)?(?:%|B|M|K|T)?(?:\s+[+-]?\d[\d,]*(?:\.\d+)?(?:%|B|M|K|T)?){0,2})$/i
+          )
+        : null;
 
     let eventName = eventAndNums;
     let tokens: string[] = [];
