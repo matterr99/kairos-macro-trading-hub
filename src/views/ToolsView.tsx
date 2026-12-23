@@ -303,6 +303,18 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
   const [consensusDayFilter, setConsensusDayFilter] = useState<string>('ALL');
   const [consensusViewMode, setConsensusViewMode] = useState<'auto' | 'weekly' | 'valuation' | 'cme'>('auto');
   const [cmeEvents, setCmeEvents] = useState<ConsensusEvent[]>(() => loadCmeEvents());
+  const [pastedActuals, setPastedActuals] = useState<
+    Array<{ date: string; ccy: string; event: string; actual: string; forecast?: string; previous?: string }>
+  >(() => {
+    try {
+      const saved = localStorage.getItem('kairos_pasted_actuals_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
   const [isCmePasteOpen, setIsCmePasteOpen] = useState<boolean>(false);
   const [cmePasteText, setCmePasteText] = useState<string>('');
   const [cmePasteError, setCmePasteError] = useState<string>('');
@@ -1492,6 +1504,107 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     return null;
   };
 
+  // High-precision matcher for raw pasted Investing.com prints -> Consensus events (CME & Weekly Calendar)
+  const findMatchingPastedActual = (
+    rawCcy: string,
+    targetTitle: string,
+    targetDateIso: string | null,
+    prints: Array<{ date: string; ccy: string; event: string; actual: string; forecast?: string; previous?: string }>
+  ) => {
+    if (!prints.length || !targetTitle) return null;
+    const normTargetCcy = INVESTING_COM_MAP[rawCcy] || normalizeCurrencyCode(rawCcy) || rawCcy;
+    const STOPWORDS = new Set([
+      'the', 'of', 'and', 'in', 'for', 'to', 'on', 'by', 'at', 'a', 'an', 'us', 'uk', 'eu',
+      'index', 'rate', 'sa', 'nsa', 'prelim', 'prel', 'final', 'flash', 'rev', 'revised', 'est', 'advance',
+    ]);
+    const normalizeText = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/\((?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|q[1-4]|prelim|prel|final|flash|rev|revised)[^)]*\)/gi, ' ')
+        .replace(/m\/m/g, ' mom ')
+        .replace(/y\/y/g, ' yoy ')
+        .replace(/q\/q/g, ' qoq ')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+    const getPeriod = (norm: string): string | null => {
+      if (/\bmom\b/.test(norm)) return 'mom';
+      if (/\byoy\b/.test(norm)) return 'yoy';
+      if (/\bqoq\b/.test(norm)) return 'qoq';
+      return null;
+    };
+    const isCore = (norm: string) =>
+      /\bcore\b|\bex food\b|\bex energy\b|\bex auto\b|\bex transport\b|\bex transportation\b/.test(norm);
+    const isNonMfg = (norm: string) => /\bnon manufacturing\b|\bnonmanufacturing\b|\bservices\b/.test(norm);
+    const isMfg = (norm: string) => /\bmanufacturing\b/.test(norm) && !isNonMfg(norm);
+    const tokenize = (norm: string) =>
+      norm.split(/\s+/).filter((w) => w.length >= 2 && !STOPWORDS.has(w));
+
+    const targetVariants = [targetTitle];
+    if (targetTitle.includes('·')) {
+      const parts = targetTitle.split('·').map((p) => p.trim()).filter(Boolean);
+      if (parts.length >= 2) {
+        targetVariants.push(parts[parts.length - 1], parts[0]);
+      }
+    }
+
+    let bestMatch: (typeof prints)[number] | null = null;
+    let bestScore = 0;
+    let bestDayDiff = 999;
+
+    for (const p of prints) {
+      const pCcy = INVESTING_COM_MAP[p.ccy] || normalizeCurrencyCode(p.ccy) || p.ccy;
+      if (pCcy !== normTargetCcy) continue;
+      const dayDiff = getIsoDateDayDiff(targetDateIso, p.date);
+      if (dayDiff === null || dayDiff > 3) continue;
+
+      const pNorm = normalizeText(p.event);
+      if (!pNorm) continue;
+      const pPeriod = getPeriod(pNorm);
+      const pCore = isCore(pNorm);
+      const pNonMfg = isNonMfg(pNorm);
+      const pMfg = isMfg(pNorm);
+      const pTokens = new Set(tokenize(pNorm));
+      if (pTokens.size === 0) continue;
+
+      for (const variant of targetVariants) {
+        const tNorm = normalizeText(variant);
+        if (!tNorm) continue;
+        const tPeriod = getPeriod(tNorm);
+        if (tPeriod && pPeriod && tPeriod !== pPeriod) continue;
+        if (isCore(tNorm) !== pCore) continue;
+        if (isNonMfg(tNorm) && pMfg) continue;
+        if (isMfg(tNorm) && pNonMfg) continue;
+
+        let score = 0;
+        if (tNorm === pNorm) {
+          score = 100;
+        } else {
+          const tTokens = tokenize(tNorm);
+          if (tTokens.length === 0) continue;
+          let matches = 0;
+          for (const tk of tTokens) {
+            if (pTokens.has(tk)) matches++;
+          }
+          const minLen = Math.min(tTokens.length, pTokens.size);
+          const overlapRatio = matches / minLen;
+          if (matches >= 2 && overlapRatio >= 0.6) {
+            score = Math.round(overlapRatio * 80) + Math.min(matches * 3, 15);
+          } else if (matches === 1 && minLen === 1 && (!tPeriod || !pPeriod || tPeriod === pPeriod)) {
+            score = 65;
+          }
+        }
+
+        if (score > bestScore || (score > 0 && score === bestScore && dayDiff < bestDayDiff)) {
+          bestScore = score;
+          bestDayDiff = dayDiff;
+          bestMatch = p;
+        }
+      }
+    }
+
+    return bestMatch;
+  };
+
   // Linked Consensus List: merges Calendar Filter weekly schedule with mid-week Valuation Tool releases
   const {
     consensusList: baseConsensusList,
@@ -1526,6 +1639,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
     const calendarRows: ConsensusEvent[] = [];
     let enrichedCount = 0;
+    const matchedValuationSlotKeys = new Set<string>();
+    const calIsoDates: string[] = [];
 
     try {
       const calRaw = localStorage.getItem('kairos_macro_engine_state_v16');
@@ -1535,6 +1650,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         for (const [dayKey, arr] of Object.entries(daysData)) {
           if (!Array.isArray(arr)) continue;
           const calIso = formatSpreadsheetDate(dayKey);
+          if (calIso) calIsoDates.push(calIso);
 
           arr.forEach((ev: { time?: string; ccy?: string; event?: string; actual?: string; forecast?: string; previous?: string }, idx: number) => {
             const title = String(ev.event || '').trim();
@@ -1566,7 +1682,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 !Number.isNaN(matchedInd.actual);
               const indIso = formatSpreadsheetDate(matchedInd.date);
               const dayDiff = getIsoDateDayDiff(calIso, indIso);
-              const isDateAligned = dayDiff !== null && dayDiff <= 2;
+              const isDateAligned = dayDiff !== null && dayDiff <= 3;
               const isManuallyEdited = Boolean(recentlyEditedValuationSlots[`${valLookupCcy}:${matchedIdx}`]);
 
               if (valHasActual && (isDateAligned || isManuallyEdited)) {
@@ -1575,6 +1691,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                   rawActual = formattedValActual;
                   valuationSynced = true;
                   enrichedCount++;
+                  matchedValuationSlotKeys.add(`${valLookupCcy}:${matchedIdx}`);
                   if (!displayForecast || displayForecast === '—' || displayForecast === '-') {
                     if (
                       matchedInd.forecast !== null &&
@@ -1594,6 +1711,21 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                       displayPrior = formatIndicatorDisplay(matchedInd.previous, matchedInd.type);
                     }
                   }
+                }
+              }
+            }
+
+            if (!valuationSynced && pastedActuals.length > 0) {
+              const pastedMatch = findMatchingPastedActual(rawCcy, title, calIso, pastedActuals);
+              if (pastedMatch) {
+                rawActual = pastedMatch.actual;
+                valuationSynced = true;
+                enrichedCount++;
+                if ((!displayForecast || displayForecast === '—' || displayForecast === '-') && pastedMatch.forecast) {
+                  displayForecast = pastedMatch.forecast;
+                }
+                if ((!displayPrior || displayPrior === '—' || displayPrior === '-') && pastedMatch.previous) {
+                  displayPrior = pastedMatch.previous;
                 }
               }
             }
@@ -1642,6 +1774,76 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         }
       }
     } catch {}
+
+    // Append any active-week Valuation releases not already present in the Monday Calendar Filter
+    if (calendarRows.length > 0 && calIsoDates.length > 0) {
+      calIsoDates.sort();
+      const minCalIso = calIsoDates[0];
+      const maxCalIso = calIsoDates[calIsoDates.length - 1];
+      const minMs = Date.parse(`${minCalIso}T00:00:00Z`) - 3 * 86400000;
+      const maxMs = Date.parse(`${maxCalIso}T00:00:00Z`) + 3 * 86400000;
+
+      for (const ccy of ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF']) {
+        const list = currencyIndicators[ccy] || [];
+        list.forEach((ind, idx) => {
+          const slotKey = `${ccy}:${idx}`;
+          if (matchedValuationSlotKeys.has(slotKey)) return;
+          if (ind.actual === null || ind.actual === undefined || Number.isNaN(ind.actual)) return;
+
+          const indIso = formatSpreadsheetDate(ind.date);
+          const indMs = indIso ? Date.parse(`${indIso}T00:00:00Z`) : NaN;
+          const isInActiveWeek = !Number.isNaN(indMs) && indMs >= minMs && indMs <= maxMs;
+          const isManuallyEdited = Boolean(recentlyEditedValuationSlots[slotKey]);
+          if (!isInActiveWeek && !isManuallyEdited) return;
+
+          const actStr = formatIndicatorDisplay(ind.actual, ind.type);
+          if (!actStr) return;
+          const hasFcst =
+            ind.forecast !== null &&
+            ind.forecast !== undefined &&
+            !Number.isNaN(ind.forecast) &&
+            !isPlaceholderZeroForecast(ind);
+          const fcstStr = hasFcst ? formatIndicatorDisplay(ind.forecast, ind.type) : '—';
+          const prevStr =
+            ind.previous !== null && ind.previous !== undefined && !Number.isNaN(ind.previous)
+              ? formatIndicatorDisplay(ind.previous, ind.type)
+              : '—';
+
+          let autoStatus: 'none' | 'green' | 'red' = 'none';
+          if (hasFcst) {
+            const inverse = INVERSE_TYPES.has(ind.type) || isInverseTitle(ind.name);
+            const diff = (ind.actual as number) - (ind.forecast as number);
+            const relEps = Math.max(1e-6, Math.abs(ind.forecast as number) * 1e-6);
+            if (Math.abs(diff) > relEps) {
+              autoStatus = (inverse ? diff < 0 : diff > 0) ? 'green' : 'red';
+            }
+          } else {
+            const evalRes = evaluateIndicator(ind);
+            if (evalRes.score > 0) autoStatus = 'green';
+            else if (evalRes.score < 0) autoStatus = 'red';
+          }
+
+          const slug = ind.name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+          const id = `val_wk_${ccy}_${idx}_${slug}`;
+          const normDate = indIso || ind.date || maxCalIso;
+          calendarRows.push({
+            id,
+            time: (ind.time || '—').slice(0, 5),
+            country: ccy,
+            indicator: ind.name,
+            consensus: fcstStr || '—',
+            range: `Act: ${actStr}`,
+            prior: prevStr || '—',
+            status: consensusEvals[id] !== undefined ? consensusEvals[id] : autoStatus,
+            dateIso: normDate,
+            dayLabel: normDate,
+            source: 'calendar',
+            valuationSynced: true,
+          });
+          enrichedCount++;
+        });
+      }
+    }
 
     const valuationRows: ConsensusEvent[] = [];
     for (const ccy of ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF']) {
@@ -1770,16 +1972,160 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       hasCalendarData: false,
       hasValuationData: valuationRows.length > 0,
     };
-  }, [consensusEvals, activeTab, currencyIndicators, recentlyEditedValuationSlots, consensusViewMode]);
+  }, [consensusEvals, activeTab, currencyIndicators, recentlyEditedValuationSlots, consensusViewMode, pastedActuals]);
 
-  // CME / Econoday weekly ranges (imported JSON) take priority in 'auto' and 'cme' modes
-  const showCme = cmeEvents.length > 0 && (consensusViewMode === 'auto' || consensusViewMode === 'cme');
-  const consensusList: ConsensusEvent[] = showCme
-    ? cmeEvents.map((e) => ({
+  // CME / Econoday weekly ranges (imported JSON) take priority in 'auto' and 'cme' modes,
+  // and auto-enrich with matching Valuation Tool prints (actual, rangeFlag, BEAT/MISS).
+  const { enrichedCmeEvents, cmeValuationEnrichedCount } = useMemo(() => {
+    if (cmeEvents.length === 0) {
+      return { enrichedCmeEvents: [] as ConsensusEvent[], cmeValuationEnrichedCount: 0 };
+    }
+    const INVERSE_TYPES = new Set([
+      'UNEMP_RATE',
+      'EUR_UNEMP_FIXED',
+      'GBP_CLAIMANT',
+      'GER_UNEMP_CHANGE',
+      'CHF_UNEMP_CHANGE',
+    ]);
+    const isInverseTitle = (title: string) =>
+      /unemployment|desempleo|jobless|claimant|claims|solicitudes/i.test(title);
+
+    let syncedCount = 0;
+    const enriched = cmeEvents.map((e) => {
+      const rawCcy = String(e.country || '').toUpperCase().trim();
+      const normCcy = INVESTING_COM_MAP[rawCcy] || normalizeCurrencyCode(rawCcy) || rawCcy;
+      const valLookupCcy =
+        (['CN', 'CNH', 'CNY', 'CHN', 'CHINA'].includes(rawCcy) || normCcy === 'CNH') &&
+        /manufacturing/i.test(e.indicator) &&
+        /pmi/i.test(e.indicator) &&
+        !/non-manufacturing/i.test(e.indicator)
+          ? 'AUD'
+          : normCcy;
+
+      const valList = currencyIndicators[valLookupCcy] || [];
+      let matchedIdx = findIndicatorIndex(valLookupCcy, e.indicator, valList, rawCcy);
+      if (matchedIdx === -1 && e.indicator.includes('·')) {
+        const parts = e.indicator.split('·').map((p) => p.trim()).filter(Boolean);
+        if (parts.length >= 2) {
+          matchedIdx = findIndicatorIndex(valLookupCcy, parts[parts.length - 1], valList, rawCcy);
+          if (matchedIdx === -1) {
+            matchedIdx = findIndicatorIndex(valLookupCcy, parts[0], valList, rawCcy);
+          }
+        }
+      }
+
+      const matchedInd = matchedIdx !== -1 ? valList[matchedIdx] : null;
+      let nextActual = e.actual;
+      let nextRangeFlag = e.rangeFlag;
+      let autoStatus = e.status;
+      let valuationSynced = Boolean(e.valuationSynced);
+
+      if (matchedInd) {
+        const valHasActual =
+          matchedInd.actual !== null &&
+          matchedInd.actual !== undefined &&
+          !Number.isNaN(matchedInd.actual);
+        const indIso = formatSpreadsheetDate(matchedInd.date);
+        const dayDiff = getIsoDateDayDiff(e.dateIso, indIso);
+        const isDateAligned = dayDiff !== null && dayDiff <= 3;
+        const isManuallyEdited = Boolean(recentlyEditedValuationSlots[`${valLookupCcy}:${matchedIdx}`]);
+
+        if (valHasActual && (isDateAligned || isManuallyEdited)) {
+          const valActualStr = formatIndicatorDisplay(matchedInd.actual, matchedInd.type);
+          if (valActualStr) {
+            nextActual = valActualStr;
+            valuationSynced = true;
+            syncedCount++;
+
+            // Recompute ABOVE / BELOW RANGE flag against CME low..high range
+            const rangeParts = String(e.range || '').split(/\s+to\s+/i);
+            if (rangeParts.length === 2) {
+              const aN = parseMacroNumber(valActualStr);
+              const lowN = parseMacroNumber(rangeParts[0]);
+              const highN = parseMacroNumber(rangeParts[1]);
+              if (aN !== null && lowN !== null && highN !== null && highN > lowN) {
+                if (aN > highN) nextRangeFlag = 'above';
+                else if (aN < lowN) nextRangeFlag = 'below';
+                else nextRangeFlag = undefined;
+              }
+            }
+
+            // Auto-compute BEAT / MISS against CME consensus (or fallback to Valuation forecast)
+            const inverse = INVERSE_TYPES.has(matchedInd.type) || isInverseTitle(e.indicator);
+            const aNum = parseMacroNumber(valActualStr);
+            const cNum = parseMacroNumber(e.consensus);
+            if (aNum !== null && cNum !== null) {
+              const relEps = Math.max(1e-6, Math.abs(cNum) * 1e-6);
+              if (Math.abs(aNum - cNum) <= relEps) {
+                autoStatus = 'none';
+              } else {
+                autoStatus = (inverse ? aNum < cNum : aNum > cNum) ? 'green' : 'red';
+              }
+            } else if (
+              matchedInd.forecast !== null &&
+              matchedInd.forecast !== undefined &&
+              !Number.isNaN(matchedInd.forecast) &&
+              !isPlaceholderZeroForecast(matchedInd)
+            ) {
+              const diff = (matchedInd.actual as number) - (matchedInd.forecast as number);
+              const relEps = Math.max(1e-6, Math.abs(matchedInd.forecast as number) * 1e-6);
+              if (Math.abs(diff) <= relEps) {
+                autoStatus = 'none';
+              } else {
+                autoStatus = (inverse ? diff < 0 : diff > 0) ? 'green' : 'red';
+              }
+            }
+          }
+        }
+      }
+
+      if (!valuationSynced && pastedActuals.length > 0) {
+        const pastedMatch = findMatchingPastedActual(rawCcy, e.indicator, e.dateIso, pastedActuals);
+        if (pastedMatch) {
+          nextActual = pastedMatch.actual;
+          valuationSynced = true;
+          syncedCount++;
+
+          const rangeParts = String(e.range || '').split(/\s+to\s+/i);
+          if (rangeParts.length === 2) {
+            const aN = parseMacroNumber(pastedMatch.actual);
+            const lowN = parseMacroNumber(rangeParts[0]);
+            const highN = parseMacroNumber(rangeParts[1]);
+            if (aN !== null && lowN !== null && highN !== null && highN > lowN) {
+              if (aN > highN) nextRangeFlag = 'above';
+              else if (aN < lowN) nextRangeFlag = 'below';
+              else nextRangeFlag = undefined;
+            }
+          }
+
+          const inverse = isInverseTitle(e.indicator);
+          const aNum = parseMacroNumber(pastedMatch.actual);
+          const cNum = parseMacroNumber(e.consensus) ?? parseMacroNumber(pastedMatch.forecast);
+          if (aNum !== null && cNum !== null) {
+            const relEps = Math.max(1e-6, Math.abs(cNum) * 1e-6);
+            if (Math.abs(aNum - cNum) <= relEps) {
+              autoStatus = 'none';
+            } else {
+              autoStatus = (inverse ? aNum < cNum : aNum > cNum) ? 'green' : 'red';
+            }
+          }
+        }
+      }
+
+      return {
         ...e,
-        status: consensusEvals[e.id] !== undefined ? consensusEvals[e.id] : e.status,
-      }))
-    : baseConsensusList;
+        actual: nextActual,
+        rangeFlag: nextRangeFlag,
+        valuationSynced,
+        status: consensusEvals[e.id] !== undefined ? consensusEvals[e.id] : autoStatus,
+      };
+    });
+
+    return { enrichedCmeEvents: enriched, cmeValuationEnrichedCount: syncedCount };
+  }, [cmeEvents, currencyIndicators, recentlyEditedValuationSlots, consensusEvals, pastedActuals]);
+
+  const showCme = cmeEvents.length > 0 && (consensusViewMode === 'auto' || consensusViewMode === 'cme');
+  const consensusList: ConsensusEvent[] = showCme ? enrichedCmeEvents : baseConsensusList;
   const consensusSource: 'calendar' | 'valuation' | 'sample' | 'cme' = showCme ? 'cme' : baseConsensusSource;
 
   const handleCmeImport = () => {
@@ -2248,6 +2594,14 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         eventName: string;
       }
       const slotUpdates: Record<string, Record<number, CandidateRelease[]>> = {};
+      const collectedActualPrints: Array<{
+        date: string;
+        ccy: string;
+        event: string;
+        actual: string;
+        forecast?: string;
+        previous?: string;
+      }> = [];
 
       dataRows.forEach((row) => {
         // Check for date row separator (e.g. "Monday, Nov 2, 2026", "Lunes, 2 de Noviembre de 2026", "2026-11-02", etc.)
@@ -2323,6 +2677,39 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           }
         }
 
+        // Collect all released prints (even non-Valuation events) for Consensus auto-matching
+        if (actualCol !== -1 && row[actualCol] !== undefined) {
+          const rawActStr = String(row[actualCol] || '').trim();
+          if (
+            rawActStr !== '' &&
+            rawActStr !== '-' &&
+            rawActStr !== '—' &&
+            rawActStr !== 'ND' &&
+            rawActStr !== 'N/A' &&
+            parseMacroNumber(rawActStr) !== null
+          ) {
+            const rawFcstStr = forecastCol !== -1 && row[forecastCol] !== undefined ? String(row[forecastCol] || '').trim() : '';
+            const rawPrevStr = prevCol !== -1 && row[prevCol] !== undefined ? String(row[prevCol] || '').trim() : '';
+            let rowReleaseDate = currentDate;
+            if (dateCol !== -1 && row[dateCol]) {
+              const parsedColDate = formatSpreadsheetDate(row[dateCol]);
+              if (parsedColDate) rowReleaseDate = parsedColDate;
+            }
+            if (!rowReleaseDate) rowReleaseDate = new Date().toISOString().split('T')[0];
+            const printCcy = normalizedCurrency || safeStr;
+            if (printCcy) {
+              collectedActualPrints.push({
+                date: rowReleaseDate,
+                ccy: printCcy,
+                event: rawEvent,
+                actual: rawActStr,
+                forecast: rawFcstStr && rawFcstStr !== '-' && rawFcstStr !== '—' ? rawFcstStr : undefined,
+                previous: rawPrevStr && rawPrevStr !== '-' && rawPrevStr !== '—' ? rawPrevStr : undefined,
+              });
+            }
+          }
+        }
+
         if (!G10_CURRENCIES.includes(normalizedCurrency)) return;
 
         const targetCurr = normalizedCurrency;
@@ -2385,7 +2772,17 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         }
       });
 
+      const sameOptionalNum = (a: number | null | undefined, b: number | null | undefined): boolean => {
+        const aNull = a === null || a === undefined || Number.isNaN(a);
+        const bNull = b === null || b === undefined || Number.isNaN(b);
+        if (aNull && bNull) return true;
+        if (aNull || bNull) return false;
+        return Math.abs((a as number) - (b as number)) <= Math.max(1e-6, Math.abs(b as number) * 1e-6);
+      };
+
       let updatedCount = 0;
+      let unchangedCount = 0;
+      let olderSkippedCount = 0;
       const updatedCurrencies = new Set<string>();
       const batchChanges: Record<string, { oldScore: number; newScore: number; delta: number; updatedAt: string }> = {};
       const todayIso = new Date().toISOString().slice(0, 10);
@@ -2447,6 +2844,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             chosenCandidate.date &&
             chosenCandidate.date < item.date
           ) {
+            olderSkippedCount++;
             continue;
           }
 
@@ -2454,24 +2852,38 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           const isNewerRelease = Boolean(chosenCandidate.date && item.date && chosenCandidate.date > item.date);
           const priorActual = item.actual;
 
+          const nextDate = chosenCandidate.date || item.date;
+          const nextPrevious =
+            chosenCandidate.previous !== null
+              ? chosenCandidate.previous
+              : isNewerRelease && priorActual !== null
+                ? priorActual
+                : item.previous;
+          const rawNextForecast = chosenCandidate.forecast;
+          const nextForecast = isPlaceholderZeroForecast({ ...item, forecast: rawNextForecast })
+            ? null
+            : rawNextForecast;
+          const nextActual = chosenCandidate.actual;
+
+          // In incremental weekly mode, skip rows whose date & values are already saved identically
+          if (
+            !isBaselineMode &&
+            item.actual !== null &&
+            item.date === nextDate &&
+            sameOptionalNum(item.actual, nextActual) &&
+            sameOptionalNum(item.forecast, nextForecast) &&
+            sameOptionalNum(item.previous, nextPrevious)
+          ) {
+            unchangedCount++;
+            continue;
+          }
+
           if (chosenCandidate.date) item.date = chosenCandidate.date;
           if (chosenCandidate.time) item.time = chosenCandidate.time;
-
-          // Update previous: use calendar's previous, or roll old actual -> previous if a newer release lacks previous
-          if (chosenCandidate.previous !== null) {
-            item.previous = chosenCandidate.previous;
-          } else if (isNewerRelease && priorActual !== null) {
-            item.previous = priorActual;
-          }
-
-          // Always overwrite forecast (clear to null if the new release has no forecast, preventing stale prior-month forecasts)
-          item.forecast = chosenCandidate.forecast;
-          item.actual = chosenCandidate.actual;
+          item.previous = nextPrevious;
+          item.forecast = nextForecast;
+          item.actual = nextActual;
           if (chosenCandidate.weight) item.weight = chosenCandidate.weight;
-
-          if (isPlaceholderZeroForecast(item)) {
-            item.forecast = null;
-          }
 
           const evalRes = evaluateIndicator(item);
           item.netChange = evalRes.netChange;
@@ -2502,6 +2914,37 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         nextState[curr] = list;
       }
 
+      // Persist all released prints for Consensus matching (including events not tracked in Valuation)
+      let newlySavedConsensusPrints = 0;
+      if (collectedActualPrints.length > 0) {
+        const cutoffMs = Date.now() - 30 * 86400000;
+        const printMap = new Map<
+          string,
+          { date: string; ccy: string; event: string; actual: string; forecast?: string; previous?: string }
+        >();
+        for (const existingPrint of pastedActuals) {
+          const ms = Date.parse(`${existingPrint.date}T00:00:00Z`);
+          if (!Number.isNaN(ms) && ms < cutoffMs) continue;
+          const key = `${existingPrint.date}|${existingPrint.ccy}|${existingPrint.event.toLowerCase().trim()}`;
+          printMap.set(key, existingPrint);
+        }
+        for (const nextPrint of collectedActualPrints) {
+          const key = `${nextPrint.date}|${nextPrint.ccy}|${nextPrint.event.toLowerCase().trim()}`;
+          const prevPrint = printMap.get(key);
+          if (!prevPrint || prevPrint.actual !== nextPrint.actual) {
+            newlySavedConsensusPrints++;
+          }
+          printMap.set(key, nextPrint);
+        }
+        const mergedPrints = Array.from(printMap.values())
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .slice(0, 400);
+        setPastedActuals(mergedPrints);
+        try {
+          localStorage.setItem('kairos_pasted_actuals_v1', JSON.stringify(mergedPrints));
+        } catch {}
+      }
+
       if (updatedCount > 0) {
         setCurrencyIndicators(nextState);
         try {
@@ -2521,6 +2964,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
         const totalSlots = Object.values(nextState).reduce((acc, arr) => acc + (arr?.length || 0), 0);
         const unaffectedCount = Math.max(0, totalSlots - updatedCount);
+        const skippedNoteEn = unchangedCount > 0 ? ` ${unchangedCount} already up to date (skipped).` : '';
+        const skippedNoteEs = unchangedCount > 0 ? ` ${unchangedCount} ya estaban al día (omitidos).` : '';
         setUploadModal({
           isOpen: true,
           type: 'success',
@@ -2532,10 +2977,33 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 ? `Base cargada: ${updatedCount} indicadores en ${updatedCurrencies.size} divisa(s) (${Array.from(updatedCurrencies).join(', ')}).`
                 : `Baseline loaded: ${updatedCount} indicators across ${updatedCurrencies.size} currencies (${Array.from(updatedCurrencies).join(', ')}).`)
             : (language === 'es'
-                ? `Actualizados ${updatedCount} indicador(es) en ${updatedCurrencies.size} divisa(s) (${Array.from(updatedCurrencies).join(', ')}). Los otros ${unaffectedCount} indicadores no cambiaron.`
-                : `Updated ${updatedCount} indicator(s) across ${updatedCurrencies.size} currencies (${Array.from(updatedCurrencies).join(', ')}). ${unaffectedCount} other indicators stayed untouched.`),
+                ? `Actualizados ${updatedCount} indicador(es) en ${updatedCurrencies.size} divisa(s) (${Array.from(updatedCurrencies).join(', ')}).${skippedNoteEs} Los otros ${unaffectedCount} indicadores no cambiaron.`
+                : `Updated ${updatedCount} indicator(s) across ${updatedCurrencies.size} currencies (${Array.from(updatedCurrencies).join(', ')}).${skippedNoteEn} ${unaffectedCount} other indicators stayed untouched.`),
           updatedCount,
           currencies: Array.from(updatedCurrencies)
+        });
+      } else if (unchangedCount > 0 || olderSkippedCount > 0) {
+        const totalSkipped = unchangedCount + olderSkippedCount;
+        setUploadModal({
+          isOpen: true,
+          type: 'success',
+          title: language === 'es' ? "Todo al Día" : "Already Up to Date",
+          message: language === 'es'
+            ? `Los ${totalSkipped} indicador(es) detectados ya están guardados con los mismos datos${olderSkippedCount > 0 ? ` (${olderSkippedCount} con fecha anterior omitidos)` : ''}. No se necesitaron cambios.`
+            : `All ${totalSkipped} matched indicator(s) are already up to date in Valuation${olderSkippedCount > 0 ? ` (${olderSkippedCount} older release(s) skipped)` : ''}. No changes were needed.`,
+          updatedCount: 0,
+          currencies: []
+        });
+      } else if (newlySavedConsensusPrints > 0) {
+        setUploadModal({
+          isOpen: true,
+          type: 'success',
+          title: language === 'es' ? "Datos de Consenso Sincronizados" : "Consensus Prints Synced",
+          message: language === 'es'
+            ? `Se guardaron ${newlySavedConsensusPrints} dato(s) real(es) para el Filtro de Consenso (ningún indicador G10 de Valoración necesitó cambios).`
+            : `Saved ${newlySavedConsensusPrints} released print(s) for Consensus matching (no Valuation G10 slots needed changes).`,
+          updatedCount: 0,
+          currencies: []
         });
       } else {
         setUploadModal({
@@ -2666,10 +3134,46 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
   };
 
   const valuationPastePreview = useMemo(() => {
-    if (!valRawPasteText.trim()) return { totalRows: 0, matched: [] as Array<{ ccy: string; slotName: string; rawEvent: string; date: string; actual: string; forecast: string; previous: string }> };
+    type PasteRowStatus = 'new' | 'revised' | 'unchanged' | 'no_actual' | 'older';
+    type PreviewMatch = {
+      ccy: string;
+      slotName: string;
+      rawEvent: string;
+      date: string;
+      actual: string;
+      forecast: string;
+      previous: string;
+      status: PasteRowStatus;
+    };
+    const empty = {
+      totalRows: 0,
+      matched: [] as PreviewMatch[],
+      newCount: 0,
+      revisedCount: 0,
+      unchangedCount: 0,
+      noActualCount: 0,
+      olderCount: 0,
+    };
+    if (!valRawPasteText.trim()) return empty;
+
+    const sameNum = (a: number | null | undefined, b: number | null | undefined): boolean => {
+      const aNull = a === null || a === undefined || Number.isNaN(a);
+      const bNull = b === null || b === undefined || Number.isNaN(b);
+      if (aNull && bNull) return true;
+      if (aNull || bNull) return false;
+      return Math.abs((a as number) - (b as number)) <= Math.max(1e-6, Math.abs(b as number) * 1e-6);
+    };
+    const indexTypes = ['PMI', 'AUD_SERVICES', 'CONFIDENCE', 'INDEX_SMALL', 'SURVEY_5', 'ANZ_BIZ'];
+
     const rows = parseRawInvestingPaste(valRawPasteText);
     const dataRows = rows.slice(1);
-    const matched: Array<{ ccy: string; slotName: string; rawEvent: string; date: string; actual: string; forecast: string; previous: string }> = [];
+    const matched: PreviewMatch[] = [];
+    let newCount = 0;
+    let revisedCount = 0;
+    let unchangedCount = 0;
+    let noActualCount = 0;
+    let olderCount = 0;
+
     for (const r of dataRows) {
       const [dateStr, , rawCur, rawEvent, , actStr, fcstStr, prevStr] = r;
       if (!rawEvent || !rawCur) continue;
@@ -2687,19 +3191,80 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
       const indList = DEFAULT_CURRENCY_INDICATORS[targetCurr] || [];
       const idx = findIndicatorIndex(targetCurr, rawEvent, indList, safeStr);
       if (idx !== -1) {
+        const slot = indList[idx];
+        const existing = (currencyIndicators[targetCurr] || [])[idx];
+
+        let actVal: number | null = null;
+        let hasActual = false;
+        if (actStr && actStr !== '-' && actStr !== 'ND' && actStr !== 'N/A') {
+          actVal = parseSpreadsheetValue(actStr, slot.type, rawEvent);
+          if (actVal === 0 && indexTypes.includes(slot.type)) {
+            actVal = null;
+          } else if (actVal !== null && !Number.isNaN(actVal)) {
+            hasActual = true;
+          }
+        }
+        const fcVal = fcstStr && fcstStr !== '-' && fcstStr !== 'ND' && fcstStr !== 'N/A'
+          ? parseSpreadsheetValue(fcstStr, slot.type, rawEvent)
+          : null;
+        const pvVal = prevStr && prevStr !== '-' && prevStr !== 'ND' && prevStr !== 'N/A'
+          ? parseSpreadsheetValue(prevStr, slot.type, rawEvent)
+          : null;
+        const normDate = formatSpreadsheetDate(dateStr);
+
+        let status: PasteRowStatus = 'new';
+        if (!hasActual) {
+          status = 'no_actual';
+          noActualCount++;
+        } else if (
+          valuationUpdateMode !== 'baseline' &&
+          existing &&
+          existing.actual !== null &&
+          existing.date &&
+          normDate &&
+          normDate < existing.date
+        ) {
+          status = 'older';
+          olderCount++;
+        } else if (
+          valuationUpdateMode !== 'baseline' &&
+          existing &&
+          existing.actual !== null &&
+          normDate &&
+          existing.date === normDate
+        ) {
+          const nextForecast = isPlaceholderZeroForecast({ ...existing, forecast: fcVal }) ? null : fcVal;
+          const nextPrev = pvVal !== null ? pvVal : existing.previous;
+          if (
+            sameNum(existing.actual, actVal) &&
+            sameNum(existing.forecast, nextForecast) &&
+            sameNum(existing.previous, nextPrev)
+          ) {
+            status = 'unchanged';
+            unchangedCount++;
+          } else {
+            status = 'revised';
+            revisedCount++;
+          }
+        } else {
+          status = 'new';
+          newCount++;
+        }
+
         matched.push({
           ccy: targetCurr,
-          slotName: indList[idx].name,
+          slotName: slot.name,
           rawEvent,
           date: dateStr || '—',
           actual: actStr || '—',
           forecast: fcstStr || '—',
           previous: prevStr || '—',
+          status,
         });
       }
     }
-    return { totalRows: dataRows.length, matched };
-  }, [valRawPasteText]);
+    return { totalRows: dataRows.length, matched, newCount, revisedCount, unchangedCount, noActualCount, olderCount };
+  }, [valRawPasteText, currencyIndicators, valuationUpdateMode]);
 
   const handleProcessValuationPaste = (alsoDownloadCsv = false) => {
     const rows = parseRawInvestingPaste(valRawPasteText);
@@ -4191,6 +4756,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 : 'SAMPLE DATA',
               ...(consensusSource === 'calendar' && valuationEnrichedCount > 0
                 ? [`${valuationEnrichedCount} VAL SYNCED`]
+                : consensusSource === 'cme' && cmeValuationEnrichedCount > 0
+                ? [`${cmeValuationEnrichedCount} VAL SYNCED`]
                 : []),
             ]}
             title={language === 'es' ? 'Filtro de Consenso' : 'Consensus Filter'}
@@ -4473,7 +5040,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                                           </span>
                                         )}
                                         <span>{e.range}</span>
-                                        {e.valuationSynced && e.source === 'calendar' && (
+                                        {e.valuationSynced && (e.source === 'calendar' || e.source === 'cme') && (
                                           <span
                                             title={
                                               language === 'es'
@@ -4612,17 +5179,44 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             />
             {valuationPastePreview.totalRows > 0 && (
               <div className="border border-[var(--line)] bg-[var(--bg)] p-2.5 space-y-2">
-                <div className="flex items-center justify-between text-[10px] font-mono uppercase">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono uppercase">
                   <span className="text-[var(--ink-muted)]">
                     {language === 'es'
                       ? `Filas detectadas: ${valuationPastePreview.totalRows}`
                       : `Parsed rows: ${valuationPastePreview.totalRows}`}
                   </span>
-                  <span className={valuationPastePreview.matched.length > 0 ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
-                    {language === 'es'
-                      ? `Coincidencias G10: ${valuationPastePreview.matched.length}`
-                      : `Matched G10 slots: ${valuationPastePreview.matched.length}`}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {valuationPastePreview.newCount > 0 && (
+                      <span className="px-1.5 py-0.5 bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/35 font-bold">
+                        {valuationPastePreview.newCount} {language === 'es' ? 'NUEVO' : 'NEW'}
+                      </span>
+                    )}
+                    {valuationPastePreview.revisedCount > 0 && (
+                      <span className="px-1.5 py-0.5 bg-[#F59E0B]/15 text-[#F59E0B] border border-[#F59E0B]/35 font-bold">
+                        {valuationPastePreview.revisedCount} {language === 'es' ? 'REVISADO' : 'REVISED'}
+                      </span>
+                    )}
+                    {valuationPastePreview.unchangedCount > 0 && (
+                      <span className="px-1.5 py-0.5 bg-[var(--surface-2)] text-[var(--ink-muted)] border border-[var(--line)] font-semibold">
+                        {valuationPastePreview.unchangedCount} {language === 'es' ? 'GUARDADO' : 'SAVED'}
+                      </span>
+                    )}
+                    {valuationPastePreview.noActualCount > 0 && (
+                      <span className="px-1.5 py-0.5 bg-[var(--surface-2)] text-[var(--ink-muted)] border border-[var(--line)]">
+                        {valuationPastePreview.noActualCount} {language === 'es' ? 'SIN ACT' : 'NO ACT'}
+                      </span>
+                    )}
+                    {valuationPastePreview.olderCount > 0 && (
+                      <span className="px-1.5 py-0.5 bg-[var(--surface-2)] text-[var(--ink-muted)] border border-[var(--line)]">
+                        {valuationPastePreview.olderCount} {language === 'es' ? 'ANTERIOR' : 'OLDER'}
+                      </span>
+                    )}
+                    <span className={valuationPastePreview.matched.length > 0 ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
+                      {language === 'es'
+                        ? `Coincidencias G10: ${valuationPastePreview.matched.length}`
+                        : `Matched G10 slots: ${valuationPastePreview.matched.length}`}
+                    </span>
+                  </div>
                 </div>
                 {valuationPastePreview.matched.length > 0 && (
                   <div className="max-h-40 overflow-y-auto overflow-x-auto border-t border-[var(--line)] pt-1.5">
@@ -4634,20 +5228,45 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                           <th className="py-1 pr-2">{language === 'es' ? 'Fecha' : 'Date'}</th>
                           <th className="py-1 pr-2 text-right">Act</th>
                           <th className="py-1 pr-2 text-right">Fcst</th>
-                          <th className="py-1 text-right">Prev</th>
+                          <th className="py-1 pr-2 text-right">Prev</th>
+                          <th className="py-1 text-right">{language === 'es' ? 'Estado' : 'Status'}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[var(--line)]/50">
-                        {valuationPastePreview.matched.map((m, idx) => (
-                          <tr key={`${m.ccy}-${m.slotName}-${idx}`}>
-                            <td className="py-1 pr-2 font-bold text-[var(--accent)]">{m.ccy}</td>
-                            <td className="py-1 pr-2 text-[var(--ink)] truncate max-w-[180px]" title={m.rawEvent}>{m.slotName}</td>
-                            <td className="py-1 pr-2 text-[var(--ink-muted)] whitespace-nowrap">{m.date}</td>
-                            <td className="py-1 pr-2 text-right font-bold text-[var(--ink)]">{m.actual}</td>
-                            <td className="py-1 pr-2 text-right text-[var(--ink-muted)]">{m.forecast}</td>
-                            <td className="py-1 text-right text-[var(--ink-muted)]">{m.previous}</td>
-                          </tr>
-                        ))}
+                        {valuationPastePreview.matched.map((m, idx) => {
+                          const isDimmed = m.status === 'unchanged' || m.status === 'older' || m.status === 'no_actual';
+                          const badgeClass =
+                            m.status === 'new'
+                              ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/35'
+                              : m.status === 'revised'
+                              ? 'bg-[#F59E0B]/15 text-[#F59E0B] border-[#F59E0B]/35'
+                              : 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--line)]';
+                          const badgeLabel =
+                            m.status === 'new'
+                              ? language === 'es' ? 'NUEVO' : 'NEW'
+                              : m.status === 'revised'
+                              ? language === 'es' ? 'REVISADO' : 'REVISED'
+                              : m.status === 'unchanged'
+                              ? language === 'es' ? 'GUARDADO' : 'SAVED'
+                              : m.status === 'older'
+                              ? language === 'es' ? 'ANTERIOR' : 'OLDER'
+                              : language === 'es' ? 'SIN ACT' : 'NO ACT';
+                          return (
+                            <tr key={`${m.ccy}-${m.slotName}-${idx}`} className={isDimmed ? 'opacity-50' : ''}>
+                              <td className="py-1 pr-2 font-bold text-[var(--accent)]">{m.ccy}</td>
+                              <td className="py-1 pr-2 text-[var(--ink)] truncate max-w-[160px]" title={m.rawEvent}>{m.slotName}</td>
+                              <td className="py-1 pr-2 text-[var(--ink-muted)] whitespace-nowrap">{m.date}</td>
+                              <td className="py-1 pr-2 text-right font-bold text-[var(--ink)]">{m.actual}</td>
+                              <td className="py-1 pr-2 text-right text-[var(--ink-muted)]">{m.forecast}</td>
+                              <td className="py-1 pr-2 text-right text-[var(--ink-muted)]">{m.previous}</td>
+                              <td className="py-1 text-right whitespace-nowrap">
+                                <span className={`px-1.5 py-0.5 text-[9px] font-bold uppercase border rounded-[2px] ${badgeClass}`}>
+                                  {badgeLabel}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
