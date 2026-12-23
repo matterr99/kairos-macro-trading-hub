@@ -265,18 +265,24 @@ export function CentralBankTerminal({
 
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 font-mono">
         {/* API STATUS BANNER */}
-        {!isLoading && (!isLiveConnected || error) && (
+        {!isLoading && (!isLiveConnected || liveCount < 8 || Boolean(error)) && (
           <div className="bg-[var(--surface)] border border-[#F59E0B]/40 rounded-[2px] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start sm:items-center gap-2.5 text-xs">
               <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5 sm:mt-0" />
               <div className="font-sans text-[var(--ink-secondary)] leading-relaxed">
                 <span className="font-mono font-semibold text-[#F59E0B] uppercase tracking-wider text-[11px] mr-2">
-                  {isEs ? 'Datos Base' : 'Fallback Data'}
+                  {isLiveConnected && liveCount < 8
+                    ? isEs
+                      ? `En Vivo Parcial (${liveCount}/8)`
+                      : `Partial Live (${liveCount}/8)`
+                    : isEs
+                    ? 'Datos Base'
+                    : 'Fallback Data'}
                 </span>
                 {error
                   ? isEs
-                    ? `No se pudo conectar a la API en vivo (${error}). Mostrando tasas base.`
-                    : `Live API unavailable (${error}). Showing fallback rates.`
+                    ? `Fuente en vivo degradada (${error}). Mostrando tasas base donde falten.`
+                    : `${error}`
                   : isEs
                   ? 'Mostrando tasas base. Haz clic en Sincronizar para actualizar.'
                   : 'Showing fallback rates. Click Sync Data to refresh.'}

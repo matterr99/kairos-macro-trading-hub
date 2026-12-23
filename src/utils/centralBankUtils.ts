@@ -315,6 +315,28 @@ export function formatMeetingDateShort(isoOrDate: string): string {
   return `${SHORT_MONTHS[monthIdx]} ${m[3]}, ${m[1]}`;
 }
 
+export const MAX_LIVE_RATE_AGE_DAYS = 90;
+
+export function isFreshRateDate(
+  dateStr: string,
+  maxAgeDays: number = MAX_LIVE_RATE_AGE_DAYS,
+  referenceMs: number = Date.now()
+): boolean {
+  const clean = String(dateStr || '').trim();
+  let obsMs = 0;
+  const full = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (full) {
+    obsMs = Date.UTC(Number(full[1]), Number(full[2]) - 1, Number(full[3]));
+  } else {
+    const month = clean.match(/^(\d{4})-(\d{2})/);
+    if (month) {
+      obsMs = Date.UTC(Number(month[1]), Number(month[2]), 0);
+    }
+  }
+  if (!obsMs || !Number.isFinite(obsMs)) return false;
+  return referenceMs - obsMs <= maxAgeDays * 86400000 && obsMs <= referenceMs + 7 * 86400000;
+}
+
 export function parseHistoryTimestamp(dateStr: string): number {
   const clean = String(dateStr || '').trim();
   const full = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -394,7 +416,9 @@ export function normalizeBankHistory(params: {
   };
 
   const cleanedRemote = Array.isArray(remoteHistory) ? cleanSeries(remoteHistory) : [];
-  const hasLiveHistory = cleanedRemote.length >= 3;
+  const hasLiveHistory =
+    cleanedRemote.length >= 3 &&
+    isFreshRateDate(cleanedRemote[cleanedRemote.length - 1].date);
   const base = hasLiveHistory ? cleanedRemote : cleanSeries(fallbackHistory);
 
   // Anchor final observation with live spot latestRate/latestDate
@@ -427,16 +451,33 @@ export function normalizeBankHistory(params: {
 }
 
 /**
- * Slices historical observations to 6M, 12M, or 24M window while keeping >= 2 points.
+ * Slices historical observations to a 6M, 12M, or 24M calendar window anchored to anchorMaxMs.
  */
 export function sliceHistoryByMonths(
   history: HistoricalRatePoint[],
-  months: 6 | 12 | 24
+  months: 6 | 12 | 24,
+  anchorMaxMs?: number
 ): HistoricalRatePoint[] {
   if (!history || history.length <= 2) return history || [];
-  const sliceCount = months + 1; // N months span includes start anchor + N observations
-  if (history.length <= sliceCount) return history;
-  return history.slice(history.length - sliceCount);
+  const anchorMs =
+    anchorMaxMs && Number.isFinite(anchorMaxMs)
+      ? anchorMaxMs
+      : history[history.length - 1].timestamp;
+  const anchorDate = new Date(anchorMs);
+  const cutoffMs = Date.UTC(anchorDate.getUTCFullYear(), anchorDate.getUTCMonth() - months, 1);
+
+  const inWindow = history.filter((pt) => pt.timestamp >= cutoffMs);
+  const beforeCutoff = history.filter((pt) => pt.timestamp < cutoffMs);
+  const prevAnchor = beforeCutoff[beforeCutoff.length - 1];
+
+  if (prevAnchor && cutoffMs - prevAnchor.timestamp <= 95 * 86400000) {
+    return [prevAnchor, ...inWindow];
+  }
+  if (inWindow.length > 0) {
+    return inWindow;
+  }
+  const sliceCount = months + 1;
+  return history.length <= sliceCount ? history : history.slice(history.length - sliceCount);
 }
 
 /**

@@ -57,12 +57,6 @@ const BIS_TO_BANK = {
 const FRED_PRIMARY_BY_BANK = {
   FED: 'DFEDTARU',
   ECB: 'ECBDFR',
-  BOE: 'IRSTCB01GBM156N',
-  RBA: 'IRSTCB01AUM156N',
-  BOC: 'IRSTCB01CAM156N',
-  RBNZ: 'IRSTCB01NZM156N',
-  BOJ: 'IRSTCB01JPM156N',
-  SNB: 'IRSTCB01CHM156N',
 };
 
 const ALLOWED_SYNC_KEYS = new Set([
@@ -81,10 +75,30 @@ const ALLOWED_SYNC_KEYS = new Set([
 ]);
 
 const KV_STATE_KEY = 'kairos_workspace_state_v1';
+const KV_BIS_RATES_LKG_KEY = 'kairos_bis_rates_lkg_v1';
+const MAX_OBSERVATION_AGE_DAYS = 90;
 const MAX_STATE_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 const CACHE_TTL_RATES_MS = 15 * 60 * 1000; // 15 minutes
+const CACHE_TTL_DEGRADED_MS = 2 * 60 * 1000; // 2 minutes when BIS is degraded
 const CACHE_TTL_INTERMARKET_MS = 5 * 60 * 1000; // 5 minutes
 const CACHE_TTL_CALENDAR_MS = 15 * 60 * 1000; // 15 minutes
+
+function isFreshObservationDate(dateStr, maxAgeDays = MAX_OBSERVATION_AGE_DAYS) {
+  const clean = String(dateStr || '').trim();
+  let obsMs = 0;
+  const full = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (full) {
+    obsMs = Date.UTC(Number(full[1]), Number(full[2]) - 1, Number(full[3]));
+  } else {
+    const month = clean.match(/^(\d{4})-(\d{2})/);
+    if (month) {
+      obsMs = Date.UTC(Number(month[1]), Number(month[2]), 0);
+    }
+  }
+  if (!obsMs || !Number.isFinite(obsMs)) return false;
+  const now = Date.now();
+  return now - obsMs <= maxAgeDays * 86400000 && obsMs <= now + 7 * 86400000;
+}
 
 const YAHOO_INTERMARKET_MAP = {
   DGS10: '^TNX',
@@ -377,12 +391,54 @@ async function handleRates(env, ctx, bypassCache = false) {
   }
 
   const rates = {};
+  let bisStatus = 'live';
+  let bisLkgSavedAt = null;
 
   try {
     const bisRates = await fetchBisPolicyRates(ctx, bypassCache);
-    Object.assign(rates, bisRates);
+    if (bisRates && Object.keys(bisRates).length > 0) {
+      Object.assign(rates, bisRates);
+      if (env && env.KAIROS_STATE) {
+        try {
+          const lkgPayload = JSON.stringify({
+            rates: bisRates,
+            savedAt: new Date().toISOString(),
+          });
+          const putPromise = env.KAIROS_STATE.put(KV_BIS_RATES_LKG_KEY, lkgPayload);
+          if (ctx && typeof ctx.waitUntil === 'function') {
+            ctx.waitUntil(putPromise);
+          } else {
+            await putPromise;
+          }
+        } catch (kvErr) {
+          console.warn('KV BIS LKG save failed:', kvErr && kvErr.message ? kvErr.message : kvErr);
+        }
+      }
+    } else {
+      throw new Error('BIS returned empty rates');
+    }
   } catch (err) {
     console.warn('BIS fetch failed:', err && err.message ? err.message : err);
+    let restored = false;
+    if (env && env.KAIROS_STATE) {
+      try {
+        const rawLkg = await env.KAIROS_STATE.get(KV_BIS_RATES_LKG_KEY);
+        if (rawLkg) {
+          const lkg = JSON.parse(rawLkg);
+          if (lkg && lkg.rates && Object.keys(lkg.rates).length > 0) {
+            Object.assign(rates, lkg.rates);
+            bisStatus = 'kv-fallback';
+            bisLkgSavedAt = lkg.savedAt || null;
+            restored = true;
+          }
+        }
+      } catch (kvErr) {
+        console.warn('KV BIS LKG read failed:', kvErr && kvErr.message ? kvErr.message : kvErr);
+      }
+    }
+    if (!restored) {
+      bisStatus = 'unavailable';
+    }
   }
 
   if (env && env.FRED_API_KEY) {
@@ -395,6 +451,9 @@ async function handleRates(env, ctx, bypassCache = false) {
             .sort((a, b) => b.date.localeCompare(a.date));
           if (valid.length > 0) {
             const fredDate = valid[0].date;
+            if (!isFreshObservationDate(fredDate)) {
+              return;
+            }
             const fredRate = Number(parseFloat(valid[0].value).toFixed(4));
             const existing = rates[bankCode];
             const existingDate = (existing && existing.date) || '';
@@ -422,21 +481,32 @@ async function handleRates(env, ctx, bypassCache = false) {
                 }));
               }
 
+              let prevRate = null;
+              let prevDate = null;
+              if (existing) {
+                if (fredRate !== existing.rate) {
+                  prevRate = existing.rate;
+                  prevDate = existing.date || null;
+                } else {
+                  prevRate = existing.previousRate !== undefined ? existing.previousRate : null;
+                  prevDate = existing.previousDate !== undefined ? existing.previousDate : null;
+                }
+              } else {
+                const prevDistinct = valid.find(
+                  (o) => Number(parseFloat(o.value).toFixed(4)) !== fredRate
+                );
+                const prevObs = prevDistinct || valid[1];
+                if (prevObs !== undefined) {
+                  prevRate = Number(parseFloat(prevObs.value).toFixed(4));
+                  prevDate = prevObs.date;
+                }
+              }
+
               rates[bankCode] = {
                 rate: fredRate,
-                previousRate:
-                  valid[1] !== undefined
-                    ? Number(parseFloat(valid[1].value).toFixed(4))
-                    : existing && existing.previousRate !== undefined
-                    ? existing.previousRate
-                    : null,
+                previousRate: prevRate,
                 date: fredDate,
-                previousDate:
-                  valid[1] !== undefined
-                    ? valid[1].date
-                    : existing && existing.previousDate !== undefined
-                    ? existing.previousDate
-                    : null,
+                previousDate: prevDate,
                 source: `FRED:${seriesId}`,
                 history: nextHistory,
               };
@@ -456,8 +526,13 @@ async function handleRates(env, ctx, bypassCache = false) {
   const payload = {
     rates,
     updatedAt: new Date().toISOString(),
+    meta: {
+      bisStatus,
+      bisLkgSavedAt,
+    },
   };
-  await setHybridCache(cacheKey, payload, CACHE_TTL_RATES_MS, ctx);
+  const ttlMs = bisStatus === 'live' ? CACHE_TTL_RATES_MS : CACHE_TTL_DEGRADED_MS;
+  await setHybridCache(cacheKey, payload, ttlMs, ctx);
   return { status: 200, body: payload };
 }
 

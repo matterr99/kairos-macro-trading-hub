@@ -153,13 +153,18 @@ export function OverviewCycleCharts({
     [bankList, activeSet]
   );
 
+  const globalMaxTs = useMemo(() => {
+    const allTs = bankList.flatMap((b) => b.history.map((p) => p.timestamp));
+    return allTs.length > 0 ? Math.max(...allTs) : Date.now();
+  }, [bankList]);
+
   const seriesByBank = useMemo(() => {
     const out: Record<
       string,
       Array<{ date: string; timestamp: number; label: string; rate: number; deltaBps: number }>
     > = {};
     for (const b of bankList) {
-      const sliced = sliceHistoryByMonths(b.history, windowMonths);
+      const sliced = sliceHistoryByMonths(b.history, windowMonths, globalMaxTs);
       const startRate = sliced[0]?.rate ?? b.latestRate;
       out[b.code] = sliced.map((pt) => ({
         ...pt,
@@ -167,7 +172,7 @@ export function OverviewCycleCharts({
       }));
     }
     return out;
-  }, [bankList, windowMonths]);
+  }, [bankList, windowMonths, globalMaxTs]);
 
   const toggleCode = (code: string) => {
     setVisibleCodes((prev) =>
@@ -186,8 +191,15 @@ export function OverviewCycleCharts({
   const { minTs, spanTs, xTicks } = useMemo(() => {
     const source = visibleBanks.length > 0 ? visibleBanks : bankList;
     const timestamps = source.flatMap((b) => (seriesByBank[b.code] || []).map((p) => p.timestamp));
-    const minT = timestamps.length > 0 ? Math.min(...timestamps) : Date.now() - 365 * 86400000;
     const rawMaxT = timestamps.length > 0 ? Math.max(...timestamps) : Date.now();
+    const maxDate = new Date(rawMaxT);
+    const minWindowCutoff = Date.UTC(
+      maxDate.getUTCFullYear(),
+      maxDate.getUTCMonth() - windowMonths,
+      1
+    );
+    const rawMinT = timestamps.length > 0 ? Math.min(...timestamps) : minWindowCutoff;
+    const minT = Math.max(rawMinT, minWindowCutoff);
     const maxT = rawMaxT > minT ? rawMaxT : minT + 180 * 86400000;
     const span = maxT - minT;
     const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({
@@ -195,7 +207,7 @@ export function OverviewCycleCharts({
       label: formatShortMonthYear(minT + span * f),
     }));
     return { minTs: minT, spanTs: span, xTicks: ticks };
-  }, [visibleBanks, bankList, seriesByBank]);
+  }, [visibleBanks, bankList, seriesByBank, windowMonths]);
 
   const relBounds = useMemo(() => {
     const vals = visibleBanks.flatMap((b) =>
@@ -741,8 +753,12 @@ export function RateDifferentialChart({
         maxSpreadBps: 0,
       };
     }
-    const histA = sliceHistoryByMonths(aData.history, windowMonths);
-    const histB = sliceHistoryByMonths(bData.history, windowMonths);
+    const pairMaxTs = Math.max(
+      aData.history[aData.history.length - 1]?.timestamp ?? 0,
+      bData.history[bData.history.length - 1]?.timestamp ?? 0
+    );
+    const histA = sliceHistoryByMonths(aData.history, windowMonths, pairMaxTs || undefined);
+    const histB = sliceHistoryByMonths(bData.history, windowMonths, pairMaxTs || undefined);
     const aSet = new Set(histA.map((p) => p.timestamp));
     const bSet = new Set(histB.map((p) => p.timestamp));
 

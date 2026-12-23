@@ -6,6 +6,7 @@ import {
   computeHistoryDeltas,
   getNextMeetingDate,
   getUpcomingMeetings,
+  isFreshRateDate,
   normalizeBankHistory,
 } from '../utils/centralBankUtils';
 import { getApiBaseUrl } from '../utils/cloudSync';
@@ -77,6 +78,10 @@ interface RemoteBankRatePayload {
 interface RenderRatesApiResponse {
   rates?: Record<string, RemoteBankRatePayload>;
   updatedAt?: string;
+  meta?: {
+    bisStatus?: 'live' | 'kv-fallback' | 'unavailable';
+    bisLkgSavedAt?: string | null;
+  };
   error?: string;
 }
 
@@ -229,7 +234,7 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
     });
   }, []);
 
-  const syncFromProxy = useCallback(async (signal?: AbortSignal) => {
+  const syncFromProxy = useCallback(async (signal?: AbortSignal, forceRefresh: boolean = false) => {
     setIsLoading(true);
     setIsError(false);
     setError(null);
@@ -240,17 +245,22 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
       // 1. Prefer unified /api/rates (24M BIS + optional FRED overlay)
       try {
         const ratesPayload = await fetchJsonWithTimeout<RenderRatesApiResponse>(
-          `${apiBase}/api/rates?refresh=1`,
+          `${apiBase}/api/rates${forceRefresh ? '?refresh=1' : ''}`,
           signal
         );
 
         if (ratesPayload && ratesPayload.rates && Object.keys(ratesPayload.rates).length > 0) {
           const nextRaw: Record<string, RawLiveBankState> = {};
           let liveHits = 0;
+          let staleCount = 0;
 
           for (const config of G10_CENTRAL_BANK_CONFIGS) {
             const remote = ratesPayload.rates[config.code];
             if (remote && typeof remote.rate === 'number' && Number.isFinite(remote.rate)) {
+              if (!remote.date || !isFreshRateDate(remote.date)) {
+                staleCount++;
+                continue;
+              }
               liveHits++;
               nextRaw[config.code] = {
                 latestRate: remote.rate,
@@ -258,7 +268,7 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
                   typeof remote.previousRate === 'number' && Number.isFinite(remote.previousRate)
                     ? remote.previousRate
                     : config.fallbackPreviousRate,
-                latestDate: remote.date || new Date().toISOString().split('T')[0],
+                latestDate: remote.date,
                 previousDate: remote.previousDate || null,
                 history: Array.isArray(remote.history) ? remote.history : undefined,
                 isLive: true,
@@ -270,6 +280,15 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
           if (liveHits > 0) {
             setRawMap(nextRaw);
             setLastUpdated(ratesPayload.updatedAt ? new Date(ratesPayload.updatedAt) : new Date());
+            if (
+              liveHits < G10_CENTRAL_BANK_CONFIGS.length ||
+              ratesPayload.meta?.bisStatus === 'unavailable' ||
+              staleCount > 0
+            ) {
+              setError(
+                `BIS feed temporarily unavailable (${liveHits}/${G10_CENTRAL_BANK_CONFIGS.length} banks live; showing baseline for remaining banks).`
+              );
+            }
             try {
               const rateCache: Record<string, number> = {};
               for (const [k, v] of Object.entries(nextRaw)) {
@@ -301,7 +320,7 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
             if (!obs && config.secondarySeriesId) {
               obs = await fetchFredSeries(config.secondarySeriesId, apiBase, signal);
             }
-            if (obs) {
+            if (obs && isFreshRateDate(obs.latestDate)) {
               nextRaw[config.code] = {
                 latestRate: obs.latestRate,
                 previousRate: obs.previousRate,
@@ -363,7 +382,7 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
   }, [syncFromProxy]);
 
   const refetch = useCallback(async () => {
-    await syncFromProxy();
+    await syncFromProxy(undefined, true);
   }, [syncFromProxy]);
 
   const activeOverrides = useMemo(() => {
@@ -459,7 +478,7 @@ export function useCentralBankRates(): UseCentralBankRatesResult {
   );
 
   const hasLiveHistory = useMemo(
-    () => Object.values(data).some((b) => b.hasLiveHistory),
+    () => Object.values(data).filter((b) => b.hasLiveHistory).length >= 4,
     [data]
   );
 
