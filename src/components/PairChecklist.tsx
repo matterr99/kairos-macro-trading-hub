@@ -1257,24 +1257,24 @@ export function PairChecklist({
         </div>
 
         {/* RANKED 28-PAIR CHECKLIST TABLE */}
-        <div className="bg-[var(--surface)] border border-[var(--line)] rounded-[2px] max-2xl:overflow-x-auto">
+        <div className="bg-[var(--surface)] border border-[var(--line)] rounded-[2px] max-2xl:overflow-auto max-2xl:max-h-[calc(100vh-116px)]">
           <table className="w-full text-left border-separate border-spacing-0">
             <thead>
               <tr className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                <th className="2xl:sticky 2xl:top-[92px] 2xl:z-20 py-2.5 px-2.5 w-10 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">#</th>
-                <th className="2xl:sticky 2xl:top-[92px] 2xl:z-20 py-2.5 px-2 w-8 text-center bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">★</th>
-                <th className="2xl:sticky 2xl:top-[92px] 2xl:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">{isEs ? 'Par' : 'Pair'}</th>
-                <th className="2xl:sticky 2xl:top-[92px] 2xl:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">{isEs ? 'Veredicto' : 'Verdict'}</th>
-                <th className="2xl:sticky 2xl:top-[92px] 2xl:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">{isEs ? 'Sesgo' : 'Bias'}</th>
-                <th className="2xl:sticky 2xl:top-[92px] 2xl:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P5 {isEs ? 'Bancos Centrales' : 'Central Banks'}</th>
-                <th className="2xl:sticky 2xl:top-[92px] 2xl:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P3 {isEs ? 'Valoración' : 'Valuation'}</th>
-                <th className="2xl:sticky 2xl:top-[92px] 2xl:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P4 {isEs ? 'Intermercado' : 'Intermarket'}</th>
-                <th className="2xl:sticky 2xl:top-[92px] 2xl:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P1 {isEs ? 'Calendario' : 'Calendar'}</th>
-                <th className="2xl:sticky 2xl:top-[92px] 2xl:z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P2 SSI</th>
-                <th className="2xl:sticky 2xl:top-[92px] 2xl:z-20 py-2.5 px-2 text-center bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">
+                <th className="sticky max-2xl:top-0 2xl:top-[92px] z-20 py-2.5 px-2.5 w-10 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">#</th>
+                <th className="sticky max-2xl:top-0 2xl:top-[92px] z-20 py-2.5 px-2 w-8 text-center bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">★</th>
+                <th className="sticky max-2xl:top-0 2xl:top-[92px] z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">{isEs ? 'Par' : 'Pair'}</th>
+                <th className="sticky max-2xl:top-0 2xl:top-[92px] z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">{isEs ? 'Veredicto' : 'Verdict'}</th>
+                <th className="sticky max-2xl:top-0 2xl:top-[92px] z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">{isEs ? 'Sesgo' : 'Bias'}</th>
+                <th className="sticky max-2xl:top-0 2xl:top-[92px] z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P5 {isEs ? 'Bancos Centrales' : 'Central Banks'}</th>
+                <th className="sticky max-2xl:top-0 2xl:top-[92px] z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P3 {isEs ? 'Valoración' : 'Valuation'}</th>
+                <th className="sticky max-2xl:top-0 2xl:top-[92px] z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P4 {isEs ? 'Intermercado' : 'Intermarket'}</th>
+                <th className="sticky max-2xl:top-0 2xl:top-[92px] z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P1 {isEs ? 'Calendario' : 'Calendar'}</th>
+                <th className="sticky max-2xl:top-0 2xl:top-[92px] z-20 py-2.5 px-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">P2 SSI</th>
+                <th className="sticky max-2xl:top-0 2xl:top-[92px] z-20 py-2.5 px-2 text-center bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">
                   {isEs ? 'Revisado' : 'Reviewed'}
                 </th>
-                <th className="2xl:sticky 2xl:top-[92px] 2xl:z-20 py-2.5 px-2.5 text-right bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">
+                <th className="sticky max-2xl:top-0 2xl:top-[92px] z-20 py-2.5 px-2.5 text-right bg-[var(--surface-2)] border-b border-[var(--line)] whitespace-nowrap">
                   {isEs ? 'Mesa Quant' : 'Quant Desk'}
                 </th>
               </tr>
