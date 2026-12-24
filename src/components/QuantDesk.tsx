@@ -7,7 +7,15 @@ import { G10_CENTRAL_BANK_CONFIGS } from '../utils/centralBankUtils';
 import { readStoredValuationTotals } from '../utils/valuationScoring';
 import { CB_LIVE_RATES_CACHE_KEY, CB_RATE_OVERRIDES_KEY } from '../hooks/useCentralBankRates';
 import { INTERMARKET_CACHE_KEY } from '../hooks/useIntermarketData';
-import { CalendarWeekScope, readCurrencyCalendarEvents, localizeCalendarNote } from '../utils/calendarToQuantDesk';
+import {
+  CalendarWeekScope,
+  computeWeightedEventScore,
+  formatWeightedScore,
+  localizeCalendarNote,
+  readCurrencyCalendarEvents,
+  readPendingTier1Events,
+} from '../utils/calendarToQuantDesk';
+import { CefDataTier, classifyCefDataTier } from '../utils/cefEventEngine';
 import {
   computeIntermarketP4Direction,
   deriveAutoRiskRegime,
@@ -30,11 +38,45 @@ interface EventRow {
   bias: 'very_bullish' | 'bullish' | 'bearish' | 'very_bearish' | 'none';
   note: string;
   week?: 'current' | 'previous';
+  tier?: CefDataTier;
 }
 
 function resolveEventWeek(evt: Pick<EventRow, 'week' | 'note'>): 'current' | 'previous' {
   if (evt.week === 'previous' || evt.week === 'current') return evt.week;
   return /^\[(Prev|Ant)\]/i.test((evt.note || '').trim()) ? 'previous' : 'current';
+}
+
+function resolveEventTier(evt: Pick<EventRow, 'tier' | 'type' | 'note'>): CefDataTier {
+  if (evt.tier === 'cb_king' || evt.tier === 'hard' || evt.tier === 'soft') return evt.tier;
+  if (['CB Press', 'Central Bank', 'Monetary Policy Report', 'CB Speech'].includes(evt.type)) {
+    return 'cb_king';
+  }
+  if (['Inflation', 'Employment', 'GDP', 'Average Earnings'].includes(evt.type)) {
+    return 'hard';
+  }
+  return classifyCefDataTier(`${evt.type || ''} ${evt.note || ''}`);
+}
+
+function getTierBadgeStyle(tier: CefDataTier, isEs: boolean): { label: string; className: string; pdfClassName: string } {
+  if (tier === 'cb_king') {
+    return {
+      label: isEs ? 'BC' : 'CB',
+      className: 'bg-purple-950/50 text-purple-300 border-purple-500/50',
+      pdfClassName: 'bg-purple-50 text-purple-800 border-purple-300',
+    };
+  }
+  if (tier === 'hard') {
+    return {
+      label: isEs ? 'DURO' : 'HARD',
+      className: 'bg-sky-950/50 text-sky-300 border-sky-500/50',
+      pdfClassName: 'bg-sky-50 text-sky-800 border-sky-300',
+    };
+  }
+  return {
+    label: isEs ? 'BLANDO' : 'SOFT',
+    className: 'bg-slate-800/70 text-slate-300 border-slate-600/60',
+    pdfClassName: 'bg-slate-100 text-slate-600 border-slate-300',
+  };
 }
 
 interface PillarsState {
@@ -151,7 +193,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
             type: ev.type,
             bias: ev.bias,
             note: ev.note,
-            week: ev.week
+            week: ev.week,
+            tier: ev.tier
           }))
         : [{ id: `${prefix}_${ts}_${Math.random().toString(36).slice(2, 6)}`, type: 'none', bias: 'none', note: '', week: 'current' }];
     return { rows, summary };
@@ -211,7 +254,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               type: e.type || 'none',
               bias: e.bias || 'none',
               note,
-              week: resolveEventWeek({ week: e.week, note })
+              week: resolveEventWeek({ week: e.week, note }),
+              tier: e.tier
             };
           });
           hasSavedBaseEvents = mappedBase.some((e) => e.type !== 'none' || e.bias !== 'none' || Boolean(e.note));
@@ -225,7 +269,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               type: e.type || 'none',
               bias: e.bias || 'none',
               note,
-              week: resolveEventWeek({ week: e.week, note })
+              week: resolveEventWeek({ week: e.week, note }),
+              tier: e.tier
             };
           });
           hasSavedQuoteEvents = mappedQuote.some((e) => e.type !== 'none' || e.bias !== 'none' || Boolean(e.note));
@@ -316,8 +361,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       weekRegime,
       preTradeChecks,
       state: pillars,
-      baseEvents: baseEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note, week: resolveEventWeek(e) })),
-      quoteEvents: quoteEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note, week: resolveEventWeek(e) }))
+      baseEvents: baseEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note, week: resolveEventWeek(e), tier: resolveEventTier(e) })),
+      quoteEvents: quoteEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note, week: resolveEventWeek(e), tier: resolveEventTier(e) }))
     };
     try {
       localStorage.setItem('kairos_sentiment_definer_data', JSON.stringify(data));
@@ -352,6 +397,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         <option value="Consumer Sentiment">{isEs ? 'Confianza Consumidor' : 'Consumer Sentiment'}</option>
         <option value="Business Confidence">{isEs ? 'Confianza Empresarial (IFO/ZEW/Tankan/NAB/ANZ/CFIB/KOF)' : 'Business Confidence (IFO/ZEW/Tankan/NAB/ANZ/CFIB/KOF)'}</option>
         <option value="Industrial Production">{isEs ? 'Producción Industrial' : 'Industrial Prod.'}</option>
+        <option value="Durable Goods">{isEs ? 'Bienes Duraderos / Pedidos' : 'Durable Goods / Factory Orders'}</option>
+        <option value="Housing">{isEs ? 'Vivienda / Ventas de Casas' : 'Housing / Home Sales'}</option>
         <option value="Building Permits">{isEs ? 'Permisos de Construcción' : 'Building Permits'}</option>
         <option value="Trade Balance">{isEs ? 'Balanza Comercial' : 'Trade Balance'}</option>
         <option value="GDT Dairy">{isEs ? 'Índice Lácteo GDT (NZD)' : 'GDT Dairy Price Index (NZD)'}</option>
@@ -390,15 +437,18 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   baseEvents.forEach(evt => {
     if (evt.type === 'Geopolitics' && evt.bias !== 'none') hasGeopolitics = true;
     if ((evt.bias === 'very_bullish' || evt.bias === 'very_bearish') && isMajorType(evt.type)) hasMajorCatalyst = true;
-    let delta = 0;
-    if (evt.bias === 'very_bullish') delta = 2;
-    else if (evt.bias === 'bullish') delta = 1;
-    else if (evt.bias === 'bearish') delta = -1;
-    else if (evt.bias === 'very_bearish') delta = -2;
-    if (delta !== 0) {
+    let rawDelta = 0;
+    if (evt.bias === 'very_bullish') rawDelta = 2;
+    else if (evt.bias === 'bullish') rawDelta = 1;
+    else if (evt.bias === 'bearish') rawDelta = -1;
+    else if (evt.bias === 'very_bearish') rawDelta = -2;
+    if (rawDelta !== 0) {
+      const wk = resolveEventWeek(evt);
+      const tier = resolveEventTier(evt);
+      const delta = computeWeightedEventScore(rawDelta, tier, wk, weekRegime);
       baseScore += delta;
       activeEventsCount++;
-      if (resolveEventWeek(evt) === 'previous') {
+      if (wk === 'previous') {
         basePrevScore += delta;
         hasPrevEvents = true;
       } else {
@@ -411,15 +461,18 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   quoteEvents.forEach(evt => {
     if (evt.type === 'Geopolitics' && evt.bias !== 'none') hasGeopolitics = true;
     if ((evt.bias === 'very_bullish' || evt.bias === 'very_bearish') && isMajorType(evt.type)) hasMajorCatalyst = true;
-    let delta = 0;
-    if (evt.bias === 'very_bullish') delta = 2;
-    else if (evt.bias === 'bullish') delta = 1;
-    else if (evt.bias === 'bearish') delta = -1;
-    else if (evt.bias === 'very_bearish') delta = -2;
-    if (delta !== 0) {
+    let rawDelta = 0;
+    if (evt.bias === 'very_bullish') rawDelta = 2;
+    else if (evt.bias === 'bullish') rawDelta = 1;
+    else if (evt.bias === 'bearish') rawDelta = -1;
+    else if (evt.bias === 'very_bearish') rawDelta = -2;
+    if (rawDelta !== 0) {
+      const wk = resolveEventWeek(evt);
+      const tier = resolveEventTier(evt);
+      const delta = computeWeightedEventScore(rawDelta, tier, wk, weekRegime);
       quoteScore += delta;
       activeEventsCount++;
-      if (resolveEventWeek(evt) === 'previous') {
+      if (wk === 'previous') {
         quotePrevScore += delta;
         hasPrevEvents = true;
       } else {
@@ -429,9 +482,16 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
     }
   });
 
-  const netWeight = baseScore - quoteScore;
-  const netPrevWeight = basePrevScore - quotePrevScore;
-  const netCurrWeight = baseCurrScore - quoteCurrScore;
+  baseScore = parseFloat(baseScore.toFixed(1));
+  quoteScore = parseFloat(quoteScore.toFixed(1));
+  basePrevScore = parseFloat(basePrevScore.toFixed(1));
+  baseCurrScore = parseFloat(baseCurrScore.toFixed(1));
+  quotePrevScore = parseFloat(quotePrevScore.toFixed(1));
+  quoteCurrScore = parseFloat(quoteCurrScore.toFixed(1));
+
+  const netWeight = parseFloat((baseScore - quoteScore).toFixed(1));
+  const netPrevWeight = parseFloat((basePrevScore - quotePrevScore).toFixed(1));
+  const netCurrWeight = parseFloat((baseCurrScore - quoteCurrScore).toFixed(1));
   const p1Freshness: 'prior_only' | 'fresh_confirmed' | 'fresh_conflict' | 'fresh_only' | 'none' =
     activeEventsCount === 0
       ? 'none'
@@ -445,8 +505,13 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       ? 'prior_only'
       : 'fresh_confirmed';
   const sessionEval = evaluateSessionForTrade(sessionStatus, baseCurrency, quoteCurrency, executionModel);
+  const pendingTier1Events = [
+    ...readPendingTier1Events(baseCurrency),
+    ...readPendingTier1Events(quoteCurrency),
+  ];
+  const hasPendingTier1 = pendingTier1Events.length > 0;
 
-  const step1Direction = netWeight > 0 ? 'buy' : netWeight < 0 ? 'sell' : 'none';
+  const step1Direction = netWeight >= 0.5 ? 'buy' : netWeight <= -0.5 ? 'sell' : 'none';
   const oppositeDirection = step1Direction === 'buy' ? 'sell' : step1Direction === 'sell' ? 'buy' : 'none';
 
   let matchCount = 0;
@@ -466,19 +531,50 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   // Contradiction Veto (Class 43): opposing pillars >= matching pillars, OR Central Bank opposes without a major unpriced catalyst
   const isContradiction =
     activeEventsCount > 0 &&
-    netWeight !== 0 &&
+    step1Direction !== 'none' &&
     (opposeCount >= matchCount || (cbOpposes && !hasMajorCatalyst));
 
   // 3-or-1 Fundamental Threshold (Classes 39, 42, 45)
-  const meets3Or1 = Math.abs(netWeight) >= 2 || hasMajorCatalyst || matchCount >= 3;
-  const isApproved = activeEventsCount > 0 && netWeight !== 0 && matchCount >= 2 && !isContradiction && meets3Or1;
-  const isAPlus = isApproved && opposeCount === 0 && matchCount >= 3 && pillars.p5 === step1Direction;
-  const isNoTrade = activeEventsCount > 0 && netWeight !== 0 && !isApproved;
+  const meets3Or1 = Math.abs(netWeight) >= 1.5 || hasMajorCatalyst || matchCount >= 3;
+  const isApproved = activeEventsCount > 0 && step1Direction !== 'none' && matchCount >= 2 && !isContradiction && meets3Or1;
+  const isAPlus = isApproved && opposeCount === 0 && matchCount >= 3 && pillars.p5 === step1Direction && (!hasPendingTier1 || executionModel === 'news_le');
+  const isNoTrade = activeEventsCount > 0 && step1Direction !== 'none' && !isApproved;
 
   // Pair-Specific Course Guardrails (Classes 21, 31, 34, 37, 44, 49)
   const pairAlerts: string[] = [];
   const sellingCcy = step1Direction === 'buy' ? quoteCurrency : step1Direction === 'sell' ? baseCurrency : '';
   const buyingCcy = step1Direction === 'buy' ? baseCurrency : step1Direction === 'sell' ? quoteCurrency : '';
+  if (hasPendingTier1) {
+    const preview = pendingTier1Events
+      .slice(0, 3)
+      .map((ev) => `${ev.ccy}: ${ev.event}${ev.time ? ` (${ev.time})` : ''}`)
+      .join(' · ');
+    const more = pendingTier1Events.length > 3 ? ` +${pendingTier1Events.length - 3}` : '';
+    if (executionModel === 'news_le') {
+      pairAlerts.push(
+        isEs
+          ? `ℹ️ Modo Noticias (L.E.) — Evento(s) Tier-1 Pendiente(s): ${preview}${more}. Espera la publicación exacta y la ruptura limpia L.E. (10–40 pips) antes de entrar.`
+          : `ℹ️ News (L.E.) Mode — Pending Tier-1 Event(s): ${preview}${more}. Wait for the exact print and a clean L.E. break (10–40 pips) before entering.`
+      );
+    } else {
+      pairAlerts.push(
+        isEs
+          ? `⚠️ APARCAR DIVISA — Evento(s) Tier-1 / BC Pendiente(s): ${preview}${more}. No entres antes de noticias de alto impacto (A+ bloqueado hasta la publicación).`
+          : `⚠️ PARK CURRENCY — Pending Tier-1 / CB Event(s): ${preview}${more}. Do NOT enter ahead of High-Impact news (A+ capped until print).`
+      );
+    }
+  }
+  const nowDate = new Date();
+  const isHolidayLiquidity =
+    (nowDate.getMonth() === 11 && nowDate.getDate() >= 23) ||
+    (nowDate.getMonth() === 0 && nowDate.getDate() <= 2);
+  if (isHolidayLiquidity) {
+    pairAlerts.push(
+      isEs
+        ? '⚠️ Liquidez Festiva (Navidad / Año Nuevo): Volumen institucional reducido y riesgo elevado de barridos de stop — evita mantener Challenges abiertos.'
+        : '⚠️ Holiday Thin Liquidity (Christmas / New Year): Reduced institutional volume and elevated stop-hunt risk — avoid holding Challenge trades.'
+    );
+  }
   if (baseCurrency === 'CHF' || quoteCurrency === 'CHF') {
     pairAlerts.push(
       isEs
@@ -569,6 +665,13 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
 
   const totalChecks = 7;
   const checkedCount = Object.values(preTradeChecks).filter(Boolean).length;
+  if (isApproved && checkedCount === 0) {
+    pairAlerts.push(
+      isEs
+        ? '⚠️ Checklist Pre-Entrada Sin Completar (0/7): Completa las 7 verificaciones antes de colocar la orden.'
+        : '⚠️ Pre-Entry Checklist Unchecked (0/7): Complete all 7 execution checks before placing the order.'
+    );
+  }
   const isExecutionReady = isApproved && checkedCount === totalChecks && (accountMode !== 'funded' || isAPlus);
 
   // Add / remove event rows
@@ -581,7 +684,14 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   };
 
   const updateBaseEvent = (id: string, updates: Partial<EventRow>) => {
-    setBaseEvents(prev => prev.map(e => e.id === id ? { ...e, ...updates } : e));
+    setBaseEvents(prev => prev.map(e => {
+      if (e.id !== id) return e;
+      const next = { ...e, ...updates };
+      if (updates.type !== undefined && updates.tier === undefined) {
+        next.tier = undefined;
+      }
+      return next;
+    }));
   };
 
   const addQuoteEvent = () => {
@@ -593,14 +703,21 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   };
 
   const updateQuoteEvent = (id: string, updates: Partial<EventRow>) => {
-    setQuoteEvents(prev => prev.map(e => e.id === id ? { ...e, ...updates } : e));
+    setQuoteEvents(prev => prev.map(e => {
+      if (e.id !== id) return e;
+      const next = { ...e, ...updates };
+      if (updates.type !== undefined && updates.tier === undefined) {
+        next.tier = undefined;
+      }
+      return next;
+    }));
   };
 
   const togglePillar = (pKey: keyof PillarsState, val: 'buy' | 'sell' | 'neutral') => {
     setPillars(prev => ({ ...prev, [pKey]: val }));
   };
 
-  const formatSignedScore = (val: number) => (val > 0 ? `+${val}` : `${val}`);
+  const formatSignedScore = formatWeightedScore;
 
   const handleSelectBaseCurrency = (next: string) => {
     if (next === quoteCurrency) {
@@ -879,8 +996,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       weekRegime,
       preTradeChecks,
       state: pillars,
-      baseEvents: baseEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note, week: resolveEventWeek(e) })),
-      quoteEvents: quoteEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note, week: resolveEventWeek(e) }))
+      baseEvents: baseEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note, week: resolveEventWeek(e), tier: resolveEventTier(e) })),
+      quoteEvents: quoteEvents.map(e => ({ type: e.type, bias: e.bias, note: e.note, week: resolveEventWeek(e), tier: resolveEventTier(e) }))
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -935,7 +1052,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               type: item.type || 'none',
               bias: item.bias || 'none',
               note,
-              week: resolveEventWeek({ week: item.week, note })
+              week: resolveEventWeek({ week: item.week, note }),
+              tier: item.tier
             };
           }));
         }
@@ -947,7 +1065,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
               type: item.type || 'none',
               bias: item.bias || 'none',
               note,
-              week: resolveEventWeek({ week: item.week, note })
+              week: resolveEventWeek({ week: item.week, note }),
+              tier: item.tier
             };
           }));
         }
@@ -1031,6 +1150,8 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       'Consumer Sentiment': { en: 'Consumer Sentiment', es: 'Confianza Consumidor' },
       'Business Confidence': { en: 'Business Confidence', es: 'Confianza Empresarial' },
       'Industrial Production': { en: 'Industrial Production', es: 'Producción Industrial' },
+      'Durable Goods': { en: 'Durable Goods / Orders', es: 'Bienes Duraderos / Pedidos' },
+      'Housing': { en: 'Housing / Home Sales', es: 'Vivienda / Ventas de Casas' },
       'Building Permits': { en: 'Building Permits', es: 'Permisos de Construcción' },
       'Trade Balance': { en: 'Trade Balance', es: 'Balanza Comercial' },
       'GDT Dairy': { en: 'GDT Dairy Price Index (NZD)', es: 'Índice Lácteo GDT (NZD)' },
@@ -1240,7 +1361,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                   </span>
                   <div className="flex items-center gap-2 mt-1">
                     <span className={`text-2xl font-black ${netWeight > 0 ? 'text-[var(--accent)]' : netWeight < 0 ? 'text-rose-400' : 'text-[var(--ink)]'}`}>
-                      {netWeight > 0 ? `+${netWeight}` : netWeight}
+                      {formatWeightedScore(netWeight)}
                     </span>
                     <span className="text-[10px] text-[var(--ink-muted)] font-sans">
                       {isEs ? 'balance pts' : 'pts balance'}
@@ -1290,6 +1411,16 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                         ? `Pilares: ${matchCount}/4 a favor · ${opposeCount} en contra (${baseCurrency}/${quoteCurrency}).`
                         : `Pillars: ${matchCount}/4 aligned · ${opposeCount} opposing (${baseCurrency}/${quoteCurrency}).`}
                     </span>
+                    {hasPendingTier1 && executionModel !== 'news_le' && (
+                      <span className="mt-1.5 px-2 py-0.5 text-[9px] font-bold uppercase rounded-sm border border-amber-400/60 bg-amber-500/20 text-amber-200">
+                        ⚠️ {isEs ? 'APARCAR · TIER-1 PENDIENTE' : 'PARK · TIER-1 PENDING'}
+                      </span>
+                    )}
+                    {checkedCount < totalChecks && (
+                      <span className="mt-1 px-2 py-0.5 text-[9px] font-bold uppercase rounded-sm border border-amber-500/50 bg-amber-950/40 text-amber-300">
+                        {isEs ? `CHECKLIST INCOMPLETO (${checkedCount}/${totalChecks})` : `CHECKLIST INCOMPLETE (${checkedCount}/${totalChecks})`}
+                      </span>
+                    )}
                   </>
                 )}
 
@@ -1549,6 +1680,14 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                                   ? (isEs ? 'PREVIO' : 'PRIOR')
                                   : (isEs ? 'ESTA SEM.' : 'THIS WK')}
                               </button>
+                              {(() => {
+                                const tb = getTierBadgeStyle(resolveEventTier(evt), isEs);
+                                return (
+                                  <span className={`px-1.5 py-1 rounded-sm border text-[9px] font-bold uppercase tracking-wider shrink-0 ${tb.className}`}>
+                                    {tb.label}
+                                  </span>
+                                );
+                              })()}
 
                               <button 
                                 type="button" 
@@ -1648,6 +1787,14 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                                   ? (isEs ? 'PREVIO' : 'PRIOR')
                                   : (isEs ? 'ESTA SEM.' : 'THIS WK')}
                               </button>
+                              {(() => {
+                                const tb = getTierBadgeStyle(resolveEventTier(evt), isEs);
+                                return (
+                                  <span className={`px-1.5 py-1 rounded-sm border text-[9px] font-bold uppercase tracking-wider shrink-0 ${tb.className}`}>
+                                    {tb.label}
+                                  </span>
+                                );
+                              })()}
 
                               <button 
                                 type="button" 
@@ -2375,7 +2522,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 <span className={`text-xl font-black font-mono ${
                   netWeight > 0 ? 'text-emerald-700' : netWeight < 0 ? 'text-rose-700' : 'text-slate-800'
                 }`}>
-                  {netWeight > 0 ? `+${netWeight}` : netWeight} PTS
+                  {formatWeightedScore(netWeight)} PTS
                 </span>
               </div>
               <div className="border-l border-slate-300 pl-4">
@@ -2470,6 +2617,14 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                     <span className={`ml-1.5 px-1 py-0.5 text-[8px] font-mono font-bold uppercase border ${resolveEventWeek(e) === 'previous' ? 'bg-amber-50 text-amber-800 border-amber-300' : 'bg-emerald-50 text-emerald-800 border-emerald-300'}`}>
                       {resolveEventWeek(e) === 'previous' ? (isEs ? 'SESGO PREVIO' : 'PRIOR BIAS') : (isEs ? 'ESTA SEM.' : 'THIS WEEK')}
                     </span>
+                    {(() => {
+                      const tb = getTierBadgeStyle(resolveEventTier(e), isEs);
+                      return (
+                        <span className={`ml-1 px-1 py-0.5 text-[8px] font-mono font-bold uppercase border ${tb.pdfClassName}`}>
+                          {tb.label}
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td className="p-2 border border-slate-300 font-mono text-[11px] font-bold">
                     <span className={e.bias.includes('bullish') ? 'text-emerald-700' : e.bias.includes('bearish') ? 'text-rose-700' : 'text-slate-600'}>
@@ -2489,6 +2644,14 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                     <span className={`ml-1.5 px-1 py-0.5 text-[8px] font-mono font-bold uppercase border ${resolveEventWeek(e) === 'previous' ? 'bg-amber-50 text-amber-800 border-amber-300' : 'bg-emerald-50 text-emerald-800 border-emerald-300'}`}>
                       {resolveEventWeek(e) === 'previous' ? (isEs ? 'SESGO PREVIO' : 'PRIOR BIAS') : (isEs ? 'ESTA SEM.' : 'THIS WEEK')}
                     </span>
+                    {(() => {
+                      const tb = getTierBadgeStyle(resolveEventTier(e), isEs);
+                      return (
+                        <span className={`ml-1 px-1 py-0.5 text-[8px] font-mono font-bold uppercase border ${tb.pdfClassName}`}>
+                          {tb.label}
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td className="p-2 border border-slate-300 font-mono text-[11px] font-bold">
                     <span className={e.bias.includes('bullish') ? 'text-emerald-700' : e.bias.includes('bearish') ? 'text-rose-700' : 'text-slate-600'}>

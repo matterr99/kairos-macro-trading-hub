@@ -22,6 +22,7 @@ import { readStoredValuationTotals } from '../utils/valuationScoring';
 import {
   CalendarWeekScope,
   CurrencyCalendarSummary,
+  formatWeightedScore,
   readCurrencyCalendarEvents,
 } from '../utils/calendarToQuantDesk';
 import { getActiveTradingSession, TradingSessionStatus } from '../utils/tradingSession';
@@ -870,18 +871,25 @@ export function PairChecklist({
                   />
                 </div>
                 <div className="font-mono text-sm font-semibold">
-                  {activePair.pair.base} {activePair.baseCalScore >= 0 ? '+' : ''}
-                  {activePair.baseCalScore} vs {activePair.pair.quote}{' '}
-                  {activePair.quoteCalScore >= 0 ? '+' : ''}
-                  {activePair.quoteCalScore}
+                  {activePair.pair.base} {formatWeightedScore(activePair.baseCalScore)} vs {activePair.pair.quote}{' '}
+                  {formatWeightedScore(activePair.quoteCalScore)}
                 </div>
                 <div className="text-[11px] text-[var(--ink-muted)] font-mono flex flex-wrap items-center gap-1.5">
                   <span>
                     {isEs ? 'Neto:' : 'Net:'}{' '}
-                    {activePair.netCalWeight >= 0 ? '+' : ''}
-                    {activePair.netCalWeight} · {activePair.activeEventsCount}{' '}
+                    {formatWeightedScore(activePair.netCalWeight)} · {activePair.activeEventsCount}{' '}
                     {isEs ? 'ev.' : 'ev.'}
                   </span>
+                  {activePair.hasPendingTier1 && (
+                    <span
+                      title={activePair.pendingTier1Events
+                        .map((ev) => `${ev.ccy}: ${ev.event}${ev.time ? ` (${ev.time})` : ''}`)
+                        .join(' | ')}
+                      className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded border border-amber-400/60 bg-amber-500/20 text-amber-200"
+                    >
+                      {isEs ? 'APARCAR · TIER-1' : 'PARK · TIER-1'}
+                    </span>
+                  )}
                   {activePair.p1Freshness === 'prior_only' && (
                     <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded border border-amber-500/50 bg-amber-500/15 text-amber-300">
                       {isEs ? 'SOLO PREVIO' : 'PRIOR ONLY'}
@@ -905,10 +913,8 @@ export function PairChecklist({
                 </div>
                 {(activePair.netPrevWeight !== 0 || activePair.netCurrWeight !== 0) && (
                   <div className="text-[10px] font-mono text-[var(--ink-faint)]">
-                    {isEs ? 'Ant:' : 'Prev:'} {activePair.netPrevWeight >= 0 ? '+' : ''}
-                    {activePair.netPrevWeight} · {isEs ? 'Act:' : 'Curr:'}{' '}
-                    {activePair.netCurrWeight >= 0 ? '+' : ''}
-                    {activePair.netCurrWeight}
+                    {isEs ? 'Ant:' : 'Prev:'} {formatWeightedScore(activePair.netPrevWeight)} · {isEs ? 'Act:' : 'Curr:'}{' '}
+                    {formatWeightedScore(activePair.netCurrWeight)}
                   </div>
                 )}
               </div>
@@ -1387,9 +1393,18 @@ export function PairChecklist({
                             compact
                           />
                           <span className="text-[11px] text-[var(--ink-muted)]">
-                            {ctx.netCalWeight >= 0 ? '+' : ''}
-                            {ctx.netCalWeight}
+                            {formatWeightedScore(ctx.netCalWeight)}
                           </span>
+                          {ctx.hasPendingTier1 && (
+                            <span
+                              title={ctx.pendingTier1Events
+                                .map((ev) => `${ev.ccy}: ${ev.event}${ev.time ? ` (${ev.time})` : ''}`)
+                                .join(' | ')}
+                              className="px-1 py-0.5 text-[8px] font-bold uppercase rounded border border-amber-400/60 bg-amber-500/20 text-amber-200"
+                            >
+                              {isEs ? 'APARCAR' : 'PARK'}
+                            </span>
+                          )}
                           {ctx.p1Freshness === 'prior_only' && (
                             <span
                               title={isEs ? 'Solo eventos de semana previa' : 'Prior-week events only'}

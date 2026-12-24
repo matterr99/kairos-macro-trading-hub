@@ -164,6 +164,8 @@ interface SingleRowEval {
   trendConflict: boolean;
   hasActual: boolean;
   hasForecast: boolean;
+  usedPreviousFallback: boolean;
+  isQuarterlyRevision: boolean;
   isCore: boolean;
   isInflation: boolean;
   isEmployment: boolean;
@@ -191,12 +193,17 @@ export function evaluateCefSingleEvent(
     !isWages &&
     /nonfarm|non-farm|nfp|employment change|net employment|adp|jolts|job openings/.test(name);
 
+  const usedPreviousFallback = forecast === null && previous !== null;
+  const isQuarterlyRevision = /\(\s*q[1-4]\s*\)/i.test(row.event || '');
+
   const base: SingleRowEval = {
     score: 0,
     isCriticalShock: false,
     trendConflict: false,
     hasActual: actual !== null,
     hasForecast: forecast !== null,
+    usedPreviousFallback,
+    isQuarterlyRevision,
     isCore: isCoreInflationLine(name),
     isInflation,
     isEmployment,
@@ -306,21 +313,29 @@ export function evaluateCefSingleEvent(
     else if (diff > -t2) rawScore = -1;
     else rawScore = -2;
   }
-  // 6. Inflation (CPI, Core CPI, PCE, PPI), Wages, GDP, Retail Sales (percentage points)
+  // 6. Inflation (CPI, Core CPI, PCE, PPI), Wages, GDP, Retail Sales, Durable Goods / Orders (percentage points)
   else if (
     isInflation ||
     isWages ||
-    /\b(gdp|pib|retail sales|ventas minoristas|industrial production|household spending)\b/.test(name)
+    /\b(gdp|pib|retail sales|ventas minoristas|industrial production|household spending)\b/.test(name) ||
+    (String(row.actual || '').includes('%') &&
+      /\b(durable goods|factory orders|machinery orders|manufacturing sales|capex|fixed asset investment)\b/.test(name))
   ) {
-    // Inflation & GDP use 0.1% / 0.25% thresholds; Retail Sales / Ind Prod use 0.2% / 0.5%
+    // Inflation & GDP use 0.1% / 0.25% thresholds (0.2% when no forecast and falling back to previous);
+    // Retail Sales / Ind Prod use 0.2% / 0.5%; Durable Goods / Orders use 0.3% / 0.8%
     const isStrict = isInflation || isWages || /\b(gdp|pib)\b/.test(name);
-    const t1 = isStrict ? 0.1 : 0.2;
-    const t2 = isStrict ? 0.25 : 0.5;
+    const isOrders = /\b(durable goods|factory orders|machinery orders|manufacturing sales|capex|fixed asset investment)\b/.test(name);
+    const t1 = isStrict ? (usedPreviousFallback ? 0.2 : 0.1) : isOrders ? 0.3 : 0.2;
+    const t2 = isStrict ? 0.25 : isOrders ? 0.8 : 0.5;
     if (diff >= t2) rawScore = 2;
     else if (diff >= t1) rawScore = 1;
     else if (diff > -t1) rawScore = 0; // Class 25: <0.1% is in-line
     else if (diff > -t2) rawScore = -1;
     else rawScore = -2;
+
+    if (usedPreviousFallback && !isCriticalShock && Math.abs(rawScore) > 1) {
+      rawScore = Math.sign(rawScore);
+    }
   }
   // 7. Consumer & Business Confidence Surveys (ZEW, IFO, Michigan, CB, GfK, Westpac, NAB, ANZ, KOF)
   else if (/confidence|sentiment|michigan|zew|ifo|gfk|westpac|nab|anz|cfib|kof|climate/.test(name)) {
@@ -422,8 +437,12 @@ export function evaluateCefEventBlock(
   const anyTrendConflict = withActual.some((e) => e.trendConflict);
 
   // Rule A (Class 14, 52, 55): Inflation block — Core vs Headline & MoM vs YoY check
-  const inflationRows = withActual.filter((e) => e.isInflation);
-  if (inflationRows.length > 0) {
+  const allInflationRows = withActual.filter((e) => e.isInflation);
+  if (allInflationRows.length > 0) {
+    // Prioritize current monthly/headline rows over backward-looking quarterly revisions (Q1-Q4) when both exist
+    const nonQuarterlyInflation = allInflationRows.filter((e) => !e.isQuarterlyRevision);
+    const inflationRows = nonQuarterlyInflation.length > 0 ? nonQuarterlyInflation : allInflationRows;
+
     const coreRows = inflationRows.filter((e) => e.isCore);
     const headlineRows = inflationRows.filter((e) => !e.isCore);
 
@@ -472,7 +491,7 @@ export function evaluateCefEventBlock(
     }
 
     const primaryPool = coreRows.length > 0 && coreSign !== 0 ? coreRows : inflationRows;
-    const maxAbs = primaryPool.reduce(
+    let maxAbs = primaryPool.reduce(
       (best, cur) => (Math.abs(cur.score) > Math.abs(best) ? cur.score : best),
       0
     );
@@ -493,6 +512,15 @@ export function evaluateCefEventBlock(
       };
     }
 
+    const nonZeroPool = primaryPool.filter((e) => e.score !== 0);
+    const allPrevFallback = nonZeroPool.length > 0 && nonZeroPool.every((e) => e.usedPreviousFallback);
+    if (allPrevFallback && Math.abs(maxAbs) > 1) {
+      maxAbs = Math.sign(maxAbs);
+    }
+
+    const prevSuffixEn = allPrevFallback ? ' (vs Prev — verify)' : '';
+    const prevSuffixEs = allPrevFallback ? ' (vs Ant — verificar)' : '';
+
     return {
       tier,
       suggestedScore: maxAbs,
@@ -501,12 +529,12 @@ export function evaluateCefEventBlock(
       trendConflict: anyTrendConflict,
       reasonEn:
         coreSign !== 0
-          ? `Aligned Core Inflation (${maxAbs > 0 ? '+' : ''}${maxAbs})`
-          : `Aligned Inflation (${maxAbs > 0 ? '+' : ''}${maxAbs})`,
+          ? `Aligned Core Inflation (${maxAbs > 0 ? '+' : ''}${maxAbs})${prevSuffixEn}`
+          : `Aligned Inflation (${maxAbs > 0 ? '+' : ''}${maxAbs})${prevSuffixEn}`,
       reasonEs:
         coreSign !== 0
-          ? `Inflación Subyacente Alineada (${maxAbs > 0 ? '+' : ''}${maxAbs})`
-          : `Inflación Alineada (${maxAbs > 0 ? '+' : ''}${maxAbs})`,
+          ? `Inflación Subyacente Alineada (${maxAbs > 0 ? '+' : ''}${maxAbs})${prevSuffixEs}`
+          : `Inflación Alineada (${maxAbs > 0 ? '+' : ''}${maxAbs})${prevSuffixEs}`,
     };
   }
 

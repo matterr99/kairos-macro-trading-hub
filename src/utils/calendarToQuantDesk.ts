@@ -1,10 +1,19 @@
 import { Language } from '../types';
 import { translateMacroEvent } from './eventTranslator';
+import { CefDataTier, classifyCefDataTier } from './cefEventEngine';
 
 export const CALENDAR_STORAGE_KEY = 'kairos_macro_engine_state_v16';
 
 export type CalendarWeekScope = 'current' | 'previous' | 'both';
 export type QuantEventBias = 'very_bullish' | 'bullish' | 'bearish' | 'very_bearish' | 'none';
+
+export interface PendingTier1Event {
+  ccy: string;
+  day: string;
+  time: string;
+  event: string;
+  tier: 'cb_king' | 'hard';
+}
 
 export interface QuantCalendarEventItem {
   type: string;
@@ -12,6 +21,7 @@ export interface QuantCalendarEventItem {
   note: string;
   week: 'current' | 'previous';
   score: number;
+  tier: CefDataTier;
   rawLabel: string;
 }
 
@@ -20,7 +30,35 @@ export interface CurrencyCalendarSummary {
   totalScore: number;
   prevScore: number;
   currScore: number;
+  pendingTier1: PendingTier1Event[];
+  hasCurrentHardOrCb: boolean;
   hasCalendarData: boolean;
+}
+
+export function computeWeightedEventScore(
+  rawScore: number,
+  tier: CefDataTier,
+  week: 'current' | 'previous',
+  weekRegime: 'scarcity' | 'abundance'
+): number {
+  if (!rawScore) return 0;
+  const tierMult =
+    tier === 'cb_king'
+      ? 1.5
+      : tier === 'hard'
+      ? 1.25
+      : Math.abs(rawScore) >= 2
+      ? 0.75
+      : 0.5;
+  const weekMult = week === 'current' ? 1.0 : weekRegime === 'scarcity' ? 0.75 : 0.35;
+  return parseFloat((rawScore * tierMult * weekMult).toFixed(1));
+}
+
+export function formatWeightedScore(val: number): string {
+  const rounded = parseFloat((val || 0).toFixed(1));
+  if (rounded === 0) return '0';
+  const sign = rounded > 0 ? '+' : '';
+  return Number.isInteger(rounded) ? `${sign}${rounded}` : `${sign}${rounded.toFixed(1)}`;
 }
 
 interface RawCalendarEvent {
@@ -29,6 +67,7 @@ interface RawCalendarEvent {
   actual?: string;
   forecast?: string;
   previous?: string;
+  time?: string;
 }
 
 interface RawCategoryScore {
@@ -134,6 +173,12 @@ export function mapCalendarLabelToQuantEventType(rawLabel: string): string {
   }
   if (includesAny(norm, ['total social financing', 'aggregate financing', 'new yuan loans', 'new loans', 'loan prime rate', 'lpr', 'tsf'])) {
     return 'China Credit / Loans';
+  }
+  if (includesAny(norm, ['durable goods', 'bienes duraderos', 'factory orders', 'pedidos de fabrica', 'machinery orders', 'capex', 'philly fed', 'empire state'])) {
+    return 'Durable Goods';
+  }
+  if (includesAny(norm, ['new home sales', 'existing home sales', 'housing starts', 'building approvals', 'building consents', 'halifax house', 'nationwide hpi', 'home loans', 'mortgage approvals'])) {
+    return 'Housing';
   }
   if (includesAny(norm, ['building permits', 'permisos de construccion'])) {
     return 'Building Permits';
@@ -256,6 +301,95 @@ function splitScoreIntoChunks(score: number): number[] {
   return chunks;
 }
 
+function parseDayWeekdayIndex(dayKey: string): number | null {
+  const norm = normalizeLabel(dayKey);
+  if (norm.includes('monday') || norm.includes('lunes')) return 1;
+  if (norm.includes('tuesday') || norm.includes('martes')) return 2;
+  if (norm.includes('wednesday') || norm.includes('miercoles')) return 3;
+  if (norm.includes('thursday') || norm.includes('jueves')) return 4;
+  if (norm.includes('friday') || norm.includes('viernes')) return 5;
+  return null;
+}
+
+function getNyTodayWeekdayIndex(): number {
+  try {
+    const wd = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      weekday: 'short',
+    }).format(new Date());
+    const map: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 0, Sun: 0 };
+    return map[wd] ?? 0;
+  } catch {
+    const d = new Date().getDay();
+    return d >= 1 && d <= 5 ? d : 0;
+  }
+}
+
+export function readPendingTier1Events(currency: string): PendingTier1Event[] {
+  const ccy = currency.toUpperCase().trim();
+  if (!ccy || typeof localStorage === 'undefined') return [];
+
+  let parsed: RawMacroHubState | null = null;
+  try {
+    const raw = localStorage.getItem(CALENDAR_STORAGE_KEY);
+    if (!raw) return [];
+    parsed = JSON.parse(raw) as RawMacroHubState;
+  } catch {
+    return [];
+  }
+
+  const daysData = parsed?.daysData;
+  if (!daysData || typeof daysData !== 'object') return [];
+
+  const todayIdx = getNyTodayWeekdayIndex();
+  const seen = new Set<string>();
+  const results: PendingTier1Event[] = [];
+
+  for (const [dayKey, rows] of Object.entries(daysData)) {
+    if (!Array.isArray(rows)) continue;
+    const dayIdx = parseDayWeekdayIndex(dayKey);
+    if (dayIdx !== null && todayIdx > 0 && dayIdx < todayIdx) continue;
+
+    for (const ev of rows) {
+      if (!ev || String(ev.ccy || '').toUpperCase().trim() !== ccy) continue;
+      const evName = String(ev.event || '').trim();
+      if (!evName) continue;
+
+      const act = String(ev.actual ?? '').trim();
+      const isEmptyAct = !act || act === '—' || act === '-' || act === '--' || act.toLowerCase() === 'n/a';
+      if (!isEmptyAct) continue;
+
+      const lower = normalizeLabel(evName);
+      if (
+        lower.includes('participation rate') ||
+        lower.includes('u6') ||
+        lower.includes('private nonfarm') ||
+        lower.includes('gdpnow')
+      ) {
+        continue;
+      }
+
+      const tier = classifyCefDataTier(evName);
+      if (tier !== 'cb_king' && tier !== 'hard') continue;
+
+      const time = String(ev.time || '').trim();
+      const dedupeKey = `${dayKey}|${time}|${lower}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+
+      results.push({
+        ccy,
+        day: dayKey,
+        time,
+        event: evName,
+        tier,
+      });
+    }
+  }
+
+  return results;
+}
+
 export function readCurrencyCalendarEvents(
   currency: string,
   scope: CalendarWeekScope,
@@ -268,6 +402,8 @@ export function readCurrencyCalendarEvents(
     totalScore: 0,
     prevScore: 0,
     currScore: 0,
+    pendingTier1: [],
+    hasCurrentHardOrCb: false,
     hasCalendarData: false
   };
 
@@ -287,6 +423,7 @@ export function readCurrencyCalendarEvents(
   const events: QuantCalendarEventItem[] = [];
   let prevScore = 0;
   let currScore = 0;
+  let hasCurrentHardOrCb = false;
 
   // 1. Previous Week
   if (scope === 'previous' || scope === 'both') {
@@ -304,6 +441,7 @@ export function readCurrencyCalendarEvents(
         const localized = cleaned ? translateMacroEvent(cleaned, language) : (isEs ? 'Evento Semana Anterior' : 'Previous Week Event');
         const prefix = isEs ? '[Ant]' : '[Prev]';
         const bias = scoreToQuantBias(item.score);
+        const tier = classifyCefDataTier(cleaned || localized);
         prevScore += item.score;
         events.push({
           type: mapCalendarLabelToQuantEventType(cleaned || localized),
@@ -311,6 +449,7 @@ export function readCurrencyCalendarEvents(
           note: `${prefix} ${localized}`,
           week: 'previous',
           score: item.score,
+          tier,
           rawLabel: cleaned || localized
         });
       });
@@ -328,6 +467,7 @@ export function readCurrencyCalendarEvents(
           note: `${prefix} ${baseText}${suffix}`,
           week: 'previous',
           score: chunkScore,
+          tier: 'soft',
           rawLabel: baseText
         });
       });
@@ -354,6 +494,10 @@ export function readCurrencyCalendarEvents(
         : (isEs ? 'Evento Evaluado' : 'Evaluated Event');
       const readingSnippet = findActualForecastSnippet(parsed?.daysData, ccy, cleaned || rawLabel, isEs);
       const prefix = isEs ? '[Act]' : '[Curr]';
+      const tier = classifyCefDataTier(cleaned || rawLabel);
+      if (tier === 'cb_king' || tier === 'hard') {
+        hasCurrentHardOrCb = true;
+      }
       currScore += entry.score;
       events.push({
         type: mapCalendarLabelToQuantEventType(cleaned || rawLabel),
@@ -361,6 +505,7 @@ export function readCurrencyCalendarEvents(
         note: `${prefix} ${localized}${readingSnippet}`,
         week: 'current',
         score: entry.score,
+        tier,
         rawLabel: cleaned || rawLabel
       });
     });
@@ -371,6 +516,8 @@ export function readCurrencyCalendarEvents(
     totalScore: prevScore + currScore,
     prevScore,
     currScore,
+    pendingTier1: readPendingTier1Events(ccy),
+    hasCurrentHardOrCb,
     hasCalendarData: true
   };
 }

@@ -4,7 +4,9 @@ import { IntermarketSnapshot } from '../hooks/useIntermarketData';
 import { G10_CENTRAL_BANK_CONFIGS } from './centralBankUtils';
 import {
   CalendarWeekScope,
+  computeWeightedEventScore,
   CurrencyCalendarSummary,
+  PendingTier1Event,
   readCurrencyCalendarEvents,
 } from './calendarToQuantDesk';
 
@@ -290,6 +292,9 @@ export interface EvaluatedPairContext {
   netPrevWeight: number;
   netCurrWeight: number;
   p1Freshness: P1Freshness;
+  pairWeekRegime: 'abundance' | 'scarcity';
+  pendingTier1Events: PendingTier1Event[];
+  hasPendingTier1: boolean;
   activeEventsCount: number;
   hasMajorCatalyst: boolean;
   p1Direction: TradeDirection;
@@ -361,20 +366,48 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
   const isEs = language === 'es';
   const { base, quote } = pair;
 
-  // 1. P1: Calendar & News Divergence
+  // 1. P1: Calendar & News Divergence (Tier-Weighted + Pending Tier-1 Radar)
   const baseCal = calendarByCurrency[base];
   const quoteCal = calendarByCurrency[quote];
-  const baseCalScore = baseCal?.totalScore ?? 0;
-  const quoteCalScore = quoteCal?.totalScore ?? 0;
-  const basePrevScore = baseCal?.prevScore ?? 0;
-  const baseCurrScore = baseCal?.currScore ?? 0;
-  const quotePrevScore = quoteCal?.prevScore ?? 0;
-  const quoteCurrScore = quoteCal?.currScore ?? 0;
-  const netCalWeight = baseCalScore - quoteCalScore;
-  const netPrevWeight = basePrevScore - quotePrevScore;
-  const netCurrWeight = baseCurrScore - quoteCurrScore;
   const baseEvents = baseCal?.events ?? [];
   const quoteEvents = quoteCal?.events ?? [];
+  const pendingTier1Events: PendingTier1Event[] = [
+    ...(baseCal?.pendingTier1 ?? []),
+    ...(quoteCal?.pendingTier1 ?? []),
+  ];
+  const hasPendingTier1 = pendingTier1Events.length > 0;
+  const pairWeekRegime: 'abundance' | 'scarcity' =
+    baseCal?.hasCurrentHardOrCb || quoteCal?.hasCurrentHardOrCb || hasPendingTier1
+      ? 'abundance'
+      : 'scarcity';
+
+  let basePrevScore = 0;
+  let baseCurrScore = 0;
+  baseEvents.forEach((ev) => {
+    const w = computeWeightedEventScore(ev.score, ev.tier, ev.week, pairWeekRegime);
+    if (ev.week === 'previous') basePrevScore += w;
+    else baseCurrScore += w;
+  });
+
+  let quotePrevScore = 0;
+  let quoteCurrScore = 0;
+  quoteEvents.forEach((ev) => {
+    const w = computeWeightedEventScore(ev.score, ev.tier, ev.week, pairWeekRegime);
+    if (ev.week === 'previous') quotePrevScore += w;
+    else quoteCurrScore += w;
+  });
+
+  basePrevScore = parseFloat(basePrevScore.toFixed(1));
+  baseCurrScore = parseFloat(baseCurrScore.toFixed(1));
+  quotePrevScore = parseFloat(quotePrevScore.toFixed(1));
+  quoteCurrScore = parseFloat(quoteCurrScore.toFixed(1));
+
+  const baseCalScore = parseFloat((basePrevScore + baseCurrScore).toFixed(1));
+  const quoteCalScore = parseFloat((quotePrevScore + quoteCurrScore).toFixed(1));
+  const netCalWeight = parseFloat((baseCalScore - quoteCalScore).toFixed(1));
+  const netPrevWeight = parseFloat((basePrevScore - quotePrevScore).toFixed(1));
+  const netCurrWeight = parseFloat((baseCurrScore - quoteCurrScore).toFixed(1));
+
   const allPairEvents = [...baseEvents, ...quoteEvents];
   const activeEventsCount = allPairEvents.length;
   const hasCurrentWeekEvents = allPairEvents.some((ev) => ev.week === 'current');
@@ -399,7 +432,7 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
       MAJOR_EVENT_TYPES.has(ev.type)
   );
   const p1Direction: TradeDirection =
-    netCalWeight > 0 ? 'buy' : netCalWeight < 0 ? 'sell' : 'none';
+    netCalWeight >= 0.5 ? 'buy' : netCalWeight <= -0.5 ? 'sell' : 'none';
 
   // 2. P5: Central Banks & Interest Rates
   const baseCb = cbRatesByCurrency[base];
@@ -569,6 +602,18 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
   }
 
   // Non-blocking Guardrails
+  if (hasPendingTier1) {
+    const preview = pendingTier1Events
+      .slice(0, 3)
+      .map((ev) => `${ev.ccy}: ${ev.event}${ev.time ? ` (${ev.time})` : ''}`)
+      .join(' · ');
+    const more = pendingTier1Events.length > 3 ? ` +${pendingTier1Events.length - 3}` : '';
+    guardrails.push(
+      isEs
+        ? `APARCAR DIVISA — Evento(s) Tier-1 / BC Pendiente(s): ${preview}${more}. Espera la publicación antes de entrar (no apuestes antes de noticias de alto impacto).`
+        : `PARK CURRENCY — Pending Tier-1 / CB Event(s): ${preview}${more}. Wait for the print before entering (do not gamble into High-Impact news).`
+    );
+  }
   if (p1Freshness === 'prior_only') {
     guardrails.push(
       isEs
@@ -605,7 +650,7 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
   }
 
   // Verdict Classification
-  const meets3Or1 = Math.abs(netCalWeight) >= 2 || hasMajorCatalyst || matchCount >= 3;
+  const meets3Or1 = Math.abs(netCalWeight) >= 1.5 || hasMajorCatalyst || matchCount >= 3;
   let verdict: PairVerdict = 'skip';
 
   if (direction === 'none') {
@@ -614,7 +659,7 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
     verdict = 'vetoed';
   } else if (p1Direction !== 'none') {
     const isApproved = activeEventsCount > 0 && matchCount >= 2 && meets3Or1;
-    const isAPlus = isApproved && opposeCount === 0 && matchCount >= 3 && p5 === p1Direction;
+    const isAPlus = isApproved && opposeCount === 0 && matchCount >= 3 && p5 === p1Direction && !hasPendingTier1;
     verdict = isAPlus ? 'a_plus' : isApproved ? 'standard' : 'skip';
   } else {
     // Macro-aligned pair waiting for a P1 Calendar catalyst
@@ -654,6 +699,9 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
     netPrevWeight,
     netCurrWeight,
     p1Freshness,
+    pairWeekRegime,
+    pendingTier1Events,
+    hasPendingTier1,
     activeEventsCount,
     hasMajorCatalyst,
     p1Direction,
@@ -704,11 +752,11 @@ export function buildQuantDeskPayloadFromPair(
 
   const baseEvents =
     baseCal.events.length > 0
-      ? baseCal.events.map((ev) => ({ type: ev.type, bias: ev.bias, note: ev.note, week: ev.week }))
+      ? baseCal.events.map((ev) => ({ type: ev.type, bias: ev.bias, note: ev.note, week: ev.week, tier: ev.tier }))
       : [{ type: 'none', bias: 'none', note: '', week: 'current' as const }];
   const quoteEvents =
     quoteCal.events.length > 0
-      ? quoteCal.events.map((ev) => ({ type: ev.type, bias: ev.bias, note: ev.note, week: ev.week }))
+      ? quoteCal.events.map((ev) => ({ type: ev.type, bias: ev.bias, note: ev.note, week: ev.week, tier: ev.tier }))
       : [{ type: 'none', bias: 'none', note: '', week: 'current' as const }];
 
   const vix = intermarketSnapshot?.series?.VIXCLS?.value;
@@ -744,7 +792,7 @@ export function buildQuantDeskPayloadFromPair(
     p5Notes: ctx.manual.note || '',
     executionModel: 'standard_principal',
     accountMode: 'challenge',
-    weekRegime: ctx.p1Freshness === 'prior_only' || ctx.p1Freshness === 'none' ? 'scarcity' : 'abundance',
+    weekRegime: ctx.pairWeekRegime,
     preTradeChecks: {
       noPendingNews: false,
       activeSession: false,
