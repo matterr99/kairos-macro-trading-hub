@@ -225,7 +225,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       quoteDesc: 'We focus on economic data, central bank policy, and where money is actually flowing. A real edge comes from understanding what moves markets, not drawing lines over old prices.',
       toolsTitleBadge: 'Tools',
       toolsTitle: 'Trading Tools',
-      toolsSubtitle: 'Risk calculators, calendar filters, and currency valuation tools.',
+      toolsSubtitle: 'Calendar filters, L.E. news planner, and currency valuation tools.',
       featuredResearchBadge: 'Research',
       featuredResearchTitle: 'Featured research',
       featuredResearchSubtitle: 'Clear macro notes explaining what is actually moving currencies and rates.',
@@ -271,7 +271,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     tools: {
       badge: 'Tools',
       title: 'Trading tools',
-      subtitle: 'Calendar filters, valuation models and risk calculators in one place.',
+      subtitle: 'Calendar filters, valuation models, L.E. news planner, and Quant Desk in one place.',
       subTabs: {
         all: 'Overview',
         quantDesk: 'Quant Desk',
@@ -340,7 +340,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       quoteDesc: 'Nos enfocamos en datos económicos, bancos centrales y hacia dónde fluye el dinero. Una ventaja real viene de entender qué mueve el mercado, no de dibujar líneas sobre precios pasados.',
       toolsTitleBadge: 'Herramientas',
       toolsTitle: 'Herramientas de Trading',
-      toolsSubtitle: 'Calculadoras de riesgo, filtros de calendario y valoración de divisas.',
+      toolsSubtitle: 'Filtros de calendario, planificador L.E. y valoración de divisas.',
       featuredResearchBadge: 'Análisis',
       featuredResearchTitle: 'Artículo Destacado del Mes',
       featuredResearchSubtitle: 'Análisis claros sobre qué está moviendo realmente las divisas y las tasas.',
@@ -386,7 +386,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     tools: {
       badge: 'Herramientas',
       title: 'Herramientas de trading',
-      subtitle: 'Filtros de calendario, modelos de valoración y calculadoras de riesgo en un solo lugar.',
+      subtitle: 'Filtros de calendario, modelos de valoración, planificador L.E. y Quant Desk en un solo lugar.',
       subTabs: {
         all: 'Resumen',
         quantDesk: 'Mesa Cuantitativa',

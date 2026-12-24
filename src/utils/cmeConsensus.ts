@@ -358,7 +358,7 @@ export function parseRangeBounds(rangeStr: string): {
   if (!raw || raw === '—' || raw === '-') {
     return { low: null, high: null, lowRaw: '', highRaw: '' };
   }
-  const parts = raw.split(/\s+to\s+|\s+a\s+|\s+[–—]\s+/i);
+  const parts = raw.split(/\s+to\s+|\s+a\s+|\s+[-–—]\s+/i);
   if (parts.length < 2) {
     return { low: null, high: null, lowRaw: '', highRaw: '' };
   }

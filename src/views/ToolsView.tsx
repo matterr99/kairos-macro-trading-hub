@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { parseCmeConsensusJson, loadCmeEvents, saveCmeEvents, groupConsensusEventsByDay } from '../utils/cmeConsensus';
 import { classifyCefDataTier } from '../utils/cefEventEngine';
+import { mapCalendarLabelToQuantEventType } from '../utils/calendarToQuantDesk';
 import { fetchWeeklyCalendar, parseRawInvestingPaste, rowsToCsvFile, downloadRowsAsCsv } from '../utils/weeklyCalendarSync';
 import { ToolSubTab, MacroIndicator, Language, ConsensusEvent } from '../types';
 import {
@@ -2213,7 +2214,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
   const handleSendLeToQuantDesk = (payload: LeQuantDeskHandoff) => {
     try {
       const evRow = {
-        type: 'Inflation',
+        type: mapCalendarLabelToQuantEventType(payload.eventTitle) || 'Inflation',
         bias: payload.bias,
         note: payload.note,
         week: 'current' as const,
