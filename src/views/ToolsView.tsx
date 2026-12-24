@@ -33,6 +33,7 @@ import {
 import { TRANSLATIONS } from '../locales/translations';
 import { KairosMacroHub } from '../components/KairosMacroHub';
 import { QuantDesk } from '../components/QuantDesk';
+import { LeNewsPlannerPanel, LeQuantDeskHandoff } from '../components/LeNewsPlannerPanel';
 import { PairChecklist } from '../components/PairChecklist';
 import { ValuationRankingChart } from '../components/ValuationRankingChart';
 import { CurrencyIndicatorChart } from '../components/CurrencyIndicatorChart';
@@ -242,7 +243,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
   const [liveFxDate, setLiveFxDate] = useState<string | null>(null);
 
   useEffect(() => {
-    if (activeTab !== 'calculator' || liveFxToUsd) return;
+    return;
+    if (liveFxToUsd) return;
     let cancelled = false;
     const applyRates = (ratesObj: Record<string, number>, dateStr?: string) => {
       if (cancelled || !ratesObj || typeof ratesObj !== 'object') return;
@@ -302,6 +304,9 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
   const [consensusSearch, setConsensusSearch] = useState<string>('');
   const [consensusDayFilter, setConsensusDayFilter] = useState<string>('ALL');
   const [consensusViewMode, setConsensusViewMode] = useState<'auto' | 'weekly' | 'valuation' | 'cme'>('auto');
+  const [selectedLeEventId, setSelectedLeEventId] = useState<string | null>(null);
+  const [cmeUploadNotice, setCmeUploadNotice] = useState<string | null>(null);
+  const cmeFileInputRef = useRef<HTMLInputElement | null>(null);
   const [cmeEvents, setCmeEvents] = useState<ConsensusEvent[]>(() => loadCmeEvents());
   const [pastedActuals, setPastedActuals] = useState<
     Array<{ date: string; ccy: string; event: string; actual: string; forecast?: string; previous?: string }>
@@ -2175,7 +2180,83 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     saveCmeEvents([]);
     setCmeEvents([]);
     setConsensusDayFilter('ALL');
+    setSelectedLeEventId(null);
+    setCmeUploadNotice(null);
     setConsensusViewMode('auto');
+  };
+
+  const handleCmeFileUpload = async (file: File | null) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const res = parseCmeConsensusJson(text);
+      setCmeEvents(res.events);
+      saveCmeEvents(res.events);
+      setCmePasteError('');
+      setConsensusViewMode('cme');
+      setSelectedLeEventId(res.events[0]?.id ?? null);
+      setCmeUploadNotice(
+        language === 'es'
+          ? `Cargado: ${file.name} (${res.events.length} eventos con rango)`
+          : `Loaded: ${file.name} (${res.events.length} ranged events)`
+      );
+      window.setTimeout(() => setCmeUploadNotice(null), 5000);
+    } catch (err: any) {
+      setCmePasteError(err?.message || 'Invalid CME JSON file.');
+      setIsCmePasteOpen(true);
+    } finally {
+      if (cmeFileInputRef.current) cmeFileInputRef.current.value = '';
+    }
+  };
+
+  const handleSendLeToQuantDesk = (payload: LeQuantDeskHandoff) => {
+    try {
+      const evRow = {
+        type: 'Inflation',
+        bias: payload.bias,
+        note: payload.note,
+        week: 'current' as const,
+        tier: 'hard' as const,
+      };
+      const emptyRow = { type: 'none', bias: 'none', note: '', week: 'current' as const };
+      const isBaseEvent = payload.eventCcy === payload.base;
+      const qdState = {
+        baseCurrency: payload.base,
+        quoteCurrency: payload.quote,
+        calendarScope: 'current',
+        noteCB: '',
+        noteGeo: '',
+        p4Vix: '',
+        p4Oil: '',
+        p4Gold: '',
+        p4Notes: '',
+        p5Notes: '',
+        executionModel: 'news_le',
+        accountMode: 'challenge',
+        weekRegime: 'abundance',
+        preTradeChecks: {
+          noPendingNews: false,
+          activeSession: false,
+          extramacroChecked: false,
+          cleanZone: false,
+          validPattern: false,
+          noOverexposure: false,
+          controlZone: false,
+        },
+        state: {
+          p2: 'neutral',
+          p3: payload.direction,
+          p4: 'neutral',
+          p5: payload.direction,
+        },
+        baseEvents: isBaseEvent ? [evRow] : [emptyRow],
+        quoteEvents: isBaseEvent ? [emptyRow] : [evRow],
+      };
+      localStorage.setItem('kairos_sentiment_definer_data', JSON.stringify(qdState));
+    } catch {
+      /* ignore */
+    }
+    handleTabSwitch('quant-desk');
   };
 
   // 3. Normalizes Imp. (Importance): Maps "High", "Med", "Low" or star counts (1, 2, 3) to numerical weights (5.0, 4.0, 3.0)
@@ -3726,7 +3807,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               { id: 'intermarket', label: t.tools.subTabs.intermarket },
               { id: 'pair-checklist', label: t.tools.subTabs.pairChecklist },
               { id: 'quant-desk', label: t.tools.subTabs.quantDesk },
-              { id: 'calculator', label: t.tools.subTabs.calculator },
             ].map((tab) => (
               (tab as any).isExternal ? (
                 <a
@@ -4450,266 +4530,6 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         </div>
       )}
 
-      {/* SUB-VIEW: RISK CALCULATOR */}
-      {activeTab === 'calculator' && (
-        <div className="w-full space-y-0">
-          <ToolHeader
-            onReturnToHub={() => handleTabSwitch('all')}
-            language={language}
-            eyebrow={language === 'es' ? 'GESTIÓN DE RIESGO' : 'POSITION SIZING'}
-            tags={[
-              'LOT SIZING',
-              liveFxDate
-                ? `${language === 'es' ? 'FX EN VIVO' : 'LIVE FX'} (${liveFxDate})`
-                : language === 'es'
-                ? 'FX BASE'
-                : 'STATIC FX',
-            ]}
-            title={language === 'es' ? 'Calculadora de Riesgo y Tamaño de Posición' : 'Risk & Position Size Calculator'}
-            subtitle={
-              language === 'es'
-                ? 'Cálculo exacto de lotes con tipos de cambio en vivo, presets de fondeo (Paso 1 y 2) y objetivos R:R.'
-                : 'Exact lot sizing with live FX rates, prop-firm risk presets, and 1:1–1:3 R:R targets.'
-            }
-          />
-          <ToolGuide
-            language={language}
-            title={language === 'es' ? 'Calculadora de Riesgo' : 'Risk & Sizing Calculator'}
-            whatItDoes={
-              language === 'es'
-                ? 'Calcula el lotaje exacto para no arriesgar más del porcentaje permitido sin importar si operas pares USD o cruces como GBP/JPY.'
-                : 'Computes exact standard lots from your account currency, stop-loss in pips, and risk %, using live FX rates for accurate cross-pair pip values.'
-            }
-            steps={
-              language === 'es'
-                ? [
-                    'Elige la divisa, el par FX y un saldo estándar (o guarda tu saldo predeterminado).',
-                    'Usa los botones rápidos (0.5%, 1.0%, 1.5% o 2.0%) e ingresa tu Stop Loss en pips.',
-                    'Copia el tamaño en Lotes y verifica tus objetivos de beneficio 1:2 / 1:3.',
-                  ]
-                : [
-                    'Select your currency, FX pair, and a standard balance (or save a predetermined default).',
-                    'Tap a risk preset (0.5% / 1.0% / 1.5% / 2.0%) and enter your Stop Loss in pips.',
-                    'Use the Recommended Position Size and review the 1:2 / 1:3 profit projections.',
-                  ]
-            }
-            keyRule={
-              language === 'es'
-                ? 'Paso 1 Challenge: 2% por operación en rotación. Cuenta Fondeada Paso 2: 0.5–1% y RR mínimo 1:2.'
-                : 'Step 1 Challenge: 2% max risk per trade. Funded Step 2: 0.5–1% risk with minimum 1:2 R:R.'
-            }
-          />
-          <section className="w-full py-8 sm:py-10 border-b border-[var(--line)] bg-[var(--bg)] transition-colors">
-            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6 font-mono">
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-[var(--surface)] border border-[var(--line)] rounded-[2px] p-5 sm:p-6 space-y-4">
-                <span className="text-[var(--ink-muted)] text-[10px] font-semibold uppercase tracking-[0.12em] block pb-2.5 border-b border-[var(--line)]">
-                  // INPUTS
-                </span>
-
-                <div className="space-y-1.5">
-                  <label className="text-[11px] text-[var(--ink-muted)] uppercase tracking-[0.06em]">Account Base Currency</label>
-                  <select
-                    value={calcAcctCurr}
-                    onChange={(e) => setCalcAcctCurr(e.target.value)}
-                    className="w-full h-10 rounded-[2px] bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink)] text-xs px-3 outline-none focus:border-[var(--accent)]"
-                  >
-                    <option value="USD">USD - US Dollar</option>
-                    <option value="EUR">EUR - Euro</option>
-                    <option value="GBP">GBP - British Pound</option>
-                    <option value="AUD">AUD - Australian Dollar</option>
-                    <option value="CAD">CAD - Canadian Dollar</option>
-                    <option value="CHF">CHF - Swiss Franc</option>
-                    <option value="JPY">JPY - Japanese Yen</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[11px] text-[var(--ink-muted)] uppercase tracking-[0.06em]">Currency Pair</label>
-                  <select
-                    value={calcPair}
-                    onChange={(e) => setCalcPair(e.target.value)}
-                    className="w-full h-10 rounded-[2px] bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink)] text-xs px-3 outline-none focus:border-[var(--accent)]"
-                  >
-                    {PAIRS_LIST.map((p) => (
-                      <option key={p} value={p}>{p.substring(0, 3)}/{p.substring(3, 6)}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-[11px] text-[var(--ink-muted)] uppercase tracking-[0.06em]">
-                      Account Balance ({calcAcctCurr})
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleSaveCalcDefault}
-                      disabled={!calcBalance || calcBalance <= 0}
-                      className="px-2 py-0.5 rounded-[2px] text-[10px] font-semibold uppercase tracking-wider border border-[var(--line-strong)] bg-[var(--surface-2)] hover:bg-[var(--surface-hover)] text-[var(--accent)] cursor-pointer transition-colors disabled:opacity-40"
-                    >
-                      {calcDefaultSavedNotice
-                        ? language === 'es'
-                          ? 'Default Guardado ✓'
-                          : 'Saved as Default ✓'
-                        : language === 'es'
-                        ? 'Guardar Predeterminado'
-                        : 'Save as Default'}
-                    </button>
-                  </div>
-                  <input
-                    type="number"
-                    value={calcBalance}
-                    onChange={(e) => setCalcBalance(parseFloat(e.target.value) || 0)}
-                    className="w-full h-10 rounded-[2px] bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink)] text-xs px-3 outline-none focus:border-[var(--accent)] tabular-nums"
-                  />
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {STANDARD_BALANCE_PRESETS.map((bal) => (
-                      <button
-                        key={bal}
-                        type="button"
-                        onClick={() => setCalcBalance(bal)}
-                        className={`px-2 py-1 rounded-[2px] text-[10px] font-semibold border cursor-pointer transition-colors tabular-nums ${
-                          calcBalance === bal
-                            ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)]'
-                            : 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--line)] hover:text-[var(--ink)]'
-                        }`}
-                      >
-                        {CURRENCY_SYMBOLS[calcAcctCurr] || ''}
-                        {bal / 1000}K
-                      </button>
-                    ))}
-                  </div>
-                  {savedCalcPrefs && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px]">
-                      <button
-                        type="button"
-                        onClick={handleApplyCalcDefault}
-                        className="text-[var(--accent)] hover:underline cursor-pointer text-left"
-                      >
-                        {language === 'es' ? 'Predeterminado:' : 'Saved Default:'}{' '}
-                        {CURRENCY_SYMBOLS[savedCalcPrefs.acctCurr] || ''}
-                        {savedCalcPrefs.balance.toLocaleString()} {savedCalcPrefs.acctCurr} ·{' '}
-                        {savedCalcPrefs.riskPct}%
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleClearCalcDefault}
-                        className="text-[var(--ink-faint)] hover:text-[#EF4444] cursor-pointer uppercase"
-                      >
-                        {language === 'es' ? 'Borrar' : 'Clear'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[11px] text-[var(--ink-muted)] uppercase tracking-[0.06em]">Risk (%)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={calcRiskPct}
-                    onChange={(e) => setCalcRiskPct(parseFloat(e.target.value) || 0)}
-                    className="w-full h-10 rounded-[2px] bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink)] text-xs px-3 outline-none focus:border-[var(--accent)] tabular-nums"
-                  />
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      { pct: 0.5, label: '0.5% Funded' },
-                      { pct: 1.0, label: '1.0% Funded' },
-                      { pct: 1.5, label: '1.5%' },
-                      { pct: 2.0, label: '2.0% Step 1' },
-                    ].map((preset) => (
-                      <button
-                        key={preset.pct}
-                        type="button"
-                        onClick={() => setCalcRiskPct(preset.pct)}
-                        className={`px-2 py-1 rounded-[2px] text-[10px] font-semibold border cursor-pointer transition-colors ${
-                          calcRiskPct === preset.pct
-                            ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)]'
-                            : 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--line)] hover:text-[var(--ink)]'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[11px] text-[var(--ink-muted)] uppercase tracking-[0.06em]">Stop Loss Distance (Pips)</label>
-                  <input
-                    type="number"
-                    value={calcStopPips}
-                    onChange={(e) => setCalcStopPips(parseFloat(e.target.value) || 0)}
-                    className="w-full h-10 rounded-[2px] bg-[var(--surface-2)] border border-[var(--line)] text-[var(--ink)] text-xs px-3 outline-none focus:border-[var(--accent)] tabular-nums"
-                  />
-                </div>
-              </div>
-
-              <div className="bg-[var(--surface)] border border-[var(--line)] rounded-[2px] p-5 sm:p-6 flex flex-col justify-between space-y-6">
-                <div className="space-y-6">
-                  <span className="text-[var(--ink-muted)] text-[10px] font-semibold uppercase tracking-[0.12em] block pb-2.5 border-b border-[var(--line)]">
-                    // POSITION SIZE
-                  </span>
-
-                  <div className="space-y-4 divide-y divide-[var(--line)] text-xs">
-                    <div className="pt-1 flex justify-between items-center">
-                      <span className="text-[var(--ink-muted)] uppercase">Cash Risk:</span>
-                      <span className="text-lg sm:text-xl font-bold text-[#EF4444] tabular-nums">
-                        {CURRENCY_SYMBOLS[calcAcctCurr] || ''}{riskResult.cashRisk.toFixed(2)} {calcAcctCurr}
-                      </span>
-                    </div>
-
-                    <div className="pt-4 flex justify-between items-center">
-                      <span className="text-[var(--ink-muted)] uppercase">Position Size:</span>
-                      <span className="text-xl sm:text-2xl font-bold text-[var(--ink)] tabular-nums">
-                        {riskResult.standardLots} <span className="text-xs font-normal text-[var(--ink-muted)]">Lots</span>
-                      </span>
-                    </div>
-
-                    <div className="pt-4 flex justify-between items-center">
-                      <span className="text-[var(--ink-muted)] uppercase">Pip Value:</span>
-                      <span className="text-xs sm:text-sm font-semibold text-[var(--ink)] tabular-nums">
-                        {CURRENCY_SYMBOLS[calcAcctCurr] || ''}{riskResult.pipValue.toFixed(2)} {calcAcctCurr} / pip
-                      </span>
-                    </div>
-
-                    <div className="pt-4 space-y-2">
-                      <span className="text-[10px] text-[var(--ink-muted)] uppercase tracking-wider block">
-                        R:R Targets
-                      </span>
-                      <div className="grid grid-cols-3 gap-2">
-                        {[1, 2, 3].map((rr) => (
-                          <div
-                            key={rr}
-                            className="p-2 bg-[var(--surface-2)] border border-[var(--line)] rounded-[2px] text-center"
-                          >
-                            <div className="text-[10px] text-[var(--ink-muted)]">1:{rr}</div>
-                            <div className="text-xs font-bold text-[#10B981] tabular-nums">
-                              +{CURRENCY_SYMBOLS[calcAcctCurr] || ''}
-                              {(riskResult.cashRisk * rr).toFixed(0)}
-                            </div>
-                            <div className="text-[9px] text-[var(--ink-muted)] tabular-nums">
-                              {Math.round(calcStopPips * rr)} pips
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-3.5 bg-[var(--surface-2)] border border-[var(--line)] rounded-[2px] text-[11px] text-[var(--ink-muted)] leading-relaxed font-sans">
-                  1 standard lot = 100,000 units. {liveFxDate ? `Live FX rates (${liveFxDate}).` : 'Using static G10 FX rates.'}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-        </div>
-      )}
-
       {/* SUB-VIEW: CENTRAL BANK TERMINAL */}
       {activeTab === 'central-banks' && (
         <div className="w-full space-y-0">
@@ -4732,9 +4552,9 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           <ToolHeader
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
-            eyebrow={language === 'es' ? 'CONSENSO' : 'CONSENSUS'}
+            eyebrow={language === 'es' ? 'NOTICIAS L.E. · CME' : 'L.E. NEWS TRADING · CME'}
             tags={[
-              'BEAT / MISS',
+              'L.E. RANGES',
               consensusSource === 'cme'
                 ? language === 'es'
                   ? `CME · ${cmeEvents.length} CON RANGO`
@@ -4760,11 +4580,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 ? [`${cmeValuationEnrichedCount} VAL SYNCED`]
                 : []),
             ]}
-            title={language === 'es' ? 'Filtro de Consenso' : 'Consensus Filter'}
+            title={language === 'es' ? 'Planificador de Noticias L.E.' : 'L.E. News Trading Planner'}
             subtitle={
               language === 'es'
-                ? 'Seguimiento de consenso y BEAT / MISS conectado con tu calendario semanal y las actualizaciones de Valoración.'
-                : 'Track consensus expectations and BEAT / MISS prints, linked to your weekly calendar and Valuation updates.'
+                ? 'Carga tu JSON de CME (Límites de Expectación), simula rupturas extremas en vivo y selecciona los mejores pares contraparte.'
+                : 'Upload your CME consensus JSON (Límites de Expectación), calculate live extreme breaks, and pick the best counterparty pairs.'
             }
             actions={
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -4807,6 +4627,21 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                     {language === 'es' ? 'Valoración Live' : 'Valuation Live'}
                   </button>
                 </div>
+                <input
+                  ref={cmeFileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => handleCmeFileUpload(e.target.files?.[0] ?? null)}
+                />
+                <button
+                  type="button"
+                  onClick={() => cmeFileInputRef.current?.click()}
+                  className="h-9 px-3 inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold uppercase tracking-wider rounded-[2px] border border-[#3B82F6]/50 bg-[#3B82F6]/15 text-[#3B82F6] hover:bg-[#3B82F6]/25 cursor-pointer shrink-0"
+                >
+                  <Upload size={13} className="shrink-0" />
+                  <span>{language === 'es' ? 'Subir CME .json' : 'Upload CME .json'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => { setCmePasteError(''); setIsCmePasteOpen(true); }}
@@ -4854,6 +4689,21 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           />
           <section className="w-full py-8 sm:py-10 border-b border-[var(--line)] bg-[var(--bg)] transition-colors">
             <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6 font-mono">
+            {cmeUploadNotice && (
+              <div className="px-3.5 py-2 rounded-[2px] border border-emerald-500/50 bg-emerald-950/30 text-emerald-300 text-xs font-mono">
+                ✓ {cmeUploadNotice}
+              </div>
+            )}
+            <LeNewsPlannerPanel
+              language={language}
+              selectedEvent={
+                consensusList.find((ev) => ev.id === selectedLeEventId) ??
+                consensusList.find((ev) => ev.source === 'cme' && ev.range && ev.range !== '—') ??
+                consensusList[0] ??
+                null
+              }
+              onSendToQuantDesk={handleSendLeToQuantDesk}
+            />
             {(() => {
               const q = consensusSearch.trim().toLowerCase();
               const filteredConsensus = consensusList.filter(
@@ -4996,11 +4846,16 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-[var(--line)]">
-                                {group.events.map((e) => (
+                                {group.events.map((e) => {
+                                  const isSelectedLe = selectedLeEventId === e.id;
+                                  return (
                                   <tr
                                     key={e.id}
-                                    className={`transition-colors ${
-                                      e.status === 'green'
+                                    onClick={() => setSelectedLeEventId(e.id)}
+                                    className={`transition-colors cursor-pointer ${
+                                      isSelectedLe
+                                        ? 'bg-[#3B82F6]/15 ring-1 ring-inset ring-[#3B82F6]/60'
+                                        : e.status === 'green'
                                         ? 'bg-[#10B981]/[0.07]'
                                         : e.status === 'red'
                                         ? 'bg-[#EF4444]/[0.07]'
@@ -5014,7 +4869,14 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                                       {e.country}
                                     </td>
                                     <td className="p-3.5 font-sans font-medium text-[var(--ink)]">
-                                      {e.indicator}
+                                      <div className="flex items-center gap-2">
+                                        <span>{e.indicator}</span>
+                                        {isSelectedLe && (
+                                          <span className="px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase rounded-[2px] bg-[#3B82F6]/20 text-[#3B82F6] border border-[#3B82F6]/50 shrink-0">
+                                            L.E.
+                                          </span>
+                                        )}
+                                      </div>
                                     </td>
                                     <td className="p-3.5 text-center text-[var(--ink)] font-semibold tabular-nums whitespace-nowrap">
                                       {e.consensus}
@@ -5060,7 +4922,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                                     <td className="p-3.5 text-center pr-5 whitespace-nowrap">
                                       <button
                                         type="button"
-                                        onClick={() => {
+                                        onClick={(ev) => {
+                                          ev.stopPropagation();
                                           const nextStatus = e.status === 'none' ? 'green' : e.status === 'green' ? 'red' : 'none';
                                           setConsensusEvals((prev) => ({
                                             ...prev,
@@ -5079,7 +4942,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                                       </button>
                                     </td>
                                   </tr>
-                                ))}
+                                  );
+                                })}
                               </tbody>
                             </table>
                           </div>

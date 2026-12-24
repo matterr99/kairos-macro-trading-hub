@@ -47,11 +47,13 @@ export function getToolCatalog(language: Language): ToolEntry[] {
     },
     {
       id: 'consensus',
-      tag: es ? 'Desviación de Datos' : 'Expectations',
-      badge: 'Beat / Miss',
-      title: t.hubCard6Title,
-      desc: t.hubCard6Desc,
-      cta: es ? 'Ver Consenso' : 'Open Consensus'
+      tag: es ? 'Noticias L.E. · CME' : 'L.E. News Trading',
+      badge: 'CME · L.E.',
+      title: es ? 'Planificador de Noticias L.E.' : 'L.E. News Trading Planner',
+      desc: es
+        ? 'Carga tu JSON de CME (Límites de Expectación), calcula rupturas extremas en vivo y selecciona los mejores pares contraparte.'
+        : 'Upload your CME consensus JSON (Límites de Expectación), calculate live extreme breaks, and pick the best counterparty pairs.',
+      cta: es ? 'Abrir Planificador L.E.' : 'Open L.E. Planner'
     },
     {
       id: 'central-banks',
@@ -90,14 +92,6 @@ export function getToolCatalog(language: Language): ToolEntry[] {
         ? 'Checklist de cinco pilares: noticias Tier-1, posicionamiento minorista (SSI), valoración macro, apetito por riesgo y bancos centrales.'
         : '5-pillar checklist covering Tier-1 news, retail positioning (SSI), macro scores, risk mood, and central banks.',
       cta: es ? 'Abrir Quant Desk' : 'Open Quant Desk'
-    },
-    {
-      id: 'calculator',
-      tag: es ? 'Gestión de Riesgo' : 'Risk & Sizing',
-      badge: es ? 'Lotaje Exacto' : 'Exact Sizing',
-      title: t.hubCard4Title,
-      desc: t.hubCard4Desc,
-      cta: es ? 'Calcular Riesgo' : 'Calculate Sizing'
     }
   ];
 }

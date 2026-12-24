@@ -11,7 +11,6 @@ export type ToolSubTab =
   | 'calendar-filter'
   | 'weekly-scheme'
   | 'currency-strength'
-  | 'calculator'
   | 'central-banks'
   | 'intermarket'
   | 'consensus';

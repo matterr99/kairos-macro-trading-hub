@@ -90,14 +90,6 @@ export function Footer({ onSelectTab, language = 'en', theme = 'dark' }: FooterP
                   {language === 'es' ? 'Mesa Cuantitativa (Quant Desk)' : 'Quant Desk'}
                 </button>
               </li>
-              <li>
-                <button
-                  onClick={() => { onSelectTab('tools', 'calculator'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                  className={linkClass}
-                >
-                  {language === 'es' ? 'Calculadora de Riesgo' : 'Risk Calculator'}
-                </button>
-              </li>
             </ul>
           </div>
 

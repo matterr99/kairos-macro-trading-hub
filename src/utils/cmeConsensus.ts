@@ -1,6 +1,8 @@
 import { ConsensusEvent, Language } from '../types';
-import { parseMacroNumber, parseTimeToMinutes } from './macroParsing';
+import { formatCanonicalFxPair, parseMacroNumber, parseTimeToMinutes } from './macroParsing';
 import { evaluateCefSingleEvent } from './cefEventEngine';
+import { readStoredValuationTotals } from './valuationScoring';
+import { G10_CENTRAL_BANK_CONFIGS } from './centralBankUtils';
 
 /**
  * CME / Econoday weekly consensus-range import.
@@ -274,4 +276,293 @@ export function saveCmeEvents(events: ConsensusEvent[]): void {
   } catch {
     /* storage unavailable */
   }
+}
+
+// --- L.E. (Límites de Expectación) News Trading Engine (Classes 25–27) ---
+
+export interface LeRangeAnalysis {
+  low: number | null;
+  high: number | null;
+  consensus: number | null;
+  actual: number | null;
+  lowRaw: string;
+  highRaw: string;
+  rangeWidth: number | null;
+  isInverse: boolean;
+  bullishTrigger: string;
+  bearishTrigger: string;
+  verdict:
+    | 'pending'
+    | 'inside_range'
+    | 'bullish_le'
+    | 'extreme_bullish_le'
+    | 'bearish_le'
+    | 'extreme_bearish_le';
+  rangeMultiple: number | null;
+  positionPct: number | null;
+}
+
+export interface LeCounterpartySuggestion {
+  pair: string;
+  base: string;
+  quote: string;
+  counterparty: string;
+  tradeDirection: 'buy' | 'sell';
+  score: number;
+  reasonEn: string;
+  reasonEs: string;
+}
+
+export function normalizeLeCurrency(raw: string): string {
+  const s = String(raw || '').trim().toUpperCase();
+  const map: Record<string, string> = {
+    US: 'USD',
+    USA: 'USD',
+    USD: 'USD',
+    EU: 'EUR',
+    EZ: 'EUR',
+    EMU: 'EUR',
+    DE: 'EUR',
+    GER: 'EUR',
+    EUR: 'EUR',
+    UK: 'GBP',
+    GB: 'GBP',
+    GBR: 'GBP',
+    GBP: 'GBP',
+    JP: 'JPY',
+    JPN: 'JPY',
+    JPY: 'JPY',
+    CA: 'CAD',
+    CAN: 'CAD',
+    CAD: 'CAD',
+    AU: 'AUD',
+    AUS: 'AUD',
+    AUD: 'AUD',
+    NZ: 'NZD',
+    NZL: 'NZD',
+    NZD: 'NZD',
+    CH: 'CHF',
+    CHE: 'CHF',
+    CHF: 'CHF',
+  };
+  return map[s] || s;
+}
+
+export function parseRangeBounds(rangeStr: string): {
+  low: number | null;
+  high: number | null;
+  lowRaw: string;
+  highRaw: string;
+} {
+  const raw = String(rangeStr || '').trim();
+  if (!raw || raw === '—' || raw === '-') {
+    return { low: null, high: null, lowRaw: '', highRaw: '' };
+  }
+  const parts = raw.split(/\s+to\s+|\s+a\s+|\s+[–—]\s+/i);
+  if (parts.length < 2) {
+    return { low: null, high: null, lowRaw: '', highRaw: '' };
+  }
+  const lowRaw = parts[0].trim();
+  const highRaw = parts[1].trim();
+  return {
+    low: parseMacroNumber(lowRaw),
+    high: parseMacroNumber(highRaw),
+    lowRaw,
+    highRaw,
+  };
+}
+
+export function analyzeLeEvent(params: {
+  indicator: string;
+  range?: string;
+  low?: string;
+  high?: string;
+  consensus?: string;
+  actual?: string;
+}): LeRangeAnalysis {
+  const isInverse = INVERSE_RE.test(params.indicator || '');
+  const parsedRange = parseRangeBounds(params.range || '');
+
+  const lowRaw = (params.low !== undefined ? params.low : parsedRange.lowRaw).trim();
+  const highRaw = (params.high !== undefined ? params.high : parsedRange.highRaw).trim();
+  const low = parseMacroNumber(lowRaw);
+  const high = parseMacroNumber(highRaw);
+  const consensus = parseMacroNumber(params.consensus || '');
+  const actual = parseMacroNumber(params.actual || '');
+
+  const hasValidRange = low !== null && high !== null && high >= low;
+  const rangeWidth = hasValidRange ? parseFloat((high! - low!).toFixed(4)) : null;
+
+  const bullishTrigger = hasValidRange
+    ? isInverse
+      ? `< ${lowRaw || low}`
+      : `> ${highRaw || high}`
+    : '—';
+  const bearishTrigger = hasValidRange
+    ? isInverse
+      ? `> ${highRaw || high}`
+      : `< ${lowRaw || low}`
+    : '—';
+
+  if (!hasValidRange || actual === null) {
+    return {
+      low,
+      high,
+      consensus,
+      actual,
+      lowRaw,
+      highRaw,
+      rangeWidth,
+      isInverse,
+      bullishTrigger,
+      bearishTrigger,
+      verdict: 'pending',
+      rangeMultiple: null,
+      positionPct: null,
+    };
+  }
+
+  let positionPct: number | null = null;
+  if (rangeWidth !== null && rangeWidth > 0) {
+    const rawPct = ((actual - low!) / rangeWidth) * 100;
+    positionPct = Math.max(-25, Math.min(125, Math.round(rawPct)));
+  } else {
+    positionPct = actual > high! ? 125 : actual < low! ? -25 : 50;
+  }
+
+  const brokeAbove = actual > high!;
+  const brokeBelow = actual < low!;
+
+  if (!brokeAbove && !brokeBelow) {
+    return {
+      low,
+      high,
+      consensus,
+      actual,
+      lowRaw,
+      highRaw,
+      rangeWidth,
+      isInverse,
+      bullishTrigger,
+      bearishTrigger,
+      verdict: 'inside_range',
+      rangeMultiple: 0,
+      positionPct,
+    };
+  }
+
+  const distanceOutside = brokeAbove ? actual - high! : low! - actual;
+  const rangeMultiple =
+    rangeWidth !== null && rangeWidth > 0
+      ? parseFloat((distanceOutside / rangeWidth).toFixed(2))
+      : 1.0;
+
+  const isBullish = isInverse ? brokeBelow : brokeAbove;
+  const isExtreme = rangeMultiple >= 0.5;
+
+  const verdict: LeRangeAnalysis['verdict'] = isBullish
+    ? isExtreme
+      ? 'extreme_bullish_le'
+      : 'bullish_le'
+    : isExtreme
+    ? 'extreme_bearish_le'
+    : 'bearish_le';
+
+  return {
+    low,
+    high,
+    consensus,
+    actual,
+    lowRaw,
+    highRaw,
+    rangeWidth,
+    isInverse,
+    bullishTrigger,
+    bearishTrigger,
+    verdict,
+    rangeMultiple,
+    positionPct,
+  };
+}
+
+const G8_LIST = ['EUR', 'GBP', 'AUD', 'NZD', 'USD', 'CAD', 'CHF', 'JPY'] as const;
+
+export function recommendLeCounterparties(
+  eventCurrency: string,
+  eventDirection: 'bullish' | 'bearish'
+): LeCounterpartySuggestion[] {
+  const ccy = normalizeLeCurrency(eventCurrency);
+  if (!G8_LIST.includes(ccy as (typeof G8_LIST)[number])) return [];
+
+  const valTotals = readStoredValuationTotals();
+
+  let cbMap: Record<string, { latestRate?: number; policyStance?: { score?: number; label?: string } }> = {};
+  try {
+    const raw = localStorage.getItem('kairos_cb_live_rates_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const data = parsed?.data || parsed;
+      if (data && typeof data === 'object') {
+        Object.values(data).forEach((item: any) => {
+          if (item?.currency) cbMap[String(item.currency).toUpperCase()] = item;
+        });
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+
+  const candidates = G8_LIST.filter((other) => other !== ccy).map((other) => {
+    const val = typeof valTotals[other] === 'number' ? valTotals[other] : 0;
+    const cfg = G10_CENTRAL_BANK_CONFIGS.find((c) => c.currency === other);
+    const cb = cbMap[other];
+    const rate = typeof cb?.latestRate === 'number' ? cb.latestRate : cfg?.fallbackRate ?? 0;
+    const stanceScore = typeof cb?.policyStance?.score === 'number' ? cb.policyStance.score : 0;
+    // Higher composite = stronger / more hawkish currency
+    const strengthScore = parseFloat((val + stanceScore * 3 + rate * 0.5).toFixed(1));
+    return { other, val, rate, stanceScore, strengthScore };
+  });
+
+  // If event is BULLISH (buy ccy), pair against WEAKEST counterparties (lowest strengthScore)
+  // If event is BEARISH (sell ccy), pair against STRONGEST counterparties (highest strengthScore)
+  candidates.sort((a, b) =>
+    eventDirection === 'bullish'
+      ? a.strengthScore - b.strengthScore
+      : b.strengthScore - a.strengthScore
+  );
+
+  return candidates.slice(0, 2).map((cand) => {
+    const formatted = formatCanonicalFxPair(ccy, cand.other).pair;
+    const [base, quote] = formatted.split('/');
+    const ccyIsBase = base === ccy;
+    const tradeDirection: 'buy' | 'sell' =
+      eventDirection === 'bullish'
+        ? ccyIsBase
+          ? 'buy'
+          : 'sell'
+        : ccyIsBase
+        ? 'sell'
+        : 'buy';
+
+    const valSign = cand.val > 0 ? `+${cand.val}` : `${cand.val}`;
+    const reasonEn =
+      eventDirection === 'bullish'
+        ? `Weakest counterparty (${cand.other}: Val ${valSign} · Rate ${cand.rate.toFixed(2)}%)`
+        : `Strongest counterparty (${cand.other}: Val ${valSign} · Rate ${cand.rate.toFixed(2)}%)`;
+    const reasonEs =
+      eventDirection === 'bullish'
+        ? `Contraparte más débil (${cand.other}: Val ${valSign} · Tasa ${cand.rate.toFixed(2)}%)`
+        : `Contraparte más fuerte (${cand.other}: Val ${valSign} · Tasa ${cand.rate.toFixed(2)}%)`;
+
+    return {
+      pair: formatted,
+      base,
+      quote,
+      counterparty: cand.other,
+      tradeDirection,
+      score: cand.strengthScore,
+      reasonEn,
+      reasonEs,
+    };
+  });
 }

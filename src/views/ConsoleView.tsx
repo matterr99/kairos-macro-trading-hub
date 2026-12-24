@@ -193,19 +193,19 @@ export function ConsoleView({ onSelectTab, language = 'en', theme = 'dark' }: Co
             <div className="p-6 flex flex-col justify-between gap-6">
               <div className="space-y-2">
                 <div className="font-mono text-[10px] uppercase tracking-widest text-[#3B82F6]">
-                  04 // POSITION SIZER
+                  04 // L.E. NEWS PLANNER
                 </div>
                 <h3 className="font-sans font-semibold text-base tracking-tight">
-                  {isEs ? 'Calculadora de Riesgo' : 'Risk Calculator'}
+                  {isEs ? 'Planificador Noticias L.E.' : 'L.E. News Planner'}
                 </h3>
                 <p className={`text-xs leading-relaxed ${mutedText}`}>
                   {isEs
-                    ? 'Cálculo exacto de lotaje según tu stop loss y el porcentaje de riesgo por operación.'
-                    : 'Exact lot size based on your stop-loss distance and account risk percentage.'}
+                    ? 'Rangos de consenso CME, cálculo de rupturas L.E. y selección automática de pares contraparte.'
+                    : 'CME consensus ranges, live L.E. break calculations, and automatic counterparty pair selection.'}
                 </p>
               </div>
               <button
-                onClick={() => onSelectTab('tools', 'calculator')}
+                onClick={() => onSelectTab('tools', 'consensus')}
                 className="font-mono text-[11px] font-semibold text-[#3B82F6] hover:underline inline-flex items-center gap-1.5 cursor-pointer self-start"
               >
                 <span>{isEs ? 'Abrir' : 'Open'}</span>
