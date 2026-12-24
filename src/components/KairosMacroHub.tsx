@@ -14,6 +14,7 @@ import {
   getCefTierLabel,
   classifyCefDataTier,
 } from '../utils/cefEventEngine';
+import { computeWeightedEventScore, formatWeightedScore } from '../utils/calendarToQuantDesk';
 import { getActiveTradingSession, TradingSessionStatus } from '../utils/tradingSession';
 
 interface MacroEvent {
@@ -701,22 +702,25 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
       allCanonicalBlocks.forEach(block => {
         const entry = globalState.categoryScores[block.categoryId];
         if (entry && entry.ccy && events[entry.ccy] !== undefined) {
-          events[entry.ccy] += entry.score;
+          const tier = classifyCefDataTier(`${entry.title || ''} ${entry.eventsSummary || ''}`, block.categoryId);
+          events[entry.ccy] += computeWeightedEventScore(entry.score, tier, 'current', 'abundance');
         }
       });
     } else {
-      Object.values(globalState.categoryScores).forEach((entry: CategoryScore) => {
+      Object.entries(globalState.categoryScores).forEach(([catId, entry]: [string, CategoryScore]) => {
         if (entry && entry.ccy && events[entry.ccy] !== undefined) {
-          events[entry.ccy] += entry.score;
+          const tier = classifyCefDataTier(`${entry.title || ''} ${entry.eventsSummary || ''}`, catId);
+          events[entry.ccy] += computeWeightedEventScore(entry.score, tier, 'current', 'abundance');
         }
       });
     }
 
     const totals: Record<string, number> = {};
     CURRENCIES.forEach(ccy => {
+      events[ccy] = parseFloat((events[ccy] || 0).toFixed(1));
       const prev = globalState.matrixPrev[ccy] !== undefined ? globalState.matrixPrev[ccy] : 0;
       const ev = events[ccy] || 0;
-      totals[ccy] = prev + ev;
+      totals[ccy] = parseFloat((prev + ev).toFixed(1));
     });
 
     ['VIX', 'Oil', 'Gold'].forEach(asset => {
@@ -812,7 +816,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
         const c2 = CURRENCIES[j];
         const s1 = computedMatrix.totals[c1] || 0;
         const s2 = computedMatrix.totals[c2] || 0;
-        const diff = s1 - s2;
+        const diff = parseFloat((s1 - s2).toFixed(1));
 
         if (diff >= 3) {
           const strong = c1;
@@ -945,7 +949,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
   };
 
   const updatePrevMatrix = (asset: string, val: string) => {
-    const num = parseInt(val, 10) || 0;
+    const num = parseFloat(val) || 0;
     setGlobalState(prev => ({
       ...prev,
       matrixPrev: {
@@ -998,7 +1002,9 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
         currencies.forEach(ccy => {
           const eventsList = getCurrencyEvaluatedEventsList(ccy);
           newPrevBreakdown[ccy] = eventsList;
-          newPrevTotals[ccy] = eventsList.reduce((acc, item) => acc + item.score, 0);
+          newPrevTotals[ccy] = ['VIX', 'Oil', 'Gold'].includes(ccy)
+            ? eventsList.reduce((acc, item) => acc + item.score, 0)
+            : parseFloat((computedMatrix.events[ccy] || 0).toFixed(1));
         });
 
         setGlobalState(prev => ({
@@ -1748,9 +1754,9 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
 
   const getScoreScaleStyle = (score: number) => {
     if (score >= 4) return 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/60 font-black shadow-[0_0_8px_rgba(16,185,129,0.2)]';
-    if (score >= 1) return 'bg-yellow-950/70 text-yellow-300 border border-yellow-500/50 font-bold';
+    if (score > 0) return 'bg-yellow-950/70 text-yellow-300 border border-yellow-500/50 font-bold';
     if (score === 0) return 'bg-zinc-800/80 text-zinc-300 border border-zinc-700/60 font-medium';
-    if (score >= -3) return 'bg-orange-950/70 text-orange-300 border border-orange-500/50 font-bold';
+    if (score > -4) return 'bg-orange-950/70 text-orange-300 border border-orange-500/50 font-bold';
     return 'bg-rose-950/80 text-rose-300 border border-rose-500/60 font-black shadow-[0_0_8px_rgba(244,63,94,0.2)]';
   };
 
@@ -2418,8 +2424,8 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
               </span>
               <p className="text-[10px] text-[var(--ink-muted)] font-sans mt-0.5">
                 {isEs 
-                  ? 'Base de la semana previa + eventos puntuados esta semana'
-                  : 'Prior week baseline + this week’s scored events'}
+                  ? 'Base semana previa + eventos ponderados (BC ×1.5 · Duro ×1.25 · Blando ×0.5)'
+                  : 'Prior week baseline + tier-weighted events (CB ×1.5 · Hard ×1.25 · Soft ×0.5)'}
               </p>
             </div>
 
@@ -2538,17 +2544,18 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
                         <td className="p-2 text-center text-[var(--ink-muted)] font-mono">
                           <input
                             type="number"
+                            step="any"
                             value={prev}
                             onChange={e => updatePrevMatrix(asset, e.target.value)}
                             className="w-14 bg-[var(--bg)] border border-[var(--line-strong)] px-1.5 py-1 text-center text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)] font-mono font-bold"
                           />
                         </td>
                         <td className="p-2 text-center font-mono text-xs text-[var(--ink)] font-bold">
-                          {ev > 0 ? `+${ev}` : ev}
+                          {formatWeightedScore(ev)}
                         </td>
                         <td className="p-2 text-center font-mono text-xs">
                           <span className={`px-2.5 py-1 inline-block ${getScoreScaleStyle(tot)}`}>
-                            {tot > 0 ? `+${tot}` : tot}
+                            {formatWeightedScore(tot)}
                           </span>
                         </td>
                       </tr>
