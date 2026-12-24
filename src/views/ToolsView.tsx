@@ -22,6 +22,7 @@ import {
   Unlock
 } from 'lucide-react';
 import { parseCmeConsensusJson, loadCmeEvents, saveCmeEvents, groupConsensusEventsByDay } from '../utils/cmeConsensus';
+import { classifyCefDataTier } from '../utils/cefEventEngine';
 import { fetchWeeklyCalendar, parseRawInvestingPaste, rowsToCsvFile, downloadRowsAsCsv } from '../utils/weeklyCalendarSync';
 import { ToolSubTab, MacroIndicator, Language, ConsensusEvent } from '../types';
 import {
@@ -2216,7 +2217,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
         bias: payload.bias,
         note: payload.note,
         week: 'current' as const,
-        tier: 'hard' as const,
+        tier: payload.tier,
       };
       const emptyRow = { type: 'none', bias: 'none', note: '', week: 'current' as const };
       const isBaseEvent = payload.eventCcy === payload.base;
@@ -4848,6 +4849,19 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                               <tbody className="divide-y divide-[var(--line)]">
                                 {group.events.map((e) => {
                                   const isSelectedLe = selectedLeEventId === e.id;
+                                  const eventTier = classifyCefDataTier(e.indicator);
+                                  const tierLabel =
+                                    eventTier === 'cb_king'
+                                      ? language === 'es' ? 'BC' : 'CB'
+                                      : eventTier === 'hard'
+                                      ? language === 'es' ? 'DURO' : 'HARD'
+                                      : language === 'es' ? 'BLANDO' : 'SOFT';
+                                  const tierClass =
+                                    eventTier === 'cb_king'
+                                      ? 'bg-purple-950/50 text-purple-300 border-purple-500/50'
+                                      : eventTier === 'hard'
+                                      ? 'bg-sky-950/50 text-sky-300 border-sky-500/50'
+                                      : 'bg-slate-800/70 text-slate-300 border-slate-600/60';
                                   return (
                                   <tr
                                     key={e.id}
@@ -4869,8 +4883,13 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                                       {e.country}
                                     </td>
                                     <td className="p-3.5 font-sans font-medium text-[var(--ink)]">
-                                      <div className="flex items-center gap-2">
+                                      <div className="flex items-center gap-2 flex-wrap">
                                         <span>{e.indicator}</span>
+                                        <span
+                                          className={`px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider rounded-[2px] border shrink-0 ${tierClass}`}
+                                        >
+                                          {tierLabel}
+                                        </span>
                                         {isSelectedLe && (
                                           <span className="px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase rounded-[2px] bg-[#3B82F6]/20 text-[#3B82F6] border border-[#3B82F6]/50 shrink-0">
                                             L.E.

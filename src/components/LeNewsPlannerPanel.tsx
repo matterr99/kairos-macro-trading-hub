@@ -8,6 +8,7 @@ import {
   recommendLeCounterparties,
   LeCounterpartySuggestion,
 } from '../utils/cmeConsensus';
+import { classifyCefDataTier, CefDataTier } from '../utils/cefEventEngine';
 
 export interface LeQuantDeskHandoff {
   base: string;
@@ -16,6 +17,7 @@ export interface LeQuantDeskHandoff {
   eventCcy: string;
   eventTitle: string;
   bias: 'very_bullish' | 'bullish' | 'bearish' | 'very_bearish';
+  tier: CefDataTier;
   note: string;
 }
 
@@ -26,6 +28,34 @@ interface LeNewsPlannerPanelProps {
 }
 
 const G8_CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'NZD', 'CHF'] as const;
+
+function getLeTierBadge(tier: CefDataTier, isEs: boolean): { label: string; className: string; title: string } {
+  if (tier === 'cb_king') {
+    return {
+      label: isEs ? 'BC' : 'CB',
+      className: 'bg-purple-950/50 text-purple-300 border-purple-500/50',
+      title: isEs
+        ? 'Banco Central (Rey) — motor principal de volatilidad y L.E.'
+        : 'Central Bank (King) — primary L.E. volatility driver',
+    };
+  }
+  if (tier === 'hard') {
+    return {
+      label: isEs ? 'DURO' : 'HARD',
+      className: 'bg-sky-950/50 text-sky-300 border-sky-500/50',
+      title: isEs
+        ? 'Dato Duro (Tier-1) — motor principal para rupturas L.E.'
+        : 'Hard Data (Tier-1) — primary mover for L.E. breaks',
+    };
+  }
+  return {
+    label: isEs ? 'BLANDO' : 'SOFT',
+    className: 'bg-slate-800/70 text-slate-300 border-slate-600/60',
+    title: isEs
+      ? 'Dato Blando (Secundario) — requiere ruptura L.E. extrema para mover precio'
+      : 'Soft Data (Secondary) — needs an extreme L.E. break to drive follow-through',
+  };
+}
 
 export function LeNewsPlannerPanel({
   language,
@@ -64,6 +94,9 @@ export function LeNewsPlannerPanel({
       }),
     [eventTitle, lowInput, highInput, consensusInput, actualInput]
   );
+
+  const eventTier = useMemo<CefDataTier>(() => classifyCefDataTier(eventTitle), [eventTitle]);
+  const tierBadge = getLeTierBadge(eventTier, isEs);
 
   const bullishPairs = useMemo(
     () => recommendLeCounterparties(eventCcy, 'bullish'),
@@ -109,6 +142,7 @@ export function LeNewsPlannerPanel({
       eventCcy,
       eventTitle: title,
       bias,
+      tier: eventTier,
       note: `[Curr] ${title} — ${rangeTxt}${actTxt}${fcstTxt}${multTxt}`,
     });
   };
@@ -192,6 +226,14 @@ export function LeNewsPlannerPanel({
           <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-[2px] bg-[#3B82F6]/15 border border-[#3B82F6]/40 text-[#3B82F6]">
             {isEs ? 'PLANIFICADOR L.E. (CLASES 25–27)' : 'L.E. NEWS PLANNER (CLASSES 25–27)'}
           </span>
+          {eventTitle.trim().length > 0 && (
+            <span
+              title={tierBadge.title}
+              className={`px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded-[2px] border ${tierBadge.className}`}
+            >
+              {tierBadge.label}
+            </span>
+          )}
           {selectedEvent?.time && (
             <span className="text-[11px] text-[var(--ink-muted)]">
               {selectedEvent.dayLabel ? `${selectedEvent.dayLabel.split(',')[0]} · ` : ''}
