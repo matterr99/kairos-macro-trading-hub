@@ -136,13 +136,13 @@ export function IntermarketPanel({ language = 'en', onReturnToHub }: Intermarket
       <ToolHeader
         onReturnToHub={onReturnToHub}
         language={language}
-        eyebrow={isEs ? 'INTERMERCADO Y RENDIMIENTOS' : 'INTERMARKET & YIELDS'}
+        eyebrow={isEs ? 'PILAR 4 · INTERMERCADO Y BONOS' : 'PILLAR 4 · INTERMARKET & YIELDS'}
         tags={[
           'FRED LIVE',
           snapshot ? (isEs ? 'CONECTADO' : 'LIVE') : isLoading ? 'SYNCING...' : 'STANDBY',
           ...(updatedStamp ? [`${isEs ? 'ACT:' : 'UPDATED:'} ${updatedStamp}`] : []),
         ]}
-        title={isEs ? 'Intermercado y Rendimientos' : 'Intermarket & Bond Yields'}
+        title={isEs ? 'P4 · Intermercado y Rendimientos' : 'P4 · Intermarket & Bond Yields'}
         subtitle={
           isEs
             ? 'Bonos del Tesoro de EE.UU., curva 2s10s, VIX, petróleo WTI e índice amplio del dólar desde tu clave de FRED.'

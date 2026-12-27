@@ -263,6 +263,198 @@ function getCategoryBadgeClass(cat: EventCategory): string {
   }
 }
 
+export interface StoredWeekRegimeSummary {
+  hasCalendar: boolean;
+  totalEvents: number;
+  coreEventsCount: number;
+  pendingHardCbCount: number;
+  hasPriorLock: boolean;
+  globalRegime: 'abundance' | 'selective' | 'scarcity';
+  labelEn: string;
+  labelEs: string;
+  priorWeightLabel: string;
+  g8HardCbBlocks: number;
+  g8CbBlocks: number;
+}
+
+function computeWeekRegimeFromEvents(events: ClassifiedEvent[]) {
+  const seenBlocks = new Map<string, { ccy: string; tier: CefDataTier }>();
+  const softCounts: Record<string, number> = {};
+
+  for (const ev of events) {
+    if (ev.dataTier === 'soft') {
+      softCounts[ev.ccy] = (softCounts[ev.ccy] || 0) + 1;
+      continue;
+    }
+    const blockKey = `${ev.daySlot}_${ev.ccy}_${ev.category}`;
+    const existing = seenBlocks.get(blockKey);
+    if (!existing || (existing.tier !== 'cb_king' && ev.dataTier === 'cb_king')) {
+      seenBlocks.set(blockKey, { ccy: ev.ccy, tier: ev.dataTier });
+    }
+  }
+
+  const perCurrency = ALL_REGIME_CURRENCIES.map((ccy) => {
+    let cbBlocks = 0;
+    let hardBlocks = 0;
+    seenBlocks.forEach((b) => {
+      if (b.ccy !== ccy) return;
+      if (b.tier === 'cb_king') cbBlocks++;
+      else if (b.tier === 'hard') hardBlocks++;
+    });
+    const hardOrCbBlocks = cbBlocks + hardBlocks;
+    const softCount = softCounts[ccy] || 0;
+    const regime: 'abundance' | 'scarcity' = hardOrCbBlocks >= 1 ? 'abundance' : 'scarcity';
+    return { ccy, cbBlocks, hardBlocks, hardOrCbBlocks, softCount, regime };
+  });
+
+  const g8Rows = perCurrency.filter((r) =>
+    (G8_REGIME_CURRENCIES as readonly string[]).includes(r.ccy)
+  );
+  const g8HardCbBlocks = g8Rows.reduce((acc, r) => acc + r.hardOrCbBlocks, 0);
+  const g8CbBlocks = g8Rows.reduce((acc, r) => acc + r.cbBlocks, 0);
+  const abundantG8 = g8Rows.filter((r) => r.regime === 'abundance');
+  const scarcityG8 = g8Rows.filter((r) => r.regime === 'scarcity');
+  const usdRow = perCurrency.find((r) => r.ccy === 'USD');
+  const usdHardCbBlocks = usdRow?.hardOrCbBlocks ?? 0;
+
+  let globalRegime: 'abundance' | 'selective' | 'scarcity' = 'selective';
+  if (
+    g8HardCbBlocks >= 5 ||
+    abundantG8.length >= 4 ||
+    g8CbBlocks >= 2 ||
+    (usdHardCbBlocks >= 2 && g8HardCbBlocks >= 4)
+  ) {
+    globalRegime = 'abundance';
+  } else if (g8HardCbBlocks <= 2 && abundantG8.length <= 2 && g8CbBlocks === 0) {
+    globalRegime = 'scarcity';
+  }
+
+  const labelEn =
+    globalRegime === 'abundance'
+      ? 'ABUNDANCE WEEK'
+      : globalRegime === 'scarcity'
+      ? 'SCARCITY WEEK'
+      : 'SELECTIVE / MIXED WEEK';
+  const labelEs =
+    globalRegime === 'abundance'
+      ? 'SEMANA DE ABUNDANCIA'
+      : globalRegime === 'scarcity'
+      ? 'SEMANA DE ESCASEZ'
+      : 'SEMANA SELECTIVA / MIXTA';
+
+  const ruleEn =
+    globalRegime === 'abundance'
+      ? 'Heavy Hard Data / Central Bank schedule (Class 55). Prior-week bias takes a back seat (×0.35) — fresh CPI, Jobs & CB prints can erase or flip last week’s bias immediately. Park active currencies ahead of Tier-1 prints.'
+      : globalRegime === 'scarcity'
+      ? 'Few or no Hard Data / CB catalysts this week (Class 55). Lean on Prior-Week Bias (×0.75) + confirming directional data, and ignore isolated soft counter-data.'
+      : 'Split regime (Class 55): apply Abundance rules (park ahead of print; fresh data dominates) on currencies tagged ABUNDANCE, and Scarcity rules (Prior Bias ×0.75) on currencies tagged SCARCITY.';
+
+  const ruleEs =
+    globalRegime === 'abundance'
+      ? 'Semana cargada de Datos Duros / Bancos Centrales (Clase 55). El sesgo previo pasa a segundo plano (×0.35): nuevos datos de IPC, Empleo o BC pueden borrar o girar el sesgo al instante. Aparca divisas activas antes del dato.'
+      : globalRegime === 'scarcity'
+      ? 'Pocos o ningún catalizador Duro / BC esta semana (Clase 55). Apóyate en el Sesgo Previo (×0.75) + datos que confirmen dirección, e ignora datos blandos aislados en contra.'
+      : 'Régimen mixto (Clase 55): aplica reglas de Abundancia (aparcar antes del dato; manda el dato nuevo) en divisas ABUNDANTES, y reglas de Escasez (Sesgo Previo ×0.75) en divisas en ESCASEZ.';
+
+  const priorWeightLabel =
+    globalRegime === 'scarcity'
+      ? '×0.75'
+      : globalRegime === 'abundance'
+      ? '×0.35'
+      : '×0.35 / ×0.75';
+
+  return {
+    globalRegime,
+    labelEn,
+    labelEs,
+    ruleEn,
+    ruleEs,
+    priorWeightLabel,
+    g8HardCbBlocks,
+    g8CbBlocks,
+    abundantG8Count: abundantG8.length,
+    scarcityG8Count: scarcityG8.length,
+    perCurrency,
+  };
+}
+
+export function readStoredWeekRegimeSummary(isEs: boolean = false): StoredWeekRegimeSummary {
+  const parsedEvents: ClassifiedEvent[] = [];
+  let hasPriorLock = false;
+
+  try {
+    const calRaw = typeof window !== 'undefined' ? localStorage.getItem('kairos_macro_engine_state_v16') : null;
+    if (calRaw) {
+      const cal = JSON.parse(calRaw);
+      const daysData = (cal && cal.daysData) || {};
+      for (const [dayKey, arr] of Object.entries(daysData)) {
+        if (!Array.isArray(arr)) continue;
+        const dayMeta = resolveDaySlot(dayKey);
+        const dayTitle = isEs ? dayMeta.shortEs : dayMeta.shortEn;
+
+        for (const item of arr as RawCalendarEvent[]) {
+          const title = String(item.event || '').trim();
+          const ccy = String(item.ccy || '').toUpperCase().trim();
+          if (!title || !ccy) continue;
+          const { category, isTier1 } = classifyEventCategory(title, item.coreRuleId);
+          const dataTier = classifyCefDataTier(title, item.coreRuleId || undefined);
+          const isCoreFlag = Boolean(item.isCore) || isTier1;
+
+          parsedEvents.push({
+            dayKey,
+            daySlot: dayMeta.slot,
+            dayTitle: dayMeta.rest && dayMeta.rest !== dayKey ? `${dayTitle} · ${dayMeta.rest}` : dayTitle,
+            time: String(item.time || '—'),
+            ccy,
+            event: title,
+            actual: String(item.actual ?? '').trim(),
+            forecast: String(item.forecast ?? '').trim(),
+            previous: String(item.previous ?? '').trim(),
+            category,
+            dataTier,
+            isTier1: isCoreFlag,
+            evalStatus: evaluateSurprise(title, item.actual, item.forecast),
+          });
+        }
+      }
+
+      const matrixPrev = cal?.matrixPrev;
+      if (matrixPrev && typeof matrixPrev === 'object') {
+        hasPriorLock = (G8_REGIME_CURRENCIES as readonly string[]).some(
+          (c) => typeof matrixPrev[c] === 'number' && matrixPrev[c] !== 0
+        );
+      }
+      if (!hasPriorLock && cal?.matrixPrevBreakdown && typeof cal.matrixPrevBreakdown === 'object') {
+        hasPriorLock = Object.values(cal.matrixPrevBreakdown).some(
+          (v) => Array.isArray(v) && v.length > 0
+        );
+      }
+    }
+  } catch {
+    // ignore malformed storage
+  }
+
+  const regime = computeWeekRegimeFromEvents(parsedEvents);
+  const coreEventsCount = parsedEvents.filter((e) => e.isTier1).length;
+  const pendingHardCbCount = parsedEvents.filter(
+    (e) => (e.dataTier === 'hard' || e.dataTier === 'cb_king') && e.evalStatus === 'pending'
+  ).length;
+
+  return {
+    hasCalendar: parsedEvents.length > 0,
+    totalEvents: parsedEvents.length,
+    coreEventsCount,
+    pendingHardCbCount,
+    hasPriorLock,
+    globalRegime: regime.globalRegime,
+    labelEn: regime.labelEn,
+    labelEs: regime.labelEs,
+    priorWeightLabel: regime.priorWeightLabel,
+    g8HardCbBlocks: regime.g8HardCbBlocks,
+    g8CbBlocks: regime.g8CbBlocks,
+  };
+}
+
 export function WeeklyEventScheme({
   language = 'en',
   onReturnToHub,
@@ -333,106 +525,7 @@ export function WeeklyEventScheme({
   }, [events, filterMode, currencyFilter]);
 
   // Finanstrading Class 55: Scarcity vs. Abundance Week Regime (Global + Per-Currency)
-  const weekRegime = useMemo(() => {
-    const seenBlocks = new Map<string, { ccy: string; tier: CefDataTier }>();
-    const softCounts: Record<string, number> = {};
-
-    for (const ev of events) {
-      if (ev.dataTier === 'soft') {
-        softCounts[ev.ccy] = (softCounts[ev.ccy] || 0) + 1;
-        continue;
-      }
-      const blockKey = `${ev.daySlot}_${ev.ccy}_${ev.category}`;
-      const existing = seenBlocks.get(blockKey);
-      if (!existing || (existing.tier !== 'cb_king' && ev.dataTier === 'cb_king')) {
-        seenBlocks.set(blockKey, { ccy: ev.ccy, tier: ev.dataTier });
-      }
-    }
-
-    const perCurrency = ALL_REGIME_CURRENCIES.map((ccy) => {
-      let cbBlocks = 0;
-      let hardBlocks = 0;
-      seenBlocks.forEach((b) => {
-        if (b.ccy !== ccy) return;
-        if (b.tier === 'cb_king') cbBlocks++;
-        else if (b.tier === 'hard') hardBlocks++;
-      });
-      const hardOrCbBlocks = cbBlocks + hardBlocks;
-      const softCount = softCounts[ccy] || 0;
-      const regime: 'abundance' | 'scarcity' = hardOrCbBlocks >= 1 ? 'abundance' : 'scarcity';
-      return { ccy, cbBlocks, hardBlocks, hardOrCbBlocks, softCount, regime };
-    });
-
-    const g8Rows = perCurrency.filter((r) =>
-      (G8_REGIME_CURRENCIES as readonly string[]).includes(r.ccy)
-    );
-    const g8HardCbBlocks = g8Rows.reduce((acc, r) => acc + r.hardOrCbBlocks, 0);
-    const g8CbBlocks = g8Rows.reduce((acc, r) => acc + r.cbBlocks, 0);
-    const abundantG8 = g8Rows.filter((r) => r.regime === 'abundance');
-    const scarcityG8 = g8Rows.filter((r) => r.regime === 'scarcity');
-    const usdRow = perCurrency.find((r) => r.ccy === 'USD');
-    const usdHardCbBlocks = usdRow?.hardOrCbBlocks ?? 0;
-
-    let globalRegime: 'abundance' | 'selective' | 'scarcity' = 'selective';
-    if (
-      g8HardCbBlocks >= 5 ||
-      abundantG8.length >= 4 ||
-      g8CbBlocks >= 2 ||
-      (usdHardCbBlocks >= 2 && g8HardCbBlocks >= 4)
-    ) {
-      globalRegime = 'abundance';
-    } else if (g8HardCbBlocks <= 2 && abundantG8.length <= 2 && g8CbBlocks === 0) {
-      globalRegime = 'scarcity';
-    }
-
-    const labelEn =
-      globalRegime === 'abundance'
-        ? 'ABUNDANCE WEEK'
-        : globalRegime === 'scarcity'
-        ? 'SCARCITY WEEK'
-        : 'SELECTIVE / MIXED WEEK';
-    const labelEs =
-      globalRegime === 'abundance'
-        ? 'SEMANA DE ABUNDANCIA'
-        : globalRegime === 'scarcity'
-        ? 'SEMANA DE ESCASEZ'
-        : 'SEMANA SELECTIVA / MIXTA';
-
-    const ruleEn =
-      globalRegime === 'abundance'
-        ? 'Heavy Hard Data / Central Bank schedule (Class 55). Prior-week bias takes a back seat (×0.35) — fresh CPI, Jobs & CB prints can erase or flip last week’s bias immediately. Park active currencies ahead of Tier-1 prints.'
-        : globalRegime === 'scarcity'
-        ? 'Few or no Hard Data / CB catalysts this week (Class 55). Lean on Prior-Week Bias (×0.75) + confirming directional data, and ignore isolated soft counter-data.'
-        : 'Split regime (Class 55): apply Abundance rules (park ahead of print; fresh data dominates) on currencies tagged ABUNDANCE, and Scarcity rules (Prior Bias ×0.75) on currencies tagged SCARCITY.';
-
-    const ruleEs =
-      globalRegime === 'abundance'
-        ? 'Semana cargada de Datos Duros / Bancos Centrales (Clase 55). El sesgo previo pasa a segundo plano (×0.35): nuevos datos de IPC, Empleo o BC pueden borrar o girar el sesgo al instante. Aparca divisas activas antes del dato.'
-        : globalRegime === 'scarcity'
-        ? 'Pocos o ningún catalizador Duro / BC esta semana (Clase 55). Apóyate en el Sesgo Previo (×0.75) + datos que confirmen dirección, e ignora datos blandos aislados en contra.'
-        : 'Régimen mixto (Clase 55): aplica reglas de Abundancia (aparcar antes del dato; manda el dato nuevo) en divisas ABUNDANTES, y reglas de Escasez (Sesgo Previo ×0.75) en divisas en ESCASEZ.';
-
-    const priorWeightLabel =
-      globalRegime === 'scarcity'
-        ? '×0.75'
-        : globalRegime === 'abundance'
-        ? '×0.35'
-        : '×0.35 / ×0.75';
-
-    return {
-      globalRegime,
-      labelEn,
-      labelEs,
-      ruleEn,
-      ruleEs,
-      priorWeightLabel,
-      g8HardCbBlocks,
-      g8CbBlocks,
-      abundantG8Count: abundantG8.length,
-      scarcityG8Count: scarcityG8.length,
-      perCurrency,
-    };
-  }, [events]);
+  const weekRegime = useMemo(() => computeWeekRegimeFromEvents(events), [events]);
 
   const weekdayBuckets = useMemo(() => {
     const baseLabels = isEs

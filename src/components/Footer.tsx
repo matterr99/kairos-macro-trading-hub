@@ -71,7 +71,7 @@ export function Footer({ onSelectTab, language = 'en', theme = 'dark' }: FooterP
                   onClick={() => { onSelectTab('tools', 'calendar-filter'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   className={linkClass}
                 >
-                  {language === 'es' ? 'Calendario Económico' : 'Economic Calendar'}
+                  {language === 'es' ? 'P1 · Calendario Económico' : 'P1 · Economic Calendar'}
                 </button>
               </li>
               <li>
@@ -79,7 +79,15 @@ export function Footer({ onSelectTab, language = 'en', theme = 'dark' }: FooterP
                   onClick={() => { onSelectTab('tools', 'currency-strength'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   className={linkClass}
                 >
-                  {language === 'es' ? 'Fuerza de Divisas' : 'Currency Strength'}
+                  {language === 'es' ? 'P3 · Valoración Macro' : 'P3 · Macro Valuation'}
+                </button>
+              </li>
+              <li>
+                <button
+                  onClick={() => { onSelectTab('tools', 'pair-checklist'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                  className={linkClass}
+                >
+                  {language === 'es' ? 'Checklist de Pares' : 'Pair Checklist'}
                 </button>
               </li>
               <li>
@@ -87,7 +95,7 @@ export function Footer({ onSelectTab, language = 'en', theme = 'dark' }: FooterP
                   onClick={() => { onSelectTab('tools', 'quant-desk'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   className={linkClass}
                 >
-                  {language === 'es' ? 'Mesa Cuantitativa (Quant Desk)' : 'Quant Desk'}
+                  Quant Desk
                 </button>
               </li>
             </ul>
@@ -116,7 +124,7 @@ export function Footer({ onSelectTab, language = 'en', theme = 'dark' }: FooterP
                   onClick={() => { onSelectTab('tools', 'central-banks'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   className={linkClass}
                 >
-                  {language === 'es' ? 'Terminal Bancos Centrales' : 'Central Bank Terminal'}
+                  {language === 'es' ? 'P5 · Bancos Centrales' : 'P5 · Central Banks'}
                 </button>
               </li>
             </ul>

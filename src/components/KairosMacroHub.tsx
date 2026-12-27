@@ -1837,9 +1837,9 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
       <ToolHeader
         onReturnToHub={onReturnToHub}
         language={language}
-        eyebrow={isEs ? 'FILTRO DE CALENDARIO' : 'CALENDAR FILTER'}
+        eyebrow={isEs ? 'PILAR 1 · CALENDARIO MACRO' : 'PILLAR 1 · MACRO CALENDAR'}
         tags={isEs ? ['11 ECONOMÍAS', 'MACRO TIER-1'] : ['11 ECONOMIES', 'TIER-1 MACRO']}
-        title={isEs ? 'Filtro de Calendario' : 'Calendar Filter'}
+        title={isEs ? 'P1 · Calendario Económico' : 'P1 · Economic Calendar'}
         subtitle={
           isEs
             ? 'Filtra el calendario económico de las 11 economías clave: deja solo eventos Tier-1, puntúa cada bloque y detecta divergencias.'
@@ -2429,7 +2429,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-[var(--line)] pb-3 gap-2">
             <div>
               <span className="text-[var(--accent)] font-bold text-xs uppercase tracking-wider block font-mono">
-                {isEs ? 'Matriz de Fuerza' : 'Currency Strength Matrix'}
+                {isEs ? 'Matriz Semanal de Eventos (P1)' : 'Weekly Event Score Matrix (P1)'}
               </span>
               <p className="text-[10px] text-[var(--ink-muted)] font-sans mt-0.5">
                 {isEs 

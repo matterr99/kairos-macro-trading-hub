@@ -24,11 +24,11 @@ export function ToolHeader({
   const isEs = language === 'es';
 
   return (
-    <section className="w-full bg-[var(--bg)] border-b border-[var(--line)] py-7 sm:py-8 print:hidden transition-colors">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-        <div className="space-y-2.5 max-w-2xl">
+    <section className="w-full bg-[var(--bg)] border-b border-[var(--line)] py-4 sm:py-5 print:hidden transition-colors">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div className="space-y-1.5 max-w-2xl">
           {/* Top Breadcrumb + Eyebrow + Institutional Metadata Tags */}
-          <div className="flex flex-wrap items-center gap-2.5 font-mono text-[10px] uppercase tracking-[0.1em]">
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.1em]">
             {onReturnToHub && (
               <>
                 <button
@@ -37,7 +37,7 @@ export function ToolHeader({
                   className="inline-flex items-center gap-1.5 text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors cursor-pointer"
                 >
                   <ArrowLeft size={12} />
-                  <span>{isEs ? 'Volver al Hub' : 'Tools Hub'}</span>
+                  <span>{isEs ? 'Panel General' : 'Desk Hub'}</span>
                 </button>
                 <span className="text-[var(--line-strong)]" aria-hidden="true">/</span>
               </>
@@ -57,12 +57,12 @@ export function ToolHeader({
             ))}
           </div>
 
-          <h1 className="font-sans font-semibold text-2xl sm:text-3xl tracking-[-0.025em] leading-[1.12] text-[var(--ink)]">
+          <h1 className="font-sans font-semibold text-xl sm:text-2xl tracking-[-0.025em] leading-[1.15] text-[var(--ink)]">
             {title}
           </h1>
 
           {subtitle && (
-            <p className="font-sans text-sm text-[var(--ink-muted)] leading-relaxed">
+            <p className="font-sans text-xs sm:text-[13px] text-[var(--ink-muted)] leading-relaxed">
               {subtitle}
             </p>
           )}

@@ -211,7 +211,7 @@ export function CentralBankTerminal({
       <ToolHeader
         onReturnToHub={onReturnToHub}
         language={language}
-        eyebrow={isEs ? 'TASAS G10' : 'G10 RATES'}
+        eyebrow={isEs ? 'PILAR 5 · POLÍTICA MONETARIA' : 'PILLAR 5 · MONETARY POLICY'}
         tags={[
           'G10 CENTRAL BANKS',
           isLiveConnected
@@ -226,7 +226,7 @@ export function CentralBankTerminal({
             ? 'DATOS BASE'
             : 'FALLBACK DATA',
         ]}
-        title={isEs ? 'Terminal de Bancos Centrales G10' : 'G10 Central Bank Terminal'}
+        title={isEs ? 'P5 · Terminal de Bancos Centrales' : 'P5 · Central Bank Terminal'}
         subtitle={
           isEs
             ? 'Tasas oficiales (24M BIS/FRED), spreads 1v1, matriz de carry FX y próximas decisiones.'

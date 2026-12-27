@@ -377,7 +377,7 @@ export function Header({
                 : 'bg-[#FFFFFF] text-[#0B0E11] hover:bg-[#E5E7EB]'
             }`}
           >
-            <span>{language === 'es' ? 'Abrir Herramientas' : 'Launch Tools'}</span>
+            <span>{language === 'es' ? 'Abrir Mesa' : 'Open Desk'}</span>
             <ArrowRight size={13} />
           </button>
 
@@ -441,7 +441,7 @@ export function Header({
                   : 'bg-[#FFFFFF] text-[#0B0E11] hover:bg-[#E5E7EB]'
               }`}
             >
-              <span>{language === 'es' ? 'Abrir Herramientas' : 'Launch Tools'}</span>
+              <span>{language === 'es' ? 'Abrir Mesa' : 'Open Desk'}</span>
               <ArrowRight size={13} />
             </button>
           </div>

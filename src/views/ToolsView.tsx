@@ -3766,25 +3766,8 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
   return (
     <div className="w-full bg-[var(--bg)] text-[var(--ink)] font-sans antialiased min-h-screen transition-colors">
-      
-      {/* PAGE HEADER */}
-      <section className="w-full border-b border-[var(--line)] py-8 sm:py-10 print:hidden">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-2xl space-y-2">
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-              // {t.tools.badge}
-            </span>
-            <h1 className="font-sans font-semibold text-2xl sm:text-3xl lg:text-4xl tracking-[-0.025em] leading-[1.1]">
-              {t.tools.title}
-            </h1>
-            <p className="text-[var(--ink-muted)] text-sm leading-relaxed">
-              {t.tools.subtitle}
-            </p>
-          </div>
-        </div>
-      </section>
 
-      {/* ARCHITECTURAL STICKY TABS BAR (MATCHES HEADER) */}
+      {/* ARCHITECTURAL STICKY TABS BAR (ORDERED BY WORKFLOW: HUB -> WEEKLY SETUP -> DAILY SCAN -> EXECUTION) */}
       <div className="w-full bg-[var(--bg)] border-b border-[var(--line)] sticky top-12 z-30 print:hidden transition-colors">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="relative flex items-center">
@@ -3802,44 +3785,57 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
             <div
               ref={tabsScrollRef}
               onScroll={updateTabsScrollState}
+              role="tablist"
+              aria-label={language === 'es' ? 'Herramientas de trading' : 'Trading desk tools'}
               className="min-w-0 w-fit max-w-full h-11 flex items-stretch overflow-x-auto no-scrollbar touch-scroll divide-x divide-[var(--line)] border-x border-[var(--line)] scroll-smooth"
             >
-            {[
-              { id: 'all', label: t.tools.subTabs.all },
-              { id: 'calendar-filter', label: t.tools.subTabs.calendarFilter },
-              { id: 'weekly-scheme', label: t.tools.subTabs.weeklyScheme },
-              { id: 'currency-strength', label: t.tools.subTabs.currencyStrength },
-              { id: 'consensus', label: t.tools.subTabs.consensus },
-              { id: 'central-banks', label: t.tools.subTabs.centralBanks },
-              { id: 'intermarket', label: t.tools.subTabs.intermarket },
-              { id: 'pair-checklist', label: t.tools.subTabs.pairChecklist },
-              { id: 'quant-desk', label: t.tools.subTabs.quantDesk },
-            ].map((tab) => (
-              (tab as any).isExternal ? (
-                <a
-                  key={tab.id}
-                  href={(tab as any).href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-5 h-full flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] border-b-2 border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)]/50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  {tab.label}
-                  <span aria-hidden className="text-xs">↗</span>
-                </a>
-              ) : (
+            {([
+              { id: 'all', label: t.tools.subTabs.all, phase: 'hub' },
+              { id: 'calendar-filter', label: t.tools.subTabs.calendarFilter, phase: 'setup', groupStart: true },
+              { id: 'weekly-scheme', label: t.tools.subTabs.weeklyScheme, phase: 'setup' },
+              { id: 'currency-strength', label: t.tools.subTabs.currencyStrength, phase: 'setup' },
+              { id: 'central-banks', label: t.tools.subTabs.centralBanks, phase: 'setup' },
+              { id: 'intermarket', label: t.tools.subTabs.intermarket, phase: 'scan', groupStart: true },
+              { id: 'pair-checklist', label: t.tools.subTabs.pairChecklist, phase: 'scan' },
+              { id: 'consensus', label: t.tools.subTabs.consensus, phase: 'exec', groupStart: true },
+              { id: 'quant-desk', label: t.tools.subTabs.quantDesk, phase: 'exec' },
+            ] as Array<{ id: ToolSubTab; label: string; phase: 'hub' | 'setup' | 'scan' | 'exec'; groupStart?: boolean }>).map((tab) => {
+              const isActive = activeTab === tab.id;
+              const phaseDotClass =
+                tab.phase === 'setup'
+                  ? 'bg-sky-400'
+                  : tab.phase === 'scan'
+                  ? 'bg-amber-400'
+                  : tab.phase === 'exec'
+                  ? 'bg-emerald-400'
+                  : 'bg-[var(--ink-muted)]';
+              return (
                 <button
                   key={tab.id}
-                  onClick={() => handleTabSwitch(tab.id as ToolSubTab)}
-                  className={`px-5 h-full flex items-center text-[11px] font-semibold uppercase tracking-[0.08em] border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    activeTab === tab.id
-                      ? 'border-[var(--ink)] text-[var(--ink)] bg-[var(--surface)]'
-                      : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)]/50'
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => handleTabSwitch(tab.id)}
+                  className={`px-3.5 xl:px-4 h-full flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    tab.groupStart ? 'border-l-2 border-l-[var(--line-strong)]' : ''
+                  } ${
+                    isActive
+                      ? 'border-b-[var(--ink)] text-[var(--ink)] bg-[var(--surface)]'
+                      : 'border-b-transparent text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)]/50'
                   }`}
                 >
-                  {tab.label}
+                  {tab.phase !== 'hub' && (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 transition-opacity ${phaseDotClass} ${
+                        isActive ? 'opacity-100' : 'opacity-45'
+                      }`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{tab.label}</span>
                 </button>
-              )
-            ))}
+              );
+            })}
             </div>
             {canScrollTabsRight && (
               <button
@@ -3858,7 +3854,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
 
       {/* SUB-VIEW: SUITE HUB OVERVIEW */}
       {activeTab === 'all' && (
-        <section className="w-full py-10 sm:py-12">
+        <section className="w-full py-6 sm:py-8">
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
             <ToolGrid language={language} onOpen={handleTabSwitch} />
           </div>
@@ -3926,7 +3922,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           <ToolHeader
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
-            eyebrow={language === 'es' ? 'VALUACIÓN' : 'VALUATION'}
+            eyebrow={language === 'es' ? 'PILAR 3 · VALORACIÓN FUNDAMENTAL' : 'PILLAR 3 · FUNDAMENTAL VALUATION'}
             tags={[
               'G10 SCOREBOARD',
               '28 FX CROSSES',
@@ -3936,7 +3932,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 ? [`${language === 'es' ? 'ÚLT. DATO:' : 'LATEST DATA:'} ${latestValuationRelease.date} · ${latestValuationRelease.time}`]
                 : []),
             ]}
-            title={language === 'es' ? 'Fuerza de Divisas' : 'Currency Strength'}
+            title={language === 'es' ? 'P3 · Valoración Macro' : 'P3 · Macro Valuation'}
             subtitle={
               language === 'es'
                 ? 'Puntuación fundamental de las 8 divisas G10 y sus 28 pares, con actualización semanal o carga de base histórica.'
@@ -4559,7 +4555,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           <ToolHeader
             onReturnToHub={() => handleTabSwitch('all')}
             language={language}
-            eyebrow={language === 'es' ? 'NOTICIAS L.E. · CME' : 'L.E. NEWS TRADING · CME'}
+            eyebrow={language === 'es' ? 'PILAR 1 · RUPTURAS L.E. (CME)' : 'PILLAR 1 · CME L.E. BREAKS'}
             tags={[
               'L.E. RANGES',
               consensusSource === 'cme'
@@ -4669,7 +4665,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
           />
           <ToolGuide
             language={language}
-            title={language === 'es' ? 'Filtro de Consenso' : 'Consensus Filter'}
+            title={language === 'es' ? 'Planificador L.E. y Consenso' : 'L.E. Planner & Consensus'}
             whatItDoes={
               language === 'es'
                 ? 'Combina tu calendario semanal con las actualizaciones de Valoración: al actualizar un dato real durante la semana, el BEAT/MISS se actualiza aquí automáticamente.'

@@ -1228,12 +1228,12 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         <ToolHeader
           onReturnToHub={onReturnToHub}
           language={language}
-          eyebrow="QUANT DESK"
+          eyebrow={isEs ? 'VALIDACIÓN FINAL · 5 PILARES' : 'FINAL EXECUTION GATE · 5 PILLARS'}
           tags={[
             isEs ? 'MODELO 5 PILARES' : '5-PILLAR MODEL',
             isEs ? 'SENTIMIENTO G10' : 'G10 SENTIMENT',
           ]}
-          title={isEs ? 'Definidor de Sentimiento' : 'Currency Sentiment Definer'}
+          title="Quant Desk"
           subtitle={
             isEs
               ? 'Evalúa noticias Tier-1, posicionamiento retail (SSI), valoración macro, sentimiento de riesgo y bancos centrales para decidir si el par es operable.'
