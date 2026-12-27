@@ -24,6 +24,7 @@ import {
 import {
   evaluateSessionForTrade,
   getActiveTradingSession,
+  getFridayRiskContext,
   TradingSessionStatus,
 } from '../utils/tradingSession';
 
@@ -582,6 +583,18 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         : '⚠️ CHF Rule (Class 37): Draw zones in 4H ONLY (NEVER 1H). SNB is highly interventionist.'
     );
   }
+  if (
+    (baseCurrency === 'AUD' && quoteCurrency === 'NZD') ||
+    (baseCurrency === 'NZD' && quoteCurrency === 'AUD') ||
+    (baseCurrency === 'EUR' && quoteCurrency === 'GBP') ||
+    (baseCurrency === 'GBP' && quoteCurrency === 'EUR')
+  ) {
+    pairAlerts.push(
+      isEs
+        ? '⚠️ Par Bandera Correlacionado (~90%, Clases 06/39): Ambas economías se mueven juntas en riesgo global — operar SOLO con divergencia doméstica clara de BC o IPC/Empleo.'
+        : '⚠️ Correlated Flag Pair (~90%, Classes 06/39): Both economies move together on global risk — trade ONLY on clear domestic CB or CPI/Jobs divergence.'
+    );
+  }
   if (sellingCcy === 'CHF') {
     pairAlerts.push(
       isEs
@@ -641,7 +654,18 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         : 'ℹ️ Extramacro / Geopolitics blank: Verify a live squawk (e.g., Financial Juice) for oil, geopolitical, or tariff shocks before entering.'
     );
   }
-  if (new Date().getDay() === 5) {
+  const fridayRisk = getFridayRiskContext();
+  if (fridayRisk.isLastFridayOfMonth) {
+    pairAlerts.push(
+      fridayRisk.isQuarterEndRebalance
+        ? isEs
+          ? '⚠️ Último Viernes de Trimestre / Reequilibrio de Carteras (Clases 46, 51): Flujos institucionales de fin de trimestre distorsionan fundamentales — NO abrir operaciones nuevas.'
+          : '⚠️ Quarter-End Last Friday / Portfolio Rebalancing (Classes 46, 51): Institutional quarter-end fixing flows distort fundamentals — do NOT open new trades.'
+        : isEs
+        ? '⚠️ Último Viernes de Mes / Reequilibrio de Carteras (Clases 46, 51): Flujos de cierre mensual distorsionan fundamentales — evitar entradas nuevas.'
+        : '⚠️ Last Friday of Month / Portfolio Rebalancing (Classes 46, 51): Month-end institutional rebalancing distorts fundamentals — avoid new entries.'
+    );
+  } else if (fridayRisk.isFriday) {
     pairAlerts.push(
       isEs
         ? '⚠️ Regla de Viernes (Clases 46, 53): Evitar operaciones nuevas los viernes (cierre semanal / flujos de fin de mes).'

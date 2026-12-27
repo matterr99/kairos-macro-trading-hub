@@ -1,6 +1,6 @@
 import { ConsensusEvent, Language } from '../types';
 import { formatCanonicalFxPair, parseMacroNumber, parseTimeToMinutes } from './macroParsing';
-import { evaluateCefSingleEvent } from './cefEventEngine';
+import { evaluateCefSingleEvent, classifyCefDataTier, CefDataTier } from './cefEventEngine';
 import { readStoredValuationTotals } from './valuationScoring';
 import { G10_CENTRAL_BANK_CONFIGS } from './centralBankUtils';
 
@@ -300,6 +300,8 @@ export interface LeRangeAnalysis {
     | 'extreme_bearish_le';
   rangeMultiple: number | null;
   positionPct: number | null;
+  dataTier: CefDataTier;
+  touchedEdgeOnly: boolean;
 }
 
 export interface LeCounterpartySuggestion {
@@ -381,6 +383,8 @@ export function analyzeLeEvent(params: {
   actual?: string;
 }): LeRangeAnalysis {
   const isInverse = INVERSE_RE.test(params.indicator || '');
+  const dataTier = classifyCefDataTier(params.indicator || '');
+  const isHardOrCb = dataTier === 'hard' || dataTier === 'cb_king';
   const parsedRange = parseRangeBounds(params.range || '');
 
   const lowRaw = (params.low !== undefined ? params.low : parsedRange.lowRaw).trim();
@@ -419,6 +423,8 @@ export function analyzeLeEvent(params: {
       verdict: 'pending',
       rangeMultiple: null,
       positionPct: null,
+      dataTier,
+      touchedEdgeOnly: false,
     };
   }
 
@@ -430,8 +436,15 @@ export function analyzeLeEvent(params: {
     positionPct = actual > high! ? 125 : actual < low! ? -25 : 50;
   }
 
-  const brokeAbove = actual > high!;
-  const brokeBelow = actual < low!;
+  const strictlyAbove = actual > high!;
+  const strictlyBelow = actual < low!;
+  const canTouchEdge = rangeWidth !== null && rangeWidth > 0;
+  const touchedHigh = canTouchEdge && actual === high! && (consensus === null || high! > consensus);
+  const touchedLow = canTouchEdge && actual === low! && (consensus === null || low! < consensus);
+
+  // Finanstrading Classes 25-26: Hard Data / CB touching the L.E. edge away from consensus is actionable; Soft Data must break strictly outside
+  const brokeAbove = strictlyAbove || (isHardOrCb && touchedHigh);
+  const brokeBelow = strictlyBelow || (isHardOrCb && touchedLow);
 
   if (!brokeAbove && !brokeBelow) {
     return {
@@ -448,10 +461,12 @@ export function analyzeLeEvent(params: {
       verdict: 'inside_range',
       rangeMultiple: 0,
       positionPct,
+      dataTier,
+      touchedEdgeOnly: !isHardOrCb && (touchedHigh || touchedLow),
     };
   }
 
-  const distanceOutside = brokeAbove ? actual - high! : low! - actual;
+  const distanceOutside = brokeAbove ? Math.max(0, actual - high!) : Math.max(0, low! - actual);
   const rangeMultiple =
     rangeWidth !== null && rangeWidth > 0
       ? parseFloat((distanceOutside / rangeWidth).toFixed(2))
@@ -482,6 +497,8 @@ export function analyzeLeEvent(params: {
     verdict,
     rangeMultiple,
     positionPct,
+    dataTier,
+    touchedEdgeOnly: isHardOrCb && !strictlyAbove && !strictlyBelow,
   };
 }
 

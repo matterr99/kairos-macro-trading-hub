@@ -44,8 +44,8 @@ const INTERMARKET_CARDS: CardMeta[] = [
     labelEs: 'Diferencial Curva 10A–2A',
     unit: '%',
     decimals: 2,
-    fxLink: 'Below 0% means an inverted curve; fast steepening often comes right before Fed rate cuts.',
-    fxLinkEs: 'Por debajo de 0% indica curva invertida; un empinamiento rápido suele anticipar recortes de la Fed.',
+    fxLink: 'Below 0% means an inverted curve; 2Y falling + 10Y rising (bull steepening) is a commodity/AUD tailwind (Class 53).',
+    fxLinkEs: 'Por debajo de 0% indica curva invertida; 2A cayendo + 10A subiendo (empinamiento alcista) favorece materias primas y AUD (Clase 53).',
   },
   {
     id: 'VIXCLS',
@@ -62,8 +62,8 @@ const INTERMARKET_CARDS: CardMeta[] = [
     labelEs: 'Petróleo Crudo WTI (Spot)',
     unit: '$',
     decimals: 2,
-    fxLink: 'Main driver for CAD (oil exporter); sharp rallies also push headline inflation up.',
-    fxLinkEs: 'Motor clave para el CAD (exportador de crudo); subidas fuertes también empujan la inflación.',
+    fxLink: 'Supports CAD (oil exporter) and weighs on JPY (energy importer, Class 44); crashing oil aborts CAD buys.',
+    fxLinkEs: 'Apoya al CAD (exportador de crudo) y presiona al JPY (importador energético, Clase 44); petróleo desplomándose aborta compras en CAD.',
   },
   {
     id: 'DTWEXBGS',

@@ -894,11 +894,12 @@
                     return prefix + val;
                 };
 
+                const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
                 tbody.innerHTML += `
                     <tr class="hover:bg-zinc-900/30 transition-colors">
-                        <td class="p-3 pl-4 font-mono font-medium text-zinc-200">${ind.name}</td>
+                        <td class="p-3 pl-4 font-mono font-medium text-zinc-200">${esc(ind.name)}</td>
                         <td class="p-3">
-                            <input type="date" value="${ind.date || ''}" onchange="updateValue('${curr}', ${idx}, 'date', this.value)" class="w-full bg-[#020203] border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-400 outline-none focus:border-cyan-500 font-mono">
+                            <input type="date" value="${esc(ind.date || '')}" onchange="updateValue('${curr}', ${idx}, 'date', this.value)" class="w-full bg-[#020203] border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-400 outline-none focus:border-cyan-500 font-mono">
                         </td>
                         <td class="p-3"><input type="text" value="${formatDisplayVal(ind.previous)}" onchange="updateValue('${curr}', ${idx}, 'previous', this.value)" class="w-full bg-[#020203] border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-300 outline-none focus:border-cyan-500 font-mono"></td>
                         <td class="p-3"><input type="text" value="${formatDisplayVal(ind.forecast)}" onchange="updateValue('${curr}', ${idx}, 'forecast', this.value)" class="w-full bg-[#020203] border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-300 outline-none focus:border-cyan-500 font-mono"></td>

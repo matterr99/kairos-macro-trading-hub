@@ -14,7 +14,7 @@ import {
 import { Language } from '../types';
 import { ToolHeader } from './ToolHeader';
 import { ToolGuide } from './ToolGuide';
-import { evaluateCefSingleEvent, classifyCefDataTier } from '../utils/cefEventEngine';
+import { evaluateCefSingleEvent, classifyCefDataTier, CefDataTier } from '../utils/cefEventEngine';
 import {
   parseMacroNumber,
   parseTimeToMinutes,
@@ -53,11 +53,33 @@ interface ClassifiedEvent {
   forecast: string;
   previous: string;
   category: EventCategory;
+  dataTier: CefDataTier;
   isTier1: boolean;
   evalStatus: 'beat' | 'miss' | 'inline' | 'pending';
 }
 
 const CURRENCY_FILTERS = ['ALL', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF', 'CNH'] as const;
+const G8_REGIME_CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF'] as const;
+const ALL_REGIME_CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF', 'CNH'] as const;
+
+function getTierBadgeStyle(tier: CefDataTier, isEs: boolean): { label: string; className: string } {
+  if (tier === 'cb_king') {
+    return {
+      label: isEs ? 'BC' : 'CB',
+      className: 'bg-purple-950/50 text-purple-300 border-purple-500/50',
+    };
+  }
+  if (tier === 'hard') {
+    return {
+      label: isEs ? 'DURO' : 'HARD',
+      className: 'bg-sky-950/50 text-sky-300 border-sky-500/50',
+    };
+  }
+  return {
+    label: isEs ? 'BLANDO' : 'SOFT',
+    className: 'bg-slate-800/70 text-slate-300 border-slate-600/60',
+  };
+}
 
 function classifyEventCategory(title: string, coreRuleId?: string | null): {
   category: EventCategory;
@@ -247,7 +269,7 @@ export function WeeklyEventScheme({
   onOpenCalendar,
 }: WeeklyEventSchemeProps) {
   const isEs = language === 'es';
-  const [tier1Only, setTier1Only] = useState<boolean>(true);
+  const [filterMode, setFilterMode] = useState<'core' | 'hard_cb' | 'all'>('core');
   const [currencyFilter, setCurrencyFilter] = useState<string>('ALL');
   const [refreshTick, setRefreshTick] = useState<number>(0);
   const [copiedMd, setCopiedMd] = useState<boolean>(false);
@@ -271,6 +293,7 @@ export function WeeklyEventScheme({
             const ccy = String(item.ccy || '').toUpperCase().trim();
             if (!title || !ccy) continue;
             const { category, isTier1 } = classifyEventCategory(title, item.coreRuleId);
+            const dataTier = classifyCefDataTier(title, item.coreRuleId || undefined);
             const isCoreFlag = Boolean(item.isCore) || isTier1;
 
             parsedEvents.push({
@@ -284,6 +307,7 @@ export function WeeklyEventScheme({
               forecast: String(item.forecast ?? '').trim(),
               previous: String(item.previous ?? '').trim(),
               category,
+              dataTier,
               isTier1: isCoreFlag,
               evalStatus: evaluateSurprise(title, item.actual, item.forecast),
             });
@@ -301,11 +325,114 @@ export function WeeklyEventScheme({
 
   const filteredEvents = useMemo(() => {
     return events.filter((ev) => {
-      if (tier1Only && !ev.isTier1) return false;
+      if (filterMode === 'core' && !ev.isTier1) return false;
+      if (filterMode === 'hard_cb' && ev.dataTier === 'soft') return false;
       if (currencyFilter !== 'ALL' && ev.ccy !== currencyFilter) return false;
       return true;
     });
-  }, [events, tier1Only, currencyFilter]);
+  }, [events, filterMode, currencyFilter]);
+
+  // Finanstrading Class 55: Scarcity vs. Abundance Week Regime (Global + Per-Currency)
+  const weekRegime = useMemo(() => {
+    const seenBlocks = new Map<string, { ccy: string; tier: CefDataTier }>();
+    const softCounts: Record<string, number> = {};
+
+    for (const ev of events) {
+      if (ev.dataTier === 'soft') {
+        softCounts[ev.ccy] = (softCounts[ev.ccy] || 0) + 1;
+        continue;
+      }
+      const blockKey = `${ev.daySlot}_${ev.ccy}_${ev.category}`;
+      const existing = seenBlocks.get(blockKey);
+      if (!existing || (existing.tier !== 'cb_king' && ev.dataTier === 'cb_king')) {
+        seenBlocks.set(blockKey, { ccy: ev.ccy, tier: ev.dataTier });
+      }
+    }
+
+    const perCurrency = ALL_REGIME_CURRENCIES.map((ccy) => {
+      let cbBlocks = 0;
+      let hardBlocks = 0;
+      seenBlocks.forEach((b) => {
+        if (b.ccy !== ccy) return;
+        if (b.tier === 'cb_king') cbBlocks++;
+        else if (b.tier === 'hard') hardBlocks++;
+      });
+      const hardOrCbBlocks = cbBlocks + hardBlocks;
+      const softCount = softCounts[ccy] || 0;
+      const regime: 'abundance' | 'scarcity' = hardOrCbBlocks >= 1 ? 'abundance' : 'scarcity';
+      return { ccy, cbBlocks, hardBlocks, hardOrCbBlocks, softCount, regime };
+    });
+
+    const g8Rows = perCurrency.filter((r) =>
+      (G8_REGIME_CURRENCIES as readonly string[]).includes(r.ccy)
+    );
+    const g8HardCbBlocks = g8Rows.reduce((acc, r) => acc + r.hardOrCbBlocks, 0);
+    const g8CbBlocks = g8Rows.reduce((acc, r) => acc + r.cbBlocks, 0);
+    const abundantG8 = g8Rows.filter((r) => r.regime === 'abundance');
+    const scarcityG8 = g8Rows.filter((r) => r.regime === 'scarcity');
+    const usdRow = perCurrency.find((r) => r.ccy === 'USD');
+    const usdHardCbBlocks = usdRow?.hardOrCbBlocks ?? 0;
+
+    let globalRegime: 'abundance' | 'selective' | 'scarcity' = 'selective';
+    if (
+      g8HardCbBlocks >= 5 ||
+      abundantG8.length >= 4 ||
+      g8CbBlocks >= 2 ||
+      (usdHardCbBlocks >= 2 && g8HardCbBlocks >= 4)
+    ) {
+      globalRegime = 'abundance';
+    } else if (g8HardCbBlocks <= 2 && abundantG8.length <= 2 && g8CbBlocks === 0) {
+      globalRegime = 'scarcity';
+    }
+
+    const labelEn =
+      globalRegime === 'abundance'
+        ? 'ABUNDANCE WEEK'
+        : globalRegime === 'scarcity'
+        ? 'SCARCITY WEEK'
+        : 'SELECTIVE / MIXED WEEK';
+    const labelEs =
+      globalRegime === 'abundance'
+        ? 'SEMANA DE ABUNDANCIA'
+        : globalRegime === 'scarcity'
+        ? 'SEMANA DE ESCASEZ'
+        : 'SEMANA SELECTIVA / MIXTA';
+
+    const ruleEn =
+      globalRegime === 'abundance'
+        ? 'Heavy Hard Data / Central Bank schedule (Class 55). Prior-week bias takes a back seat (×0.35) — fresh CPI, Jobs & CB prints can erase or flip last week’s bias immediately. Park active currencies ahead of Tier-1 prints.'
+        : globalRegime === 'scarcity'
+        ? 'Few or no Hard Data / CB catalysts this week (Class 55). Lean on Prior-Week Bias (×0.75) + confirming directional data, and ignore isolated soft counter-data.'
+        : 'Split regime (Class 55): apply Abundance rules (park ahead of print; fresh data dominates) on currencies tagged ABUNDANCE, and Scarcity rules (Prior Bias ×0.75) on currencies tagged SCARCITY.';
+
+    const ruleEs =
+      globalRegime === 'abundance'
+        ? 'Semana cargada de Datos Duros / Bancos Centrales (Clase 55). El sesgo previo pasa a segundo plano (×0.35): nuevos datos de IPC, Empleo o BC pueden borrar o girar el sesgo al instante. Aparca divisas activas antes del dato.'
+        : globalRegime === 'scarcity'
+        ? 'Pocos o ningún catalizador Duro / BC esta semana (Clase 55). Apóyate en el Sesgo Previo (×0.75) + datos que confirmen dirección, e ignora datos blandos aislados en contra.'
+        : 'Régimen mixto (Clase 55): aplica reglas de Abundancia (aparcar antes del dato; manda el dato nuevo) en divisas ABUNDANTES, y reglas de Escasez (Sesgo Previo ×0.75) en divisas en ESCASEZ.';
+
+    const priorWeightLabel =
+      globalRegime === 'scarcity'
+        ? '×0.75'
+        : globalRegime === 'abundance'
+        ? '×0.35'
+        : '×0.35 / ×0.75';
+
+    return {
+      globalRegime,
+      labelEn,
+      labelEs,
+      ruleEn,
+      ruleEs,
+      priorWeightLabel,
+      g8HardCbBlocks,
+      g8CbBlocks,
+      abundantG8Count: abundantG8.length,
+      scarcityG8Count: scarcityG8.length,
+      perCurrency,
+    };
+  }, [events]);
 
   const weekdayBuckets = useMemo(() => {
     const baseLabels = isEs
@@ -419,17 +546,28 @@ export function WeeklyEventScheme({
   }, [valuationTotals, summary.landmines, isEs]);
 
   const handleCopyMarkdown = useCallback(async () => {
+    const filterLabelEn =
+      filterMode === 'hard_cb' ? 'Hard & CB Only' : filterMode === 'core' ? 'Core Scheme' : 'All Events';
+    const filterLabelEs =
+      filterMode === 'hard_cb' ? 'Solo Duros y BC' : filterMode === 'core' ? 'Esquema Core' : 'Todos los Eventos';
+    const abundantList = weekRegime.perCurrency.filter((r) => r.regime === 'abundance').map((r) => `${r.ccy} (${r.hardOrCbBlocks})`).join(', ') || (isEs ? 'Ninguna' : 'None');
+    const scarcityList = weekRegime.perCurrency.filter((r) => r.regime === 'scarcity').map((r) => r.ccy).join(', ') || (isEs ? 'Ninguna' : 'None');
+
     const lines: string[] = isEs
       ? [
           `# ESQUEMA MACRO SEMANAL KAIROS`,
-          `Filtro: ${tier1Only ? 'Solo Catalizadores Tier-1' : 'Todos los Eventos'} | Divisa: ${currencyFilter === 'ALL' ? 'TODAS' : currencyFilter}`,
+          `Régimen Semanal (Clase 55): **${weekRegime.labelEs}** (${weekRegime.g8HardCbBlocks} bloques Duros/BC · Sesgo Previo ${weekRegime.priorWeightLabel})`,
+          `Abundantes: ${abundantList} | Escasez: ${scarcityList}`,
+          `Filtro: ${filterLabelEs} | Divisa: ${currencyFilter === 'ALL' ? 'TODAS' : currencyFilter}`,
           `Día de Mayor Riesgo: ${summary.peakDay}`,
           `Divisas con Catalizadores Clave: ${summary.landmines.join(', ') || 'Ninguna'}`,
           '',
         ]
       : [
           `# KAIROS WEEKLY MACRO SCHEME`,
-          `Filter: ${tier1Only ? 'Tier-1 Core Catalysts' : 'All Events'} | Currency: ${currencyFilter}`,
+          `Week Regime (Class 55): **${weekRegime.labelEn}** (${weekRegime.g8HardCbBlocks} Hard/CB blocks · Prior Bias ${weekRegime.priorWeightLabel})`,
+          `Abundance: ${abundantList} | Scarcity: ${scarcityList}`,
+          `Filter: ${filterLabelEn} | Currency: ${currencyFilter}`,
           `Peak Volatility Day: ${summary.peakDay}`,
           `Key Catalyst Currencies: ${summary.landmines.join(', ') || 'None'}`,
           '',
@@ -439,7 +577,7 @@ export function WeeklyEventScheme({
       const sub = bucket.subtitle ? translateDaySubtitle(bucket.subtitle, language) : '';
       lines.push(`## ${bucket.title}${sub ? ` (${sub})` : ''}`);
       if (bucket.items.length === 0) {
-        lines.push(isEs ? `- Sin eventos ${tier1Only ? 'Tier-1 ' : ''}programados` : `- No scheduled ${tier1Only ? 'Tier-1 ' : ''}events`);
+        lines.push(isEs ? `- Sin eventos programados para este filtro` : `- No scheduled events for this filter`);
       } else {
         for (const ev of bucket.items) {
           const stats = [
@@ -451,7 +589,8 @@ export function WeeklyEventScheme({
             .join(' | ');
           const evTitle = translateMacroEvent(ev.event, language);
           const evTime = translateMacroEvent(ev.time, language);
-          lines.push(`- [${evTime}] **${ev.ccy}** (${getCategoryLabel(ev.category, isEs)}) — ${evTitle}${stats ? ` (${stats})` : ''}`);
+          const tierTag = getTierBadgeStyle(ev.dataTier, isEs).label;
+          lines.push(`- [${evTime}] **${ev.ccy}** [${tierTag}] (${getCategoryLabel(ev.category, isEs)}) — ${evTitle}${stats ? ` (${stats})` : ''}`);
         }
       }
       lines.push('');
@@ -464,7 +603,7 @@ export function WeeklyEventScheme({
     } catch {
       // ignore clipboard errors
     }
-  }, [weekdayBuckets, tier1Only, currencyFilter, summary, isEs, language]);
+  }, [weekdayBuckets, filterMode, currencyFilter, summary, weekRegime, isEs, language]);
 
   return (
     <div className="w-full bg-[var(--bg)] text-[var(--ink)] font-sans antialiased min-h-screen pb-16 transition-colors">
@@ -483,19 +622,27 @@ export function WeeklyEventScheme({
           <>
             <button
               type="button"
-              onClick={() => setTier1Only((v) => !v)}
+              onClick={() =>
+                setFilterMode((m) => (m === 'core' ? 'hard_cb' : m === 'hard_cb' ? 'all' : 'core'))
+              }
               className={`h-9 px-3.5 rounded-[2px] border text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer flex items-center gap-1.5 transition-colors ${
-                tier1Only
+                filterMode === 'hard_cb'
+                  ? 'bg-sky-500/15 border-sky-500/50 text-sky-300'
+                  : filterMode === 'core'
                   ? 'bg-[#3B82F6]/15 border-[#3B82F6]/40 text-[var(--accent)]'
                   : 'bg-[var(--surface)] border-[var(--line)] text-[var(--ink-secondary)]'
               }`}
             >
               <Filter className="w-3.5 h-3.5" />
               <span>
-                {tier1Only
+                {filterMode === 'hard_cb'
                   ? isEs
-                    ? 'Solo Tier-1'
-                    : 'Tier-1 Core Only'
+                    ? 'Solo Duros + BC'
+                    : 'Hard & CB Only'
+                  : filterMode === 'core'
+                  ? isEs
+                    ? 'Esquema Core'
+                    : 'Core Scheme'
                   : isEs
                   ? 'Todos los Eventos'
                   : 'All Events'}
@@ -589,6 +736,101 @@ export function WeeklyEventScheme({
           </div>
         ) : (
           <>
+            {/* Class 55: Scarcity vs. Abundance Week Regime Banner + Per-Currency Strip */}
+            <div
+              className={`macro-panel p-4 sm:p-5 space-y-3.5 border-l-2 ${
+                weekRegime.globalRegime === 'abundance'
+                  ? 'border-l-[#F59E0B]'
+                  : weekRegime.globalRegime === 'scarcity'
+                  ? 'border-l-sky-400'
+                  : 'border-l-purple-400'
+              }`}
+            >
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                      {isEs ? 'RÉGIMEN SEMANAL (CLASE 55)' : 'WEEK REGIME (CLASS 55)'}
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-[2px] text-[10px] font-bold uppercase tracking-wider border ${
+                        weekRegime.globalRegime === 'abundance'
+                          ? 'bg-[#F59E0B]/15 text-[#F59E0B] border-[#F59E0B]/50'
+                          : weekRegime.globalRegime === 'scarcity'
+                          ? 'bg-sky-950/60 text-sky-300 border-sky-500/50'
+                          : 'bg-purple-950/50 text-purple-300 border-purple-500/50'
+                      }`}
+                    >
+                      {isEs ? weekRegime.labelEs : weekRegime.labelEn}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-[2px] text-[10px] font-semibold bg-[var(--surface-2)] text-[var(--ink-secondary)] border border-[var(--line)] tabular-nums">
+                      {weekRegime.g8HardCbBlocks}{' '}
+                      {isEs ? 'Bloques Duros/BC' : 'Hard/CB Blocks'}
+                    </span>
+                    {weekRegime.g8CbBlocks > 0 && (
+                      <span className="px-2 py-0.5 rounded-[2px] text-[10px] font-semibold bg-purple-950/50 text-purple-300 border border-purple-500/40 tabular-nums">
+                        {weekRegime.g8CbBlocks} {isEs ? 'BC' : 'CB'}
+                      </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded-[2px] text-[10px] font-semibold bg-[var(--surface-2)] text-[var(--ink-muted)] border border-[var(--line)] tabular-nums">
+                      {isEs ? 'Sesgo Previo:' : 'Prior Bias:'} {weekRegime.priorWeightLabel}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--ink-secondary)] font-sans leading-relaxed">
+                    {isEs ? weekRegime.ruleEs : weekRegime.ruleEn}
+                  </p>
+                </div>
+                <div className="text-[10px] text-[var(--ink-muted)] shrink-0 tabular-nums">
+                  {weekRegime.abundantG8Count}/8 G8{' '}
+                  {isEs ? 'en Abundancia' : 'in Abundance'} · {weekRegime.scarcityG8Count}/8{' '}
+                  {isEs ? 'en Escasez' : 'in Scarcity'}
+                </div>
+              </div>
+
+              {/* Per-Currency Scarcity / Abundance Clickable Strip */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--line)]">
+                <span className="text-[9px] uppercase tracking-wider text-[var(--ink-muted)] mr-1">
+                  {isEs ? 'POR DIVISA:' : 'BY CURRENCY:'}
+                </span>
+                {weekRegime.perCurrency.map((row) => {
+                  const isActive = currencyFilter === row.ccy;
+                  const isAbundant = row.regime === 'abundance';
+                  return (
+                    <button
+                      key={row.ccy}
+                      type="button"
+                      onClick={() => setCurrencyFilter((prev) => (prev === row.ccy ? 'ALL' : row.ccy))}
+                      title={
+                        isAbundant
+                          ? isEs
+                            ? `${row.ccy}: Abundancia (${row.hardOrCbBlocks} bloque(s) Duro/BC, ${row.softCount} blando(s)) — aparcar antes del dato.`
+                            : `${row.ccy}: Abundance (${row.hardOrCbBlocks} Hard/CB block(s), ${row.softCount} soft) — park before print.`
+                          : isEs
+                          ? `${row.ccy}: Escasez (0 Duros/BC, ${row.softCount} blando(s)) — manda el Sesgo Previo (×0.75).`
+                          : `${row.ccy}: Scarcity (0 Hard/CB, ${row.softCount} soft) — lean on Prior Bias (×0.75).`
+                      }
+                      className={`px-2 py-0.5 rounded-[2px] text-[10px] font-semibold uppercase tracking-wider border cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+                        isActive
+                          ? 'ring-1 ring-[var(--ink)] bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)]'
+                          : isAbundant
+                          ? 'bg-[#F59E0B]/10 text-[#F59E0B] border-[#F59E0B]/40 hover:bg-[#F59E0B]/20'
+                          : 'bg-sky-950/35 text-sky-300 border-sky-500/35 hover:bg-sky-950/60'
+                      }`}
+                    >
+                      <span className="font-bold">{row.ccy}</span>
+                      <span className="text-[9px] opacity-90">
+                        {isAbundant
+                          ? `${isEs ? 'ABUND.' : 'ABUND.'} (${row.hardOrCbBlocks})`
+                          : isEs
+                          ? 'ESCASEZ'
+                          : 'SCARCITY'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Top Summary Strip */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="macro-panel p-4 space-y-1.5 border-l-2 border-l-[#3B82F6]">
@@ -744,13 +986,22 @@ export function WeeklyEventScheme({
                                 {ev.ccy}
                               </span>
                             </div>
-                            <span
-                              className={`px-1.5 py-0.5 rounded-[2px] text-[9px] font-semibold border ${getCategoryBadgeClass(
-                                ev.category
-                              )}`}
-                            >
-                              {getCategoryLabel(ev.category, isEs)}
-                            </span>
+                            <div className="flex items-center gap-1">
+                              <span
+                                className={`px-1.5 py-0.5 rounded-[2px] text-[9px] font-bold border ${
+                                  getTierBadgeStyle(ev.dataTier, isEs).className
+                                }`}
+                              >
+                                {getTierBadgeStyle(ev.dataTier, isEs).label}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded-[2px] text-[9px] font-semibold border ${getCategoryBadgeClass(
+                                  ev.category
+                                )}`}
+                              >
+                                {getCategoryLabel(ev.category, isEs)}
+                              </span>
+                            </div>
                           </div>
 
                           <div className="text-[11px] font-sans font-medium text-[var(--ink)] leading-snug">

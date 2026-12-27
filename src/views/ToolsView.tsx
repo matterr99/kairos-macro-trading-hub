@@ -1061,6 +1061,11 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     const file = e.target.files?.[0];
     setUploadModal(null);
     if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      alert(language === 'es' ? 'Archivo demasiado grande (máximo 10 MB).' : 'File too large (maximum 10 MB allowed).');
+      e.target.value = '';
+      return;
+    }
 
     const lowerName = file.name.toLowerCase();
     if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv') || lowerName.endsWith('.tsv')) {

@@ -202,3 +202,50 @@ export function evaluateSessionForTrade(
     messageEs: session.detailEs,
   };
 }
+
+export interface FridayRiskContext {
+  isFriday: boolean;
+  isLastFridayOfMonth: boolean;
+  isQuarterEndRebalance: boolean;
+}
+
+/**
+ * Checks whether `now` (in America/New_York) is a Friday, and whether it is the
+ * Last Friday of the Month or Quarter-End (Mar/Jun/Sep/Dec) portfolio rebalancing window
+ * (Finanstrading Classes 46, 51, 53).
+ */
+export function getFridayRiskContext(now: Date = new Date()): FridayRiskContext {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      weekday: 'short',
+    }).formatToParts(now);
+
+    const weekday = parts.find((p) => p.type === 'weekday')?.value ?? '';
+    const isFriday = weekday === 'Fri';
+    if (!isFriday) {
+      return { isFriday: false, isLastFridayOfMonth: false, isQuarterEndRebalance: false };
+    }
+
+    const year = Number(parts.find((p) => p.type === 'year')?.value ?? now.getUTCFullYear());
+    const month = Number(parts.find((p) => p.type === 'month')?.value ?? now.getUTCMonth() + 1);
+    const day = Number(parts.find((p) => p.type === 'day')?.value ?? now.getUTCDate());
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const isLastFridayOfMonth = day + 7 > daysInMonth;
+    const isQuarterEndRebalance = isLastFridayOfMonth && [3, 6, 9, 12].includes(month);
+
+    return { isFriday, isLastFridayOfMonth, isQuarterEndRebalance };
+  } catch {
+    const isFriday = now.getDay() === 5;
+    if (!isFriday) {
+      return { isFriday: false, isLastFridayOfMonth: false, isQuarterEndRebalance: false };
+    }
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const isLastFridayOfMonth = now.getDate() + 7 > daysInMonth;
+    const isQuarterEndRebalance = isLastFridayOfMonth && [2, 5, 8, 11].includes(now.getMonth());
+    return { isFriday, isLastFridayOfMonth, isQuarterEndRebalance };
+  }
+}

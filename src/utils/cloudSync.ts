@@ -70,7 +70,7 @@ export interface PushStateResult {
 }
 
 export interface SyncedToolStatusItem {
-  id: 'calendar' | 'valuation' | 'centralBanks' | 'pairChecklist' | 'quantDesk' | 'consensus' | 'riskCalculator';
+  id: 'calendar' | 'valuation' | 'centralBanks' | 'pairChecklist' | 'quantDesk' | 'consensus';
   hasData: boolean;
   detail: string;
 }
@@ -665,11 +665,6 @@ export function getSyncedAppSummary(): SyncedToolStatusItem[] {
           : cmeCount > 0
           ? `${cmeCount} CME`
           : 'empty',
-    },
-    {
-      id: 'riskCalculator',
-      hasData: calcSavedBalance > 0,
-      detail: calcSavedBalance > 0 ? `${calcSavedCurr} ${calcSavedBalance.toLocaleString()}` : 'default',
     },
   ];
 }

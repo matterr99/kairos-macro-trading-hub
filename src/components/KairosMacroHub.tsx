@@ -1714,6 +1714,15 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
 
   const processUploadedFile = (file: File) => {
     if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      showToast(
+        isEs
+          ? 'Archivo demasiado grande (máximo 10 MB).'
+          : 'File too large (maximum 10 MB allowed).',
+        'error'
+      );
+      return;
+    }
     const fileName = file.name.toLowerCase();
 
     if (fileName.endsWith('.csv') || fileName.endsWith('.tsv') || fileName.endsWith('.txt')) {

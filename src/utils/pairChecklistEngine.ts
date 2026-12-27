@@ -641,6 +641,18 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
         : 'CHF Rule: Draw reaction zones on 4H ONLY (NEVER 1H). SNB is highly interventionist.'
     );
   }
+  if (
+    (base === 'AUD' && quote === 'NZD') ||
+    (base === 'NZD' && quote === 'AUD') ||
+    (base === 'EUR' && quote === 'GBP') ||
+    (base === 'GBP' && quote === 'EUR')
+  ) {
+    guardrails.push(
+      isEs
+        ? 'Par Bandera Correlacionado (~90%, Clases 06/39): Ambas economías se mueven juntas en riesgo global — operar SOLO con divergencia doméstica clara de BC o IPC/Empleo.'
+        : 'Correlated Flag Pair (~90%, Classes 06/39): Both economies move together on global risk — trade ONLY on clear domestic CB or CPI/Jobs divergence.'
+    );
+  }
   if (sellingCcy === 'CHF') {
     guardrails.push(
       isEs

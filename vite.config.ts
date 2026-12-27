@@ -97,7 +97,11 @@ function kairosWeeklyCalendarProxy(): Plugin {
             rows.push([dateStr, timeStr, ccy, eventTitle, impact, actual, forecast, previous]);
           }
 
-          const csvEscape = (v: string) => `"${String(v || '').replace(/"/g, '""')}"`;
+          const csvEscape = (v: string) => {
+            const str = String(v || '');
+            const safe = /^[=@\t\r]/.test(str) || /^[+-](?![\d.])/.test(str) ? `'${str}` : str;
+            return `"${safe.replace(/"/g, '""')}"`;
+          };
           const csv = rows.map((r) => r.map(csvEscape).join(',')).join('\n');
 
           if (urlObj.searchParams.get('format') === 'csv') {

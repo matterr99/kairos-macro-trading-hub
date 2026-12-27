@@ -157,6 +157,10 @@ export function LeNewsPlannerPanel({
     const multLabel =
       analysis.rangeMultiple !== null && analysis.rangeMultiple > 0
         ? ` · +${analysis.rangeMultiple}× R`
+        : analysis.touchedEdgeOnly && (analysis.verdict === 'bullish_le' || analysis.verdict === 'bearish_le')
+        ? isEs
+          ? ' · BORDE L.E. (CLASE 25)'
+          : ' · AT L.E. BOUND (CLASS 25)'
         : '';
     if (analysis.verdict === 'extreme_bullish_le') {
       return {
@@ -198,7 +202,11 @@ export function LeNewsPlannerPanel({
       return {
         tone: 'border-amber-500/60 bg-amber-950/25 text-amber-300',
         icon: <MinusCircle size={14} className="shrink-0 text-amber-400" />,
-        label: isEs
+        label: analysis.touchedEdgeOnly
+          ? isEs
+            ? 'TOCÓ EL BORDE L.E. EN DATO BLANDO — CLASE 26 EXIGE RUPTURA ESTRICTA FUERA DEL RANGO (OMITIR)'
+            : 'TOUCHED L.E. EDGE ON SOFT DATA — CLASS 26 REQUIRES STRICT BREAK OUTSIDE RANGE (SKIP)'
+          : isEs
           ? 'DENTRO DEL RANGO L.E. — SIN TRADE DE NOTICIAS (OMITIR)'
           : 'INSIDE L.E. RANGE — NO NEWS TRADE (SKIP)',
       };

@@ -282,8 +282,30 @@ export function evaluateCefSingleEvent(
     else if (diff < threshold2) rawScore = -1;
     else rawScore = -2;
   }
-  // 4. US NFP / ADP Payrolls
-  else if (name.includes('nonfarm') || name.includes('non-farm') || name.includes('nfp') || name.includes('adp')) {
+  // 4a. ADP Payrolls ("la ruleta" — Classes 15, 41, 47, 52: ignore unless extreme / outside L.E.)
+  else if (name.includes('adp')) {
+    const isScaledK = Math.abs(actual) >= 1000 || Math.abs(ref) >= 1000;
+    const t1 = isScaledK ? 75_000 : 75;
+    const t2 = isScaledK ? 130_000 : 130;
+    if (actual <= 0) {
+      rawScore = -2;
+      isCriticalShock = true;
+    } else if (diff >= t2) {
+      rawScore = 2;
+      isCriticalShock = true;
+    } else if (diff >= t1) {
+      rawScore = 1;
+    } else if (diff > -t1) {
+      rawScore = 0;
+    } else if (diff > -t2) {
+      rawScore = -1;
+    } else {
+      rawScore = -2;
+      isCriticalShock = true;
+    }
+  }
+  // 4b. US NFP (Official Nonfarm Payrolls)
+  else if (name.includes('nonfarm') || name.includes('non-farm') || name.includes('nfp')) {
     const isScaledK = Math.abs(actual) >= 1000 || Math.abs(ref) >= 1000;
     const t1 = isScaledK ? 20_000 : 20;
     const t2 = isScaledK ? 50_000 : 50;
@@ -620,6 +642,7 @@ export function analyzeWeeklyCurrencyRegime(
   let cbScore = 0;
   let hardScore = 0;
   let softScore = 0;
+  let softWeightedSum = 0;
   let hasCb = false;
   let hasHard = false;
   const hardDirections = new Set<number>();
@@ -637,6 +660,7 @@ export function analyzeWeeklyCurrencyRegime(
       hardDirections.add(Math.sign(b.score));
     } else {
       softScore += b.score;
+      softWeightedSum += b.score * (Math.abs(b.score) >= 2 ? 0.75 : 0.5);
     }
   }
 
@@ -648,10 +672,10 @@ export function analyzeWeeklyCurrencyRegime(
   const hasHardSoftConflict =
     coreHardNet !== 0 && softScore !== 0 && Math.sign(coreHardNet) !== Math.sign(softScore);
 
-  // Class 55: In Scarcity weeks, Prior Week carryover carries high weight (0.75x); in Abundance weeks, Hard Data dominates (carryover 0.25x)
-  const prevWeight = weekType === 'scarcity' ? 0.75 : 0.25;
+  // Class 55: In Scarcity weeks, Prior Week carryover carries high weight (0.75x); in Abundance weeks, Hard Data dominates (carryover 0.35x)
+  const prevWeight = weekType === 'scarcity' ? 0.75 : 0.35;
   const weightedScore = parseFloat(
-    (prevScore * prevWeight + cbScore * 1.5 + hardScore * 1.25 + softScore * 0.75).toFixed(1)
+    (prevScore * prevWeight + cbScore * 1.5 + hardScore * 1.25 + softWeightedSum).toFixed(1)
   );
 
   // Class 43, 46, 51: Two major Hard/CB prints contradicting each other -> Contradictory / Brake
