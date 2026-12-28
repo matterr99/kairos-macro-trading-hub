@@ -43,14 +43,14 @@ export function ToolHeader({
               </>
             )}
 
-            <span className="font-semibold text-[var(--accent)]">
-              // {eyebrow}
+            <span className="font-semibold text-[var(--ink-muted)]">
+              {eyebrow}
             </span>
 
             {tags.map((tag) => (
               <span
                 key={tag}
-                className="px-2 py-0.5 rounded-[2px] bg-[var(--surface)] border border-[var(--line)] text-[var(--ink-muted)] font-medium tracking-[0.08em]"
+                className="px-2 py-0.5 rounded-[4px] bg-transparent border border-[var(--line)] text-[var(--ink-muted)] font-medium tracking-[0.06em]"
               >
                 {tag}
               </span>

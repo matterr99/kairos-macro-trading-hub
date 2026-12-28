@@ -22,11 +22,11 @@ export function Footer({ onSelectTab, language = 'en', theme = 'dark' }: FooterP
     <footer
       className={`w-full shrink-0 mt-auto border-t transition-colors ${
         isLight
-          ? 'bg-[#E2E6EE] border-slate-900/15 text-[#4B5565]'
-          : 'bg-[#0B0E11] border-white/[0.08] text-[#8A94A6]'
+          ? 'bg-[#F1F3F6] border-slate-900/10 text-[#4B5565]'
+          : 'bg-[#090B0E] border-white/[0.07] text-[#8A94A6]'
       }`}
     >
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
 
         {/* Columns Grid */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 sm:gap-10 text-xs">

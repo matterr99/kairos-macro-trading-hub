@@ -202,23 +202,23 @@ export function Header({
 
   return (
     <header
-      className={`w-full sticky top-0 z-40 border-b print:hidden transition-colors duration-150 ${
+      className={`w-full sticky top-0 z-40 border-b backdrop-blur-md print:hidden transition-colors duration-150 ${
         isLight
-          ? 'bg-[#FFFFFF] border-slate-900/15 text-[#0B0E11]'
-          : 'bg-[#0B0E11] border-white/[0.08] text-[#F0F3F6]'
+          ? 'bg-white/90 border-slate-900/10 text-[#0B0E11]'
+          : 'bg-[#090B0E]/90 border-white/[0.07] text-[#F0F3F6]'
       }`}
     >
-      <div className={`w-full h-12 flex items-stretch justify-between divide-x ${dividerClass}`}>
+      <div className="w-full h-12 px-3 sm:px-5 flex items-center justify-between gap-3">
         
-        {/* Left Architectural Cluster: Brand Mark + Flush Navigation */}
-        <div className={`flex items-stretch divide-x min-w-0 ${dividerClass}`}>
+        {/* Left Architectural Cluster: Brand Mark + Clean Navigation */}
+        <div className="flex items-center gap-4 sm:gap-6 min-w-0 h-full">
           <button
             onClick={() => onSelectTab('console')}
-            className="px-3 sm:px-5 h-full flex items-center gap-2 sm:gap-3 text-left cursor-pointer focus:outline-none hover:bg-white/[0.02] transition-colors min-w-0"
+            className="h-full flex items-center gap-2.5 text-left cursor-pointer focus:outline-none opacity-95 hover:opacity-100 transition-opacity min-w-0"
             aria-label="Kairos Global Research"
           >
             <span
-              className={`h-6 w-6 shrink-0 rounded-[2px] flex items-center justify-center font-mono font-bold text-xs tracking-tighter ${
+              className={`h-6 w-6 shrink-0 rounded-[4px] flex items-center justify-center font-mono font-bold text-xs tracking-tighter ${
                 isLight
                   ? 'bg-[#0B0E11] text-white'
                   : 'bg-[#F0F3F6] text-[#0B0E11]'
@@ -231,21 +231,21 @@ export function Header({
             </span>
           </button>
 
-          <nav className={`hidden lg:flex items-stretch divide-x ${dividerClass}`}>
+          <nav className="hidden lg:flex items-center gap-1 h-full">
             {navItems.map((item) => {
               const isActive = currentTab === item.id;
               return (
                 <button
                   key={item.id}
                   onClick={() => onSelectTab(item.id, item.subTab)}
-                  className={`px-5 h-full flex items-center text-[11px] font-semibold uppercase tracking-[0.08em] border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-3 h-full flex items-center text-[11px] font-semibold uppercase tracking-[0.08em] border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                     isActive
                       ? isLight
-                        ? 'border-[#0B0E11] text-[#0B0E11] bg-[#F6F7F9]'
-                        : 'border-[#F0F3F6] text-[#F0F3F6] bg-[#11151B]'
+                        ? 'border-[#0B0E11] text-[#0B0E11]'
+                        : 'border-[#F0F3F6] text-[#F0F3F6]'
                       : isLight
-                      ? 'border-transparent text-[#5B6577] hover:text-[#0B0E11] hover:bg-slate-900/[0.03]'
-                      : 'border-transparent text-[#8A94A6] hover:text-[#F0F3F6] hover:bg-white/[0.03]'
+                      ? 'border-transparent text-[#5B6577] hover:text-[#0B0E11]'
+                      : 'border-transparent text-[#8A94A6] hover:text-[#F0F3F6]'
                   }`}
                 >
                   {item.label}
@@ -256,12 +256,12 @@ export function Header({
         </div>
 
         {/* Right Architectural Cluster: Session Clocks + Theme + Lang + Primary CTA */}
-        <div className={`flex items-stretch divide-x ${dividerClass}`}>
+        <div className="flex items-center gap-1.5 sm:gap-2 h-full">
           
           {/* Live Session Clocks: TYO / LON / NY / UTC (+ Local if distinct) */}
           <div
-            className={`hidden 2xl:flex items-center gap-2.5 px-4 font-mono text-[11px] tabular-nums whitespace-nowrap ${
-              isLight ? 'text-[#5B6577]' : 'text-[#8A94A6]'
+            className={`hidden 2xl:flex items-center gap-2.5 pr-3 mr-1 border-r font-mono text-[11px] tabular-nums whitespace-nowrap ${
+              isLight ? 'text-[#5B6577] border-slate-900/10' : 'text-[#8A94A6] border-white/[0.08]'
             }`}
           >
             <span className="h-1.5 w-1.5 bg-[#10B981] shrink-0" aria-hidden="true" />
@@ -320,10 +320,10 @@ export function Header({
             return (
               <button
                 onClick={onOpenCloudSync}
-                className={`px-2.5 sm:px-3.5 h-full flex items-center justify-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                className={`px-2.5 h-8 rounded-[4px] flex items-center justify-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
                   isLight
-                    ? 'text-[#5B6577] hover:text-[#0B0E11] hover:bg-slate-900/[0.04]'
-                    : 'text-[#8A94A6] hover:text-[#F0F3F6] hover:bg-white/[0.04]'
+                    ? 'text-[#5B6577] hover:text-[#0B0E11] hover:bg-slate-900/[0.05]'
+                    : 'text-[#8A94A6] hover:text-[#F0F3F6] hover:bg-white/[0.05]'
                 }`}
                 title={language === 'es' ? 'Sincronización Multi-Dispositivo' : 'Cross-Device Cloud Sync'}
                 aria-label="Cross-device cloud sync"
@@ -344,10 +344,10 @@ export function Header({
           {/* Theme Toggle Cell */}
           <button
             onClick={onToggleTheme}
-            className={`w-10 sm:w-12 h-full flex items-center justify-center transition-colors cursor-pointer ${
+            className={`w-8 h-8 rounded-[4px] flex items-center justify-center transition-colors cursor-pointer ${
               isLight
-                ? 'text-[#5B6577] hover:text-[#0B0E11] hover:bg-slate-900/[0.04]'
-                : 'text-[#8A94A6] hover:text-[#F0F3F6] hover:bg-white/[0.04]'
+                ? 'text-[#5B6577] hover:text-[#0B0E11] hover:bg-slate-900/[0.05]'
+                : 'text-[#8A94A6] hover:text-[#F0F3F6] hover:bg-white/[0.05]'
             }`}
             title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             aria-label="Toggle theme"
@@ -358,20 +358,20 @@ export function Header({
           {/* Language Toggle Cell */}
           <button
             onClick={onToggleLanguage}
-            className={`px-2.5 sm:px-4 h-full flex items-center justify-center font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+            className={`px-2.5 h-8 rounded-[4px] flex items-center justify-center font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
               isLight
-                ? 'text-[#5B6577] hover:text-[#0B0E11] hover:bg-slate-900/[0.04]'
-                : 'text-[#8A94A6] hover:text-[#F0F3F6] hover:bg-white/[0.04]'
+                ? 'text-[#5B6577] hover:text-[#0B0E11] hover:bg-slate-900/[0.05]'
+                : 'text-[#8A94A6] hover:text-[#F0F3F6] hover:bg-white/[0.05]'
             }`}
             title="Toggle language"
           >
             {language.toUpperCase()}
           </button>
 
-          {/* Primary Flush Rectangular CTA -> Launch Tools */}
+          {/* Primary CTA -> Open Desk */}
           <button
             onClick={() => onSelectTab('tools')}
-            className={`hidden md:flex items-center gap-2 px-5 h-full rounded-none text-xs font-semibold tracking-wide transition-colors cursor-pointer whitespace-nowrap ${
+            className={`hidden md:flex items-center gap-2 ml-1 px-3.5 h-8 rounded-[4px] text-xs font-semibold tracking-wide transition-colors cursor-pointer whitespace-nowrap ${
               isLight
                 ? 'bg-[#0B0E11] text-[#FFFFFF] hover:bg-[#1E293B]'
                 : 'bg-[#FFFFFF] text-[#0B0E11] hover:bg-[#E5E7EB]'
@@ -384,10 +384,10 @@ export function Header({
           {/* Mobile Drawer Toggle (<lg) */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className={`lg:hidden w-10 sm:w-12 h-full flex items-center justify-center transition-colors cursor-pointer ${
+            className={`lg:hidden w-8 h-8 rounded-[4px] flex items-center justify-center transition-colors cursor-pointer ${
               isLight
-                ? 'text-[#0B0E11] hover:bg-slate-900/[0.04]'
-                : 'text-[#F0F3F6] hover:bg-white/[0.04]'
+                ? 'text-[#0B0E11] hover:bg-slate-900/[0.05]'
+                : 'text-[#F0F3F6] hover:bg-white/[0.05]'
             }`}
             aria-label="Toggle navigation menu"
           >

@@ -13,6 +13,7 @@ import {
   formatWeightedScore,
   localizeCalendarNote,
   readCurrencyCalendarEvents,
+  readPendingDirectionalSoftEvents,
   readPendingTier1Events,
 } from '../utils/calendarToQuantDesk';
 import { CefDataTier, classifyCefDataTier } from '../utils/cefEventEngine';
@@ -434,6 +435,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   let quoteCurrScore = 0;
   let hasPrevEvents = false;
   let hasCurrEvents = false;
+  let hasPriorHardOrCb = false;
 
   baseEvents.forEach(evt => {
     if (evt.type === 'Geopolitics' && evt.bias !== 'none') hasGeopolitics = true;
@@ -452,6 +454,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       if (wk === 'previous') {
         basePrevScore += delta;
         hasPrevEvents = true;
+        if (tier === 'cb_king' || tier === 'hard') hasPriorHardOrCb = true;
       } else {
         baseCurrScore += delta;
         hasCurrEvents = true;
@@ -476,6 +479,7 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
       if (wk === 'previous') {
         quotePrevScore += delta;
         hasPrevEvents = true;
+        if (tier === 'cb_king' || tier === 'hard') hasPriorHardOrCb = true;
       } else {
         quoteCurrScore += delta;
         hasCurrEvents = true;
@@ -512,8 +516,20 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
   ];
   const hasPendingTier1 = pendingTier1Events.length > 0;
 
+  const pendingSoftEvents = [
+    ...readPendingDirectionalSoftEvents(baseCurrency),
+    ...readPendingDirectionalSoftEvents(quoteCurrency),
+  ].sort((a, b) => (a.minutesUntil ?? 9999) - (b.minutesUntil ?? 9999));
+  const imminentSoftEvents = pendingSoftEvents.filter((ev) => ev.isImminent);
+  const hasImminentSoft = imminentSoftEvents.length > 0;
+
   const step1Direction = netWeight >= 0.5 ? 'buy' : netWeight <= -0.5 ? 'sell' : 'none';
   const oppositeDirection = step1Direction === 'buy' ? 'sell' : step1Direction === 'sell' ? 'buy' : 'none';
+  const isWeakPrevBasis =
+    p1Freshness === 'prior_only' &&
+    step1Direction !== 'none' &&
+    !hasPriorHardOrCb &&
+    Math.abs(netPrevWeight) < 1.5;
 
   let matchCount = 0;
   let opposeCount = 0;
@@ -537,7 +553,13 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
 
   // 3-or-1 Fundamental Threshold (Classes 39, 42, 45)
   const meets3Or1 = Math.abs(netWeight) >= 1.5 || hasMajorCatalyst || matchCount >= 3;
-  const isApproved = activeEventsCount > 0 && step1Direction !== 'none' && matchCount >= 2 && !isContradiction && meets3Or1;
+  const isApproved =
+    activeEventsCount > 0 &&
+    step1Direction !== 'none' &&
+    matchCount >= 2 &&
+    !isContradiction &&
+    meets3Or1 &&
+    (!isWeakPrevBasis || executionModel === 'news_le');
   const isAPlus = isApproved && opposeCount === 0 && matchCount >= 3 && pillars.p5 === step1Direction && (!hasPendingTier1 || executionModel === 'news_le');
   const isNoTrade = activeEventsCount > 0 && step1Direction !== 'none' && !isApproved;
 
@@ -630,9 +652,45 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
         : `⚠️ Non-Optimal Session (${sessionStatus.labelEn} · ${sessionStatus.nyTime}): ${sessionEval.messageEn}`
     );
   }
+  if (hasImminentSoft) {
+    const preview = imminentSoftEvents
+      .slice(0, 2)
+      .map((ev) => {
+        const timing =
+          ev.minutesUntil !== null && ev.minutesUntil > 0
+            ? isEs
+              ? `en ${ev.minutesUntil}m`
+              : `in ${ev.minutesUntil}m`
+            : isEs
+            ? 'en vivo/pendiente'
+            : 'live/pending';
+        return `${ev.ccy}: ${ev.event}${ev.time ? ` (${ev.time}, ${timing})` : ` (${timing})`}`;
+      })
+      .join(' · ');
+    pairAlerts.push(
+      isEs
+        ? `⚠️ DATO BLANDO INMINENTE — ${preview}: Espera la publicación antes de entrar; si rompe L.E. en tu contra, descarta el par.`
+        : `⚠️ SOFT RELEASE SOON — ${preview}: Wait for the print before clicking entry; if it breaks L.E. against your bias, skip the pair.`
+    );
+  } else if (pendingSoftEvents.length > 0) {
+    const preview = pendingSoftEvents
+      .slice(0, 2)
+      .map((ev) => `${ev.ccy}: ${ev.event}${ev.time ? ` (${ev.time})` : ''}`)
+      .join(' · ');
+    const more = pendingSoftEvents.length > 2 ? ` +${pendingSoftEvents.length - 2}` : '';
+    pairAlerts.push(
+      isEs
+        ? `ℹ️ Dato(s) Blando(s) Hoy: ${preview}${more}. Operable ahora en Semana de Escasez; solo evita entrar 15–30 min antes de la publicación.`
+        : `ℹ️ Today’s Soft Release(s): ${preview}${more}. Actionable now in a Scarcity Week, just avoid entering 15–30m ahead of the print.`
+    );
+  }
   if (p1Freshness === 'prior_only') {
     pairAlerts.push(
-      weekRegime === 'abundance'
+      isWeakPrevBasis
+        ? isEs
+          ? '⚠️ Base Previa Débil (P1): El arrastre proviene solo de datos blandos menores de la semana pasada (sin BC/Dato Duro y |Ant| < 1.5) — aprobación retenida hasta confirmación nueva.'
+          : '⚠️ Weak Prior Basis (P1): Carryover comes only from minor soft prior-week data (no CB/Hard print & |Prev| < 1.5) — approval held until fresh confirmation arrives.'
+        : weekRegime === 'abundance'
         ? (isEs
             ? '⚠️ Solo Sesgo Previo en Semana Abundante (Clase 55): Sin datos nuevos aún — espera a los datos duros de esta semana antes de operar.'
             : '⚠️ Prior Bias Only in Abundance Week (Class 55): No fresh prints yet — wait for this week’s hard data before entering.')
@@ -1593,8 +1651,20 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                       </span>
                     </div>
                     {p1Freshness === 'prior_only' && (
-                      <span className="px-2 py-0.5 rounded-[2px] border border-amber-500/50 bg-amber-950/60 text-amber-300 font-bold uppercase">
-                        {isEs ? 'SOLO SESGO PREVIO' : 'PRIOR BIAS ONLY'}
+                      <span
+                        className={`px-2 py-0.5 rounded-[2px] border font-bold uppercase ${
+                          isWeakPrevBasis
+                            ? 'border-rose-500/50 bg-rose-950/60 text-rose-300'
+                            : 'border-amber-500/50 bg-amber-950/60 text-amber-300'
+                        }`}
+                      >
+                        {isWeakPrevBasis
+                          ? isEs
+                            ? 'BASE PREVIA DÉBIL'
+                            : 'WEAK PRIOR BASIS'
+                          : isEs
+                          ? 'SOLO SESGO PREVIO'
+                          : 'PRIOR BIAS ONLY'}
                       </span>
                     )}
                     {p1Freshness === 'fresh_confirmed' && (
@@ -1616,8 +1686,18 @@ export function QuantDesk({ onReturnToHub, language = 'en' }: QuantDeskProps) {
                 )}
 
                 {p1Freshness === 'prior_only' && (
-                  <div className="text-[11px] font-sans text-amber-200 bg-amber-950/30 border border-amber-500/40 px-3 py-2 rounded-sm leading-snug">
-                    {isEs
+                  <div
+                    className={`text-[11px] font-sans px-3 py-2 rounded-sm leading-snug border ${
+                      isWeakPrevBasis
+                        ? 'text-rose-200 bg-rose-950/30 border-rose-500/40'
+                        : 'text-amber-200 bg-amber-950/30 border-amber-500/40'
+                    }`}
+                  >
+                    {isWeakPrevBasis
+                      ? isEs
+                        ? '⚠️ Base Previa Débil (P1): El arrastre proviene solo de datos blandos menores de la semana pasada (sin BC/Dato Duro y |Ant| < 1.5). Espera un catalizador fresco antes de entrar.'
+                        : '⚠️ Weak Prior Basis (P1): Carryover comes only from minor soft prior-week data (no CB/Hard print & |Prev| < 1.5). Wait for a fresh catalyst before entering.'
+                      : isEs
                       ? '⚠️ Pilar 1 depende 100% del Sesgo Previo (sin datos nuevos de esta semana). Válido en Semanas Escasas — revisa squawks en vivo (Financial Juice) y aparca antes de noticias de alto impacto.'
                       : '⚠️ Pillar 1 relies 100% on Prior-Week Bias (no fresh catalysts this week yet). Valid in Scarcity Weeks — verify live squawks (Financial Juice) and park before upcoming high-impact releases.'}
                   </div>

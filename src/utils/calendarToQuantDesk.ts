@@ -15,6 +15,15 @@ export interface PendingTier1Event {
   tier: 'cb_king' | 'hard';
 }
 
+export interface PendingDirectionalSoftEvent {
+  ccy: string;
+  day: string;
+  time: string;
+  event: string;
+  minutesUntil: number | null;
+  isImminent: boolean;
+}
+
 export interface QuantCalendarEventItem {
   type: string;
   bias: QuantEventBias;
@@ -31,6 +40,7 @@ export interface CurrencyCalendarSummary {
   prevScore: number;
   currScore: number;
   pendingTier1: PendingTier1Event[];
+  pendingDirectionalSoft: PendingDirectionalSoftEvent[];
   hasCurrentHardOrCb: boolean;
   hasCalendarData: boolean;
 }
@@ -311,18 +321,184 @@ function parseDayWeekdayIndex(dayKey: string): number | null {
   return null;
 }
 
-function getNyTodayWeekdayIndex(): number {
+function getNyNowClock(): { weekdayIdx: number; minutesOfDay: number } {
   try {
-    const wd = new Intl.DateTimeFormat('en-US', {
+    const parts = new Intl.DateTimeFormat('en-US', {
       timeZone: 'America/New_York',
       weekday: 'short',
-    }).format(new Date());
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      hourCycle: 'h23',
+    }).formatToParts(new Date());
+    const wd = parts.find((p) => p.type === 'weekday')?.value ?? '';
+    const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+    const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
     const map: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 0, Sun: 0 };
-    return map[wd] ?? 0;
+    return {
+      weekdayIdx: map[wd] ?? 0,
+      minutesOfDay: (Number.isFinite(hour) ? hour : 0) * 60 + (Number.isFinite(minute) ? minute : 0),
+    };
   } catch {
-    const d = new Date().getDay();
-    return d >= 1 && d <= 5 ? d : 0;
+    const d = new Date();
+    const day = d.getDay();
+    return {
+      weekdayIdx: day >= 1 && day <= 5 ? day : 0,
+      minutesOfDay: d.getHours() * 60 + d.getMinutes(),
+    };
   }
+}
+
+function getNyTodayWeekdayIndex(): number {
+  return getNyNowClock().weekdayIdx;
+}
+
+function parseEventTimeToMinutes(rawTime: string): number | null {
+  const s = String(rawTime || '').trim();
+  if (!s || /all\s*day|tentative|^[—-]+$/i.test(s)) return null;
+
+  const ampm = s.match(/^(\d{1,2}):(\d{2})\s*(am|pm)$/i);
+  if (ampm) {
+    let h = parseInt(ampm[1], 10);
+    const m = parseInt(ampm[2], 10);
+    const meridiem = ampm[3].toLowerCase();
+    if (h < 1 || h > 12 || m < 0 || m > 59) return null;
+    if (meridiem === 'am') {
+      h = h === 12 ? 0 : h;
+    } else {
+      h = h === 12 ? 12 : h + 12;
+    }
+    return h * 60 + m;
+  }
+
+  const h24 = s.match(/^(\d{1,2}):(\d{2})$/);
+  if (h24) {
+    const h = parseInt(h24[1], 10);
+    const m = parseInt(h24[2], 10);
+    if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+    return h * 60 + m;
+  }
+
+  return null;
+}
+
+const DIRECTIONAL_SOFT_PATTERNS = [
+  'ism',
+  'pmi',
+  'retail sales',
+  'jolts',
+  'job openings',
+  'jobless claims',
+  'ppi',
+  'producer price',
+  'zew',
+  'ifo',
+  'tankan',
+  'nab',
+  'anz',
+  'cfib',
+  'kof',
+  'consumer confidence',
+  'consumer sentiment',
+  'michigan',
+  'westpac',
+  'gfk',
+  'business confidence',
+  'business climate',
+  'durable goods',
+  'factory orders',
+  'industrial production',
+  'manufacturing production',
+  'household spending',
+  'personal spending',
+  'trade balance',
+  'gdt',
+  'dairy',
+  'building permits',
+  'housing starts',
+  'home sales',
+  'adp',
+];
+
+function isDirectionalSoftEvent(eventName: string, ccy: string): boolean {
+  if (classifyCefDataTier(eventName) !== 'soft') return false;
+  const lower = normalizeLabel(eventName);
+  if (
+    lower.includes('participation rate') ||
+    lower.includes('u6') ||
+    lower.includes('private nonfarm') ||
+    lower.includes('gdpnow')
+  ) {
+    return false;
+  }
+  if (ccy === 'EUR' && lower.includes('pmi') && lower.includes('final')) {
+    return false;
+  }
+  return includesAny(lower, DIRECTIONAL_SOFT_PATTERNS);
+}
+
+export function readPendingDirectionalSoftEvents(currency: string): PendingDirectionalSoftEvent[] {
+  const ccy = currency.toUpperCase().trim();
+  if (!ccy || typeof localStorage === 'undefined') return [];
+
+  const { weekdayIdx: todayIdx, minutesOfDay: nowMins } = getNyNowClock();
+  if (todayIdx === 0) return [];
+
+  let parsed: RawMacroHubState | null = null;
+  try {
+    const raw = localStorage.getItem(CALENDAR_STORAGE_KEY);
+    if (!raw) return [];
+    parsed = JSON.parse(raw) as RawMacroHubState;
+  } catch {
+    return [];
+  }
+
+  const daysData = parsed?.daysData;
+  if (!daysData || typeof daysData !== 'object') return [];
+
+  const seen = new Set<string>();
+  const results: PendingDirectionalSoftEvent[] = [];
+
+  for (const [dayKey, rows] of Object.entries(daysData)) {
+    if (!Array.isArray(rows)) continue;
+    const dayIdx = parseDayWeekdayIndex(dayKey);
+    if (dayIdx !== todayIdx) continue;
+
+    for (const ev of rows) {
+      if (!ev || String(ev.ccy || '').toUpperCase().trim() !== ccy) continue;
+      const evName = String(ev.event || '').trim();
+      if (!evName) continue;
+
+      const act = String(ev.actual ?? '').trim();
+      const isEmptyAct = !act || act === '—' || act === '-' || act === '--' || act.toLowerCase() === 'n/a';
+      if (!isEmptyAct) continue;
+
+      if (!isDirectionalSoftEvent(evName, ccy)) continue;
+
+      const time = String(ev.time || '').trim();
+      const lower = normalizeLabel(evName);
+      const dedupeKey = `${dayKey}|${time}|${lower}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+
+      const eventMins = parseEventTimeToMinutes(time);
+      const minutesUntil = eventMins !== null ? eventMins - nowMins : null;
+      if (minutesUntil !== null && minutesUntil < -15) continue;
+
+      const isImminent = minutesUntil !== null && minutesUntil >= -15 && minutesUntil <= 60;
+      results.push({
+        ccy,
+        day: dayKey,
+        time,
+        event: evName,
+        minutesUntil,
+        isImminent,
+      });
+    }
+  }
+
+  results.sort((a, b) => (a.minutesUntil ?? 9999) - (b.minutesUntil ?? 9999));
+  return results;
 }
 
 export function readPendingTier1Events(currency: string): PendingTier1Event[] {
@@ -403,6 +579,7 @@ export function readCurrencyCalendarEvents(
     prevScore: 0,
     currScore: 0,
     pendingTier1: [],
+    pendingDirectionalSoft: [],
     hasCurrentHardOrCb: false,
     hasCalendarData: false
   };
@@ -517,6 +694,7 @@ export function readCurrencyCalendarEvents(
     prevScore,
     currScore,
     pendingTier1: readPendingTier1Events(ccy),
+    pendingDirectionalSoft: readPendingDirectionalSoftEvents(ccy),
     hasCurrentHardOrCb,
     hasCalendarData: true
   };

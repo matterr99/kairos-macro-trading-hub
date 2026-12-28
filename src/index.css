@@ -9,16 +9,16 @@
 :root {
   color-scheme: dark;
 
-  --bg: #0B0E11;
-  --bg-subtle: #0E1217;
-  --bg-alt: #11151B;
-  --surface: #11151B;
-  --surface-solid: #11151B;
-  --surface-2: #161B22;
-  --surface-hover: #181E27;
+  --bg: #090B0E;
+  --bg-subtle: #0C0F14;
+  --bg-alt: #0F1319;
+  --surface: #0F1319;
+  --surface-solid: #0F1319;
+  --surface-2: #151A22;
+  --surface-hover: #19202A;
 
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.16);
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.14);
   --line-glow: rgba(59, 130, 246, 0.25);
 
   --ink: #F0F3F6;
@@ -65,16 +65,16 @@
 .light-theme {
   color-scheme: light;
 
-  --bg: #ECEFF4;
-  --bg-subtle: #E2E6EE;
-  --bg-alt: #D8DEE9;
+  --bg: #F7F8FA;
+  --bg-subtle: #F1F3F6;
+  --bg-alt: #EBEEF3;
   --surface: #FFFFFF;
   --surface-solid: #FFFFFF;
-  --surface-2: #E4E8F0;
-  --surface-hover: #F5F7FA;
+  --surface-2: #F2F4F8;
+  --surface-hover: #F8FAFC;
 
-  --line: rgba(15, 23, 42, 0.16);
-  --line-strong: rgba(15, 23, 42, 0.28);
+  --line: rgba(15, 23, 42, 0.09);
+  --line-strong: rgba(15, 23, 42, 0.18);
   --line-glow: rgba(37, 99, 235, 0.22);
 
   --ink: #0B0E11;
@@ -86,8 +86,8 @@
   --accent-glow: rgba(37, 99, 235, 0.16);
   --accent-subtle: rgba(37, 99, 235, 0.10);
 
-  --shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
-  --shadow-hover: 0 2px 6px rgba(15, 23, 42, 0.09);
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-hover: 0 2px 8px rgba(15, 23, 42, 0.06);
 
   --z-50: #0B0E11;
   --z-100: #1B2028;
@@ -228,7 +228,7 @@ body {
   gap: 8px;
   height: 40px;
   padding: 0 20px;
-  border-radius: 2px;
+  border-radius: 4px;
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 600;
@@ -312,11 +312,11 @@ body {
 .day-card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: 4px;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
   position: relative;
   overflow: hidden;
 }
@@ -333,7 +333,17 @@ body {
 .light-theme .day-card {
   background: #FFFFFF;
   border: 1px solid var(--line);
+  box-shadow: var(--shadow);
   backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Institutional Grid Containers */
@@ -375,7 +385,7 @@ body {
   align-items: center;
   gap: 6px;
   padding: 2px 8px;
-  border-radius: 2px;
+  border-radius: 4px;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;

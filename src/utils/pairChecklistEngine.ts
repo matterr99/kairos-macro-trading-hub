@@ -6,6 +6,7 @@ import {
   CalendarWeekScope,
   computeWeightedEventScore,
   CurrencyCalendarSummary,
+  PendingDirectionalSoftEvent,
   PendingTier1Event,
   readCurrencyCalendarEvents,
 } from './calendarToQuantDesk';
@@ -292,9 +293,13 @@ export interface EvaluatedPairContext {
   netPrevWeight: number;
   netCurrWeight: number;
   p1Freshness: P1Freshness;
+  isWeakPrevBasis: boolean;
   pairWeekRegime: 'abundance' | 'scarcity';
   pendingTier1Events: PendingTier1Event[];
   hasPendingTier1: boolean;
+  pendingSoftEvents: PendingDirectionalSoftEvent[];
+  imminentSoftEvents: PendingDirectionalSoftEvent[];
+  hasImminentSoft: boolean;
   activeEventsCount: number;
   hasMajorCatalyst: boolean;
   p1Direction: TradeDirection;
@@ -433,6 +438,21 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
   );
   const p1Direction: TradeDirection =
     netCalWeight >= 0.5 ? 'buy' : netCalWeight <= -0.5 ? 'sell' : 'none';
+  const hasPriorHardOrCb = allPairEvents.some(
+    (ev) => ev.week === 'previous' && (ev.tier === 'cb_king' || ev.tier === 'hard')
+  );
+  const isWeakPrevBasis =
+    p1Freshness === 'prior_only' &&
+    p1Direction !== 'none' &&
+    !hasPriorHardOrCb &&
+    Math.abs(netPrevWeight) < 1.5;
+
+  const pendingSoftEvents: PendingDirectionalSoftEvent[] = [
+    ...(baseCal?.pendingDirectionalSoft ?? []),
+    ...(quoteCal?.pendingDirectionalSoft ?? []),
+  ].sort((a, b) => (a.minutesUntil ?? 9999) - (b.minutesUntil ?? 9999));
+  const imminentSoftEvents = pendingSoftEvents.filter((ev) => ev.isImminent);
+  const hasImminentSoft = imminentSoftEvents.length > 0;
 
   // 2. P5: Central Banks & Interest Rates
   const baseCb = cbRatesByCurrency[base];
@@ -614,9 +634,45 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
         : `PARK CURRENCY — Pending Tier-1 / CB Event(s): ${preview}${more}. Wait for the print before entering (do not gamble into High-Impact news).`
     );
   }
-  if (p1Freshness === 'prior_only') {
+  if (hasImminentSoft) {
+    const preview = imminentSoftEvents
+      .slice(0, 2)
+      .map((ev) => {
+        const timing =
+          ev.minutesUntil !== null && ev.minutesUntil > 0
+            ? isEs
+              ? `en ${ev.minutesUntil}m`
+              : `in ${ev.minutesUntil}m`
+            : isEs
+            ? 'en vivo/pendiente'
+            : 'live/pending';
+        return `${ev.ccy}: ${ev.event}${ev.time ? ` (${ev.time}, ${timing})` : ` (${timing})`}`;
+      })
+      .join(' · ');
     guardrails.push(
       isEs
+        ? `DATO BLANDO INMINENTE — ${preview}: Espera la publicación antes de entrar; si rompe L.E. en tu contra, descarta el par.`
+        : `SOFT RELEASE SOON — ${preview}: Wait for the print before clicking entry; if it breaks L.E. against your bias, skip the pair.`
+    );
+  } else if (pendingSoftEvents.length > 0) {
+    const preview = pendingSoftEvents
+      .slice(0, 2)
+      .map((ev) => `${ev.ccy}: ${ev.event}${ev.time ? ` (${ev.time})` : ''}`)
+      .join(' · ');
+    const more = pendingSoftEvents.length > 2 ? ` +${pendingSoftEvents.length - 2}` : '';
+    guardrails.push(
+      isEs
+        ? `Dato(s) Blando(s) Hoy: ${preview}${more}. Operable ahora en Semana de Escasez; solo evita entrar 15–30 min antes de la publicación.`
+        : `Today’s Soft Release(s): ${preview}${more}. Actionable now in a Scarcity Week, just avoid entering 15–30m ahead of the print.`
+    );
+  }
+  if (p1Freshness === 'prior_only') {
+    guardrails.push(
+      isWeakPrevBasis
+        ? isEs
+          ? 'Base Previa Débil (P1): El arrastre proviene solo de datos blandos menores de la semana pasada (sin BC/Dato Duro y |Ant| < 1.5) — retenido en OBSERVAR hasta confirmación nueva.'
+          : 'Weak Prior Basis (P1): Carryover comes only from minor soft prior-week data (no CB/Hard print & |Prev| < 1.5) — held at WATCH until fresh confirmation arrives.'
+        : isEs
         ? 'Solo Sesgo Previo (P1): Sin catalizadores nuevos esta semana — válido en Semanas Escasas; verifica squawks en vivo (Financial Juice) y aparca antes de noticias de alto impacto.'
         : 'Prior Bias Only (P1): 100% Prior Week events with no fresh catalysts yet — valid in Scarcity Weeks; verify live squawks (Financial Juice) and park before upcoming high-impact releases.'
     );
@@ -670,9 +726,13 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
   } else if (vetoes.length > 0) {
     verdict = 'vetoed';
   } else if (p1Direction !== 'none') {
-    const isApproved = activeEventsCount > 0 && matchCount >= 2 && meets3Or1;
-    const isAPlus = isApproved && opposeCount === 0 && matchCount >= 3 && p5 === p1Direction && !hasPendingTier1;
-    verdict = isAPlus ? 'a_plus' : isApproved ? 'standard' : 'skip';
+    if (isWeakPrevBasis) {
+      verdict = matchCount >= 2 && opposeCount === 0 ? 'watch' : 'skip';
+    } else {
+      const isApproved = activeEventsCount > 0 && matchCount >= 2 && meets3Or1;
+      const isAPlus = isApproved && opposeCount === 0 && matchCount >= 3 && p5 === p1Direction && !hasPendingTier1;
+      verdict = isAPlus ? 'a_plus' : isApproved ? 'standard' : 'skip';
+    }
   } else {
     // Macro-aligned pair waiting for a P1 Calendar catalyst
     verdict = matchCount >= 2 && opposeCount === 0 && p5 === macroDirection ? 'watch' : 'skip';
@@ -711,9 +771,13 @@ export function evaluatePairContext(input: PairEvaluationInput): EvaluatedPairCo
     netPrevWeight,
     netCurrWeight,
     p1Freshness,
+    isWeakPrevBasis,
     pairWeekRegime,
     pendingTier1Events,
     hasPendingTier1,
+    pendingSoftEvents,
+    imminentSoftEvents,
+    hasImminentSoft,
     activeEventsCount,
     hasMajorCatalyst,
     p1Direction,

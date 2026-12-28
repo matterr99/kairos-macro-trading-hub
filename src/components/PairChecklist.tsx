@@ -108,7 +108,15 @@ function PillarBadge({
   );
 }
 
-function VerdictBadge({ verdict, isEs }: { verdict: PairVerdict; isEs: boolean }) {
+function VerdictBadge({
+  verdict,
+  isEs,
+  isWeakPrevBasis = false,
+}: {
+  verdict: PairVerdict;
+  isEs: boolean;
+  isWeakPrevBasis?: boolean;
+}) {
   const styles: Record<PairVerdict, { cls: string; label: string }> = {
     a_plus: {
       cls: 'text-emerald-300 bg-emerald-500/15 border-emerald-500/40',
@@ -120,7 +128,13 @@ function VerdictBadge({ verdict, isEs }: { verdict: PairVerdict; isEs: boolean }
     },
     watch: {
       cls: 'text-amber-300 bg-amber-500/15 border-amber-500/40',
-      label: isEs ? 'OBSERVAR · SIN P1' : 'WATCH · NEEDS P1',
+      label: isWeakPrevBasis
+        ? isEs
+          ? 'OBSERVAR · PREV DÉBIL'
+          : 'WATCH · WEAK PREV'
+        : isEs
+        ? 'OBSERVAR · SIN P1'
+        : 'WATCH · NEEDS P1',
     },
     vetoed: {
       cls: 'text-rose-300 bg-rose-500/15 border-rose-500/40',
@@ -242,6 +256,7 @@ export function PairChecklist({
   useEffect(() => {
     const id = window.setInterval(() => {
       setSessionStatus(getActiveTradingSession());
+      setRefreshNonce((n) => n + 1);
     }, 60_000);
     return () => window.clearInterval(id);
   }, []);
@@ -816,7 +831,11 @@ export function PairChecklist({
                 <h2 className="text-2xl font-bold font-mono tracking-tight">
                   {activePair.pair.symbol}
                 </h2>
-                <VerdictBadge verdict={activePair.verdict} isEs={isEs} />
+                <VerdictBadge
+                  verdict={activePair.verdict}
+                  isEs={isEs}
+                  isWeakPrevBasis={activePair.isWeakPrevBasis}
+                />
                 {activePair.direction !== 'none' && (
                   <div className="flex items-center gap-1.5">
                     <PillarBadge dir={activePair.direction} isEs={isEs} />
@@ -890,9 +909,36 @@ export function PairChecklist({
                       {isEs ? 'APARCAR · TIER-1' : 'PARK · TIER-1'}
                     </span>
                   )}
+                  {activePair.hasImminentSoft && (() => {
+                    const first = activePair.imminentSoftEvents[0];
+                    return (
+                      <span
+                        title={activePair.imminentSoftEvents
+                          .map((ev) => `${ev.ccy}: ${ev.event}${ev.time ? ` (${ev.time})` : ''}`)
+                          .join(' | ')}
+                        className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded border border-sky-400/60 bg-sky-500/15 text-sky-300 animate-pulse"
+                      >
+                        {isEs
+                          ? `BLANDO PRONTO · ${first?.time || 'EN VIVO'}`
+                          : `SOFT SOON · ${first?.time || 'LIVE'}`}
+                      </span>
+                    );
+                  })()}
                   {activePair.p1Freshness === 'prior_only' && (
-                    <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded border border-amber-500/50 bg-amber-500/15 text-amber-300">
-                      {isEs ? 'SOLO PREVIO' : 'PRIOR ONLY'}
+                    <span
+                      className={`px-1.5 py-0.5 text-[9px] font-bold uppercase rounded border ${
+                        activePair.isWeakPrevBasis
+                          ? 'border-rose-400/50 bg-rose-500/10 text-rose-300'
+                          : 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                      }`}
+                    >
+                      {activePair.isWeakPrevBasis
+                        ? isEs
+                          ? 'PREV DÉBIL'
+                          : 'WEAK PREV'
+                        : isEs
+                        ? 'SOLO PREVIO'
+                        : 'PRIOR ONLY'}
                     </span>
                   )}
                   {activePair.p1Freshness === 'fresh_confirmed' && (
@@ -1324,7 +1370,11 @@ export function PairChecklist({
                         )}
                       </td>
                       <td className="py-2.5 px-3">
-                        <VerdictBadge verdict={ctx.verdict} isEs={isEs} />
+                        <VerdictBadge
+                          verdict={ctx.verdict}
+                          isEs={isEs}
+                          isWeakPrevBasis={ctx.isWeakPrevBasis}
+                        />
                       </td>
                       <td className="py-2.5 px-3">
                         <PillarBadge
@@ -1405,12 +1455,43 @@ export function PairChecklist({
                               {isEs ? 'APARCAR' : 'PARK'}
                             </span>
                           )}
+                          {ctx.hasImminentSoft && (() => {
+                            const first = ctx.imminentSoftEvents[0];
+                            return (
+                              <span
+                                title={ctx.imminentSoftEvents
+                                  .map((ev) => `${ev.ccy}: ${ev.event}${ev.time ? ` (${ev.time})` : ''}`)
+                                  .join(' | ')}
+                                className="px-1 py-0.5 text-[8px] font-bold uppercase rounded border border-sky-400/60 bg-sky-500/15 text-sky-300 animate-pulse"
+                              >
+                                {isEs
+                                  ? `BLANDO ${first?.time || 'PRONTO'}`
+                                  : `SOFT ${first?.time || 'SOON'}`}
+                              </span>
+                            );
+                          })()}
                           {ctx.p1Freshness === 'prior_only' && (
                             <span
-                              title={isEs ? 'Solo eventos de semana previa' : 'Prior-week events only'}
-                              className="px-1 py-0.5 text-[8px] font-bold uppercase rounded border border-amber-500/50 bg-amber-500/15 text-amber-300"
+                              title={
+                                ctx.isWeakPrevBasis
+                                  ? isEs
+                                    ? 'Base previa débil: solo datos blandos menores sin BC/Dato Duro'
+                                    : 'Weak prior basis: minor soft prior-week data only (no CB/Hard print)'
+                                  : isEs
+                                  ? 'Solo eventos de semana previa'
+                                  : 'Prior-week events only'
+                              }
+                              className={`px-1 py-0.5 text-[8px] font-bold uppercase rounded border ${
+                                ctx.isWeakPrevBasis
+                                  ? 'border-rose-400/50 bg-rose-500/10 text-rose-300'
+                                  : 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                              }`}
                             >
-                              {isEs ? 'PREV' : 'PREV'}
+                              {ctx.isWeakPrevBasis
+                                ? isEs
+                                  ? 'PREV DÉB.'
+                                  : 'WEAK PREV'
+                                : 'PREV'}
                             </span>
                           )}
                           {ctx.p1Freshness === 'fresh_conflict' && (

@@ -3768,7 +3768,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     <div className="w-full bg-[var(--bg)] text-[var(--ink)] font-sans antialiased min-h-screen transition-colors">
 
       {/* ARCHITECTURAL STICKY TABS BAR (ORDERED BY WORKFLOW: HUB -> WEEKLY SETUP -> DAILY SCAN -> EXECUTION) */}
-      <div className="w-full bg-[var(--bg)] border-b border-[var(--line)] sticky top-12 z-30 print:hidden transition-colors">
+      <div className="w-full bg-[var(--bg)]/95 backdrop-blur-md border-b border-[var(--line)] sticky top-12 z-30 print:hidden transition-colors">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="relative flex items-center">
             {canScrollTabsLeft && (
@@ -3777,7 +3777,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 onClick={() => scrollTabsBy(-240)}
                 aria-label={language === 'es' ? 'Desplazar herramientas a la izquierda' : 'Scroll tools left'}
                 title={language === 'es' ? 'Desplazar a la izquierda' : 'Scroll left'}
-                className="shrink-0 h-11 w-9 flex items-center justify-center bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink)] border-l border-[var(--line)] transition-colors cursor-pointer z-10"
+                className="shrink-0 h-11 w-8 flex items-center justify-center bg-[var(--bg)] hover:bg-[var(--surface-hover)] text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors cursor-pointer z-10"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -3787,7 +3787,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
               onScroll={updateTabsScrollState}
               role="tablist"
               aria-label={language === 'es' ? 'Herramientas de trading' : 'Trading desk tools'}
-              className="min-w-0 w-fit max-w-full h-11 flex items-stretch overflow-x-auto no-scrollbar touch-scroll divide-x divide-[var(--line)] border-x border-[var(--line)] scroll-smooth"
+              className="min-w-0 w-fit max-w-full h-11 flex items-stretch gap-1 overflow-x-auto no-scrollbar touch-scroll scroll-smooth"
             >
             {([
               { id: 'all', label: t.tools.subTabs.all, phase: 'hub' },
@@ -3810,30 +3810,35 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                   ? 'bg-emerald-400'
                   : 'bg-[var(--ink-muted)]';
               return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => handleTabSwitch(tab.id)}
-                  className={`px-3.5 xl:px-4 h-full flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    tab.groupStart ? 'border-l-2 border-l-[var(--line-strong)]' : ''
-                  } ${
-                    isActive
-                      ? 'border-b-[var(--ink)] text-[var(--ink)] bg-[var(--surface)]'
-                      : 'border-b-transparent text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)]/50'
-                  }`}
-                >
-                  {tab.phase !== 'hub' && (
+                <div key={tab.id} className="flex items-stretch shrink-0">
+                  {tab.groupStart && (
                     <span
-                      className={`w-1.5 h-1.5 rounded-full shrink-0 transition-opacity ${phaseDotClass} ${
-                        isActive ? 'opacity-100' : 'opacity-45'
-                      }`}
+                      className="w-px h-4 bg-[var(--line-strong)] mx-1.5 self-center shrink-0"
                       aria-hidden="true"
                     />
                   )}
-                  <span>{tab.label}</span>
-                </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => handleTabSwitch(tab.id)}
+                    className={`px-3 h-full flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? 'border-b-[var(--ink)] text-[var(--ink)]'
+                        : 'border-b-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {tab.phase !== 'hub' && (
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 transition-opacity ${phaseDotClass} ${
+                          isActive ? 'opacity-100' : 'opacity-40'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{tab.label}</span>
+                  </button>
+                </div>
               );
             })}
             </div>
@@ -3843,7 +3848,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
                 onClick={() => scrollTabsBy(240)}
                 aria-label={language === 'es' ? 'Desplazar herramientas a la derecha' : 'Scroll tools right'}
                 title={language === 'es' ? 'Desplazar a la derecha' : 'Scroll right'}
-                className="shrink-0 h-11 w-9 flex items-center justify-center bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink)] border-r border-[var(--line)] transition-colors cursor-pointer z-10"
+                className="shrink-0 h-11 w-8 flex items-center justify-center bg-[var(--bg)] hover:bg-[var(--surface-hover)] text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors cursor-pointer z-10"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>

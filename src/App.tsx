@@ -109,7 +109,7 @@ export default function App() {
   const isOverlayModalOpen = Boolean(activeArticle || isSyncModalOpen);
 
   return (
-    <div className={`${theme === 'light' ? 'light-theme bg-[#ECEFF4] text-[#0B0E11]' : 'dark bg-[#0B0E11] text-[#F0F3F6]'} min-h-screen flex flex-col font-sans transition-colors duration-150`}>
+    <div className={`${theme === 'light' ? 'light-theme bg-[#F7F8FA] text-[#0B0E11]' : 'dark bg-[#090B0E] text-[#F0F3F6]'} min-h-screen flex flex-col font-sans transition-colors duration-150`}>
       {/* 1. TOP HEADER WITH WORLD CLOCKS & NAVIGATION */}
       <Header
         currentTab={currentTab}

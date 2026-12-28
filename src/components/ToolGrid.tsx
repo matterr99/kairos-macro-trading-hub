@@ -170,8 +170,8 @@ export function ToolGrid({ language, onOpen }: ToolGridProps) {
         ? `${readiness.pairChecklist.ssiFilledCount}/28 SSI`
         : tool.badge;
 
-    const cardClasses = `group macro-card p-5 flex flex-col justify-between text-left cursor-pointer h-full min-h-[196px] ${
-      tool.highlight ? 'border-[var(--accent)]/40 hover:border-[var(--accent)]' : ''
+    const cardClasses = `group macro-card p-5 sm:p-6 flex flex-col justify-between text-left cursor-pointer h-full min-h-[196px] ${
+      tool.highlight ? 'border-[var(--line-strong)] hover:border-[var(--accent)]' : ''
     }`;
 
     const content = (
@@ -196,10 +196,10 @@ export function ToolGrid({ language, onOpen }: ToolGridProps) {
         </div>
 
         <div className="mt-4 pt-3 border-t border-[var(--line)] flex items-center justify-between">
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)] group-hover:underline">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)] group-hover:text-[var(--ink)] transition-colors">
             {tool.cta}
           </span>
-          <span className="text-[var(--accent)] transition-transform group-hover:translate-x-0.5">
+          <span className="text-[var(--ink-muted)] group-hover:text-[var(--ink)] transition-transform group-hover:translate-x-0.5">
             {tool.external ? <ArrowUpRight size={14} /> : <ArrowRight size={14} />}
           </span>
         </div>
@@ -229,8 +229,8 @@ export function ToolGrid({ language, onOpen }: ToolGridProps) {
       <div className="space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="space-y-1">
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
-              // {isEs ? 'MESA DE TRADING MACRO' : 'MACRO TRADING DESK'}
+            <span className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+              {isEs ? 'MESA DE TRADING MACRO' : 'MACRO TRADING DESK'}
             </span>
             <h1 className="font-sans font-semibold text-2xl sm:text-3xl tracking-[-0.025em] leading-[1.12] text-[var(--ink)]">
               {isEs ? 'Flujo de Trabajo: Domingo → Sesión → Ejecución' : 'Workflow Cockpit: Sunday → Session → Execution'}
@@ -273,9 +273,9 @@ export function ToolGrid({ language, onOpen }: ToolGridProps) {
         </div>
 
         {/* 5-CELL WEEKLY SETUP & DATA FRESHNESS BAR */}
-        <div className="border border-[var(--line)] bg-[var(--surface)] rounded-[2px] overflow-hidden">
-          <div className="px-3.5 py-2 border-b border-[var(--line)] bg-[var(--surface-2)]/60 flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--ink-muted)]">
-            <span>{isEs ? '// ESTADO DE DATOS Y PREPARACIÓN SEMANAL' : '// WEEKLY SETUP & DATA FRESHNESS'}</span>
+        <div className="border border-[var(--line)] bg-[var(--surface)] rounded-[4px] overflow-hidden">
+          <div className="px-4 py-2 border-b border-[var(--line)] bg-[var(--surface-2)]/50 flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+            <span>{isEs ? 'ESTADO DE DATOS Y PREPARACIÓN SEMANAL' : 'WEEKLY SETUP & DATA FRESHNESS'}</span>
             <span className="hidden sm:inline">
               {isEs ? 'Haz clic en cualquier bloque para actualizar' : 'Click any checkpoint to jump directly'}
             </span>
@@ -415,61 +415,61 @@ export function ToolGrid({ language, onOpen }: ToolGridProps) {
       </div>
 
       {/* STAGE 01: WEEKLY MACRO FOUNDATION */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
+      <div className="space-y-3.5">
+        <div className="flex items-center justify-between border-b border-[var(--line)] pb-2.5">
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--ink)]">
-            <span className="w-2 h-2 rounded-full bg-sky-400" aria-hidden="true" />
+            <span className="w-1.5 h-1.5 rounded-full bg-sky-400" aria-hidden="true" />
             <span>
               {isEs
-                ? 'ETAPA 01 // BASE MACRO SEMANAL (DOMINGO Y POST-DATOS)'
-                : 'STAGE 01 // WEEKLY MACRO FOUNDATION (SUNDAY & POST-RELEASE)'}
+                ? '01 · Base Macro Semanal (Domingo y Post-Datos)'
+                : '01 · Weekly Macro Foundation (Sunday & Post-Release)'}
             </span>
           </div>
           <span className="hidden md:inline font-mono text-[10px] text-[var(--ink-muted)]">
             {isEs ? 'Sincroniza datos, régimen y tasas' : 'Sync calendar, regime, valuation & rates'}
           </span>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           {stage1.map(renderCard)}
         </div>
       </div>
 
       {/* STAGE 02: DAILY CONTEXT & PAIR SELECTION */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
+      <div className="space-y-3.5">
+        <div className="flex items-center justify-between border-b border-[var(--line)] pb-2.5">
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--ink)]">
-            <span className="w-2 h-2 rounded-full bg-amber-400" aria-hidden="true" />
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" aria-hidden="true" />
             <span>
               {isEs
-                ? 'ETAPA 02 // CONTEXTO DIARIO Y SELECCIÓN DE PARES (PRE-SESIÓN)'
-                : 'STAGE 02 // DAILY CONTEXT & PAIR SELECTION (PRE-SESSION)'}
+                ? '02 · Contexto Diario y Selección de Pares (Pre-Sesión)'
+                : '02 · Daily Context & Pair Selection (Pre-Session)'}
             </span>
           </div>
           <span className="hidden md:inline font-mono text-[10px] text-[var(--ink-muted)]">
             {isEs ? 'Filtra los 28 pares a 1–2 ideas limpias' : 'Filter 28 pairs down to 1–2 high-conviction setups'}
           </span>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {stage2.map(renderCard)}
         </div>
       </div>
 
       {/* STAGE 03: LIVE CATALYST & EXECUTION GATE */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
+      <div className="space-y-3.5">
+        <div className="flex items-center justify-between border-b border-[var(--line)] pb-2.5">
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--ink)]">
-            <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
             <span>
               {isEs
-                ? 'ETAPA 03 // CATALIZADOR EN VIVO Y VALIDACIÓN FINAL (EJECUCIÓN)'
-                : 'STAGE 03 // LIVE CATALYST & EXECUTION GATE (PRE-TRADE)'}
+                ? '03 · Catalizador en Vivo y Validación Final (Ejecución)'
+                : '03 · Live Catalyst & Execution Gate (Pre-Trade)'}
             </span>
           </div>
           <span className="hidden md:inline font-mono text-[10px] text-[var(--ink-muted)]">
             {isEs ? 'Rupturas L.E. o firma final en PDF' : 'Trade live L.E. breaks or sign off Trade Idea PDF'}
           </span>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {stage3.map(renderCard)}
         </div>
       </div>
