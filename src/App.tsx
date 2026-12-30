@@ -7,7 +7,6 @@ import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react
 import { NavigationTab, ToolSubTab, ResearchArticle, Language, Theme } from './types';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
-import { TickerTape } from './components/TickerTape';
 import { ConsoleView } from './views/ConsoleView';
 import { ResearchView } from './views/ResearchView';
 import { ArticleReaderModal } from './views/ArticleReaderModal';
@@ -106,8 +105,6 @@ export default function App() {
     return pool.find((a) => a.id === selectedArticle.id) || selectedArticle;
   }, [selectedArticle, language]);
 
-  const isOverlayModalOpen = Boolean(activeArticle || isSyncModalOpen);
-
   return (
     <div className={`${theme === 'light' ? 'light-theme bg-[#F7F8FA] text-[#0B0E11]' : 'dark bg-[#090B0E] text-[#F0F3F6]'} min-h-screen flex flex-col font-sans transition-colors duration-150`}>
       {/* 1. TOP HEADER WITH WORLD CLOCKS & NAVIGATION */}
@@ -121,12 +118,8 @@ export default function App() {
         cloudSyncStatus={cloudSync.status}
         onOpenCloudSync={() => setIsSyncModalOpen(true)}
       />
-      {/* 2. CURRENCIES VALUATION TICKER TAPE BAR */}
-      <div className="print:hidden">
-        <TickerTape language={language} theme={theme} paused={isOverlayModalOpen} />
-      </div>
 
-      {/* 3. ACTIVE VIEW */}
+      {/* 2. ACTIVE VIEW */}
       <main className="flex-grow w-full">
         {currentTab === 'console' && (
           <ConsoleView

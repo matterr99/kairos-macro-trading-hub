@@ -202,10 +202,10 @@ export function Header({
 
   return (
     <header
-      className={`w-full sticky top-0 z-40 border-b backdrop-blur-md print:hidden transition-colors duration-150 ${
+      className={`w-full sticky top-0 z-40 border-b print:hidden transition-colors duration-150 ${
         isLight
-          ? 'bg-white/90 border-slate-900/10 text-[#0B0E11]'
-          : 'bg-[#090B0E]/90 border-white/[0.07] text-[#F0F3F6]'
+          ? 'bg-white border-slate-900/10 text-[#0B0E11]'
+          : 'bg-[#090B0E] border-white/[0.07] text-[#F0F3F6]'
       }`}
     >
       <div className="w-full h-12 px-3 sm:px-5 flex items-center justify-between gap-3">

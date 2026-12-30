@@ -3768,7 +3768,7 @@ export function ToolsView({ initialSubTab = 'all', onSubTabChange, language = 'e
     <div className="w-full bg-[var(--bg)] text-[var(--ink)] font-sans antialiased min-h-screen transition-colors">
 
       {/* ARCHITECTURAL STICKY TABS BAR (ORDERED BY WORKFLOW: HUB -> WEEKLY SETUP -> DAILY SCAN -> EXECUTION) */}
-      <div className="w-full bg-[var(--bg)]/95 backdrop-blur-md border-b border-[var(--line)] sticky top-12 z-30 print:hidden transition-colors">
+      <div className="w-full bg-[var(--bg)] border-b border-[var(--line)] sticky top-12 z-30 print:hidden transition-colors">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="relative flex items-center">
             {canScrollTabsLeft && (
