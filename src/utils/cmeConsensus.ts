@@ -96,13 +96,13 @@ export function formatConsensusDayMeta(
     .toUpperCase();
 
   const weekdayPatterns: Array<{ re: RegExp; dow: number; slot: number }> = [
+    { re: /^(SUNDAY|SUN|DOMINGO|DOM)\b/, dow: 0, slot: 0 },
     { re: /^(MONDAY|MON|LUNES|LUN)\b/, dow: 1, slot: 1 },
     { re: /^(TUESDAY|TUES|TUE|MARTES)\b/, dow: 2, slot: 2 },
     { re: /^(WEDNESDAY|WED|MIERCOLES|MIE)\b/, dow: 3, slot: 3 },
     { re: /^(THURSDAY|THURS|THUR|THU|JUEVES|JUE)\b/, dow: 4, slot: 4 },
     { re: /^(FRIDAY|FRI|VIERNES|VIE)\b/, dow: 5, slot: 5 },
     { re: /^(SATURDAY|SAT|SABADO|SAB)\b/, dow: 6, slot: 6 },
-    { re: /^(SUNDAY|SUN|DOMINGO|DOM)\b/, dow: 0, slot: 7 },
   ];
 
   for (const wp of weekdayPatterns) {

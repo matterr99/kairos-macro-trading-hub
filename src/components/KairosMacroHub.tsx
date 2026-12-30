@@ -424,6 +424,29 @@ interface CanonicalDayBlock {
   ccy: string;
 }
 
+function sortCalendarDayKeys(keys: string[]): string[] {
+  const getDayRank = (dayKey: string): number => {
+    const raw = String(dayKey || '').trim();
+    const parsedTime = Date.parse(raw.replace(/^[A-Za-zÁÉÍÓÚÑáéíóúñ]+,\s*/, ''));
+    if (!Number.isNaN(parsedTime) && parsedTime > 946684800000) {
+      return parsedTime;
+    }
+    const norm = raw
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    if (norm.includes('sunday') || norm.includes('domingo')) return 0;
+    if (norm.includes('monday') || norm.includes('lunes')) return 1;
+    if (norm.includes('tuesday') || norm.includes('martes')) return 2;
+    if (norm.includes('wednesday') || norm.includes('miercoles')) return 3;
+    if (norm.includes('thursday') || norm.includes('jueves')) return 4;
+    if (norm.includes('friday') || norm.includes('viernes')) return 5;
+    if (norm.includes('saturday') || norm.includes('sabado')) return 6;
+    return 7;
+  };
+  return [...keys].sort((a, b) => getDayRank(a) - getDayRank(b));
+}
+
 function buildCanonicalDayBlocks(
   daysData: Record<string, MacroEvent[]>,
   isEs: boolean
@@ -1184,7 +1207,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
     const dateStr = new Date().toLocaleDateString(isEs ? 'es-ES' : 'en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
     let daysHtml = '';
-    const dayKeys = Object.keys(globalState.daysData || {});
+    const dayKeys = sortCalendarDayKeys(Object.keys(globalState.daysData || {}));
     if (dayKeys.length === 0) {
       daysHtml = `<p style="padding: 20px; text-align: center; color: #64748b; font-style: italic;">${isEs ? 'No hay eventos evaluados cargados en el calendario activo.' : 'No evaluated events loaded in active calendar.'}</p>`;
     } else {
@@ -2690,7 +2713,7 @@ export const KairosMacroHub: React.FC<KairosMacroHubProps> = ({
 
         {/* 6. INTERACTIVE WEEKLY CALENDAR & SENTIMENT GRADING */}
         <div className="space-y-6">
-          {Object.keys(globalState.daysData).map(day => {
+          {sortCalendarDayKeys(Object.keys(globalState.daysData)).map(day => {
             const canonicalBlocks = canonicalDayBlocks[day] || [];
             if (canonicalBlocks.length === 0) return null;
 

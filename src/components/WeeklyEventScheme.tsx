@@ -44,7 +44,7 @@ type EventCategory = 'CB KING' | 'INFLATION' | 'JOBS' | 'GROWTH' | 'PMI' | 'MACR
 
 interface ClassifiedEvent {
   dayKey: string;
-  daySlot: number; // 0=Mon..4=Fri, 5=Sat, 6=Sun, 7=Other
+  daySlot: number; // 0=Sun, 1=Mon..5=Fri, 6=Sat, 7=Other
   dayTitle: string;
   time: string;
   ccy: string;
@@ -184,26 +184,26 @@ export function resolveDaySlot(dayKey: string): { slot: number; shortEn: string;
     .replace(/[\u0300-\u036f]/g, '')
     .toUpperCase();
 
+  if (/^(SUNDAY|SUN|DOMINGO|DOM)\b/.test(weekdayPart)) {
+    return { slot: 0, shortEn: 'SUNDAY', shortEs: 'DOMINGO', rest };
+  }
   if (/^(MONDAY|MON|LUNES|LUN)\b/.test(weekdayPart)) {
-    return { slot: 0, shortEn: 'MONDAY', shortEs: 'LUNES', rest };
+    return { slot: 1, shortEn: 'MONDAY', shortEs: 'LUNES', rest };
   }
   if (/^(TUESDAY|TUES|TUE|MARTES)\b/.test(weekdayPart) || (/^MAR\b/.test(weekdayPart) && !/^MAR\s+\d/.test(weekdayPart))) {
-    return { slot: 1, shortEn: 'TUESDAY', shortEs: 'MARTES', rest };
+    return { slot: 2, shortEn: 'TUESDAY', shortEs: 'MARTES', rest };
   }
   if (/^(WEDNESDAY|WED|MIERCOLES|MIE)\b/.test(weekdayPart)) {
-    return { slot: 2, shortEn: 'WEDNESDAY', shortEs: 'MIÉRCOLES', rest };
+    return { slot: 3, shortEn: 'WEDNESDAY', shortEs: 'MIÉRCOLES', rest };
   }
   if (/^(THURSDAY|THURS|THUR|THU|JUEVES|JUE)\b/.test(weekdayPart)) {
-    return { slot: 3, shortEn: 'THURSDAY', shortEs: 'JUEVES', rest };
+    return { slot: 4, shortEn: 'THURSDAY', shortEs: 'JUEVES', rest };
   }
   if (/^(FRIDAY|FRI|VIERNES|VIE)\b/.test(weekdayPart)) {
-    return { slot: 4, shortEn: 'FRIDAY', shortEs: 'VIERNES', rest };
+    return { slot: 5, shortEn: 'FRIDAY', shortEs: 'VIERNES', rest };
   }
   if (/^(SATURDAY|SAT|SABADO|SAB)\b/.test(weekdayPart)) {
-    return { slot: 5, shortEn: 'SATURDAY', shortEs: 'SÁBADO', rest };
-  }
-  if (/^(SUNDAY|SUN|DOMINGO|DOM)\b/.test(weekdayPart)) {
-    return { slot: 6, shortEn: 'SUNDAY', shortEs: 'DOMINGO', rest };
+    return { slot: 6, shortEn: 'SATURDAY', shortEs: 'SÁBADO', rest };
   }
 
   // Try ISO date YYYY-MM-DD (anchored UTC) or generic date string
@@ -214,13 +214,13 @@ export function resolveDaySlot(dayKey: string): { slot: number; shortEn: string;
   if (!Number.isNaN(d.getTime())) {
     const jsDay = isoMatch ? d.getUTCDay() : d.getDay(); // 0=Sun..6=Sat
     const map = [
-      { slot: 6, shortEn: 'SUNDAY', shortEs: 'DOMINGO' },
-      { slot: 0, shortEn: 'MONDAY', shortEs: 'LUNES' },
-      { slot: 1, shortEn: 'TUESDAY', shortEs: 'MARTES' },
-      { slot: 2, shortEn: 'WEDNESDAY', shortEs: 'MIÉRCOLES' },
-      { slot: 3, shortEn: 'THURSDAY', shortEs: 'JUEVES' },
-      { slot: 4, shortEn: 'FRIDAY', shortEs: 'VIERNES' },
-      { slot: 5, shortEn: 'SATURDAY', shortEs: 'SÁBADO' },
+      { slot: 0, shortEn: 'SUNDAY', shortEs: 'DOMINGO' },
+      { slot: 1, shortEn: 'MONDAY', shortEs: 'LUNES' },
+      { slot: 2, shortEn: 'TUESDAY', shortEs: 'MARTES' },
+      { slot: 3, shortEn: 'WEDNESDAY', shortEs: 'MIÉRCOLES' },
+      { slot: 4, shortEn: 'THURSDAY', shortEs: 'JUEVES' },
+      { slot: 5, shortEn: 'FRIDAY', shortEs: 'VIERNES' },
+      { slot: 6, shortEn: 'SATURDAY', shortEs: 'SÁBADO' },
     ];
     return { ...map[jsDay], rest: raw };
   }
@@ -528,23 +528,47 @@ export function WeeklyEventScheme({
   const weekRegime = useMemo(() => computeWeekRegimeFromEvents(events), [events]);
 
   const weekdayBuckets = useMemo(() => {
-    const baseLabels = isEs
-      ? ['LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES']
-      : ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'];
+    const hasSunday = events.some((ev) => ev.daySlot === 0);
+    const allSlots: Array<{ slot: number; title: string }> = isEs
+      ? [
+          { slot: 0, title: 'DOMINGO' },
+          { slot: 1, title: 'LUNES' },
+          { slot: 2, title: 'MARTES' },
+          { slot: 3, title: 'MIÉRCOLES' },
+          { slot: 4, title: 'JUEVES' },
+          { slot: 5, title: 'VIERNES' },
+        ]
+      : [
+          { slot: 0, title: 'SUNDAY' },
+          { slot: 1, title: 'MONDAY' },
+          { slot: 2, title: 'TUESDAY' },
+          { slot: 3, title: 'WEDNESDAY' },
+          { slot: 4, title: 'THURSDAY' },
+          { slot: 5, title: 'FRIDAY' },
+        ];
 
+    const activeSlots = hasSunday ? allSlots : allSlots.slice(1);
     const buckets: Array<{ slot: number; title: string; subtitle: string; items: ClassifiedEvent[] }> =
-      baseLabels.map((lbl, idx) => ({
-        slot: idx,
-        title: lbl,
+      activeSlots.map((s) => ({
+        slot: s.slot,
+        title: s.title,
         subtitle: '',
         items: [],
       }));
 
+    // Pre-fill day subtitles from all loaded events so empty filtered days still show their date
+    for (const ev of events) {
+      const b = buckets.find((x) => x.slot === ev.daySlot);
+      if (b && !b.subtitle && ev.dayTitle.includes('·')) {
+        b.subtitle = ev.dayTitle.split('·')[1].trim();
+      }
+    }
+
     const extraBuckets = new Map<number, { slot: number; title: string; subtitle: string; items: ClassifiedEvent[] }>();
 
     for (const ev of filteredEvents) {
-      if (ev.daySlot >= 0 && ev.daySlot <= 4) {
-        const b = buckets[ev.daySlot];
+      const b = buckets.find((x) => x.slot === ev.daySlot);
+      if (b) {
         if (!b.subtitle && ev.dayTitle.includes('·')) {
           b.subtitle = ev.dayTitle.split('·')[1].trim();
         }
@@ -571,7 +595,7 @@ export function WeeklyEventScheme({
       weekdays: buckets,
       extras: Array.from(extraBuckets.values()).sort((a, b) => a.slot - b.slot),
     };
-  }, [filteredEvents, isEs]);
+  }, [events, filteredEvents, isEs]);
 
   const summary = useMemo(() => {
     const tier1All = events.filter((e) => e.isTier1);
@@ -708,8 +732,8 @@ export function WeeklyEventScheme({
         title={isEs ? 'Esquema Semanal de Eventos Clave' : 'Weekly Key-Events Scheme'}
         subtitle={
           isEs
-            ? 'Mapa de lunes a viernes con los eventos clave tomados de tu Filtro de Calendario.'
-            : 'Monday–Friday map of the key events pulled from your Calendar Filter.'
+            ? 'Mapa de domingo a viernes con los eventos clave tomados de tu Filtro de Calendario.'
+            : 'Sunday–Friday map of the key events pulled from your Calendar Filter.'
         }
         actions={
           <>
@@ -1043,8 +1067,12 @@ export function WeeklyEventScheme({
               </div>
             )}
 
-            {/* Mon - Fri Scheme Board */}
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+            {/* Sun - Fri Scheme Board */}
+            <div
+              className={`grid grid-cols-1 md:grid-cols-2 ${
+                weekdayBuckets.weekdays.length === 6 ? 'lg:grid-cols-3 xl:grid-cols-6' : 'xl:grid-cols-5'
+              } gap-4`}
+            >
               {weekdayBuckets.weekdays.map((bucket) => (
                 <div key={bucket.slot} className="macro-panel flex flex-col min-h-[260px] min-w-0">
                   <div className="px-3.5 py-2.5 border-b border-[var(--line)] bg-[var(--surface-2)] flex items-center justify-between gap-2 min-w-0">

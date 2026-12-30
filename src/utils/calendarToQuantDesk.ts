@@ -311,20 +311,79 @@ function splitScoreIntoChunks(score: number): number[] {
   return chunks;
 }
 
+const MONTH_INDEX_MAP: Record<string, number> = {
+  jan: 1, january: 1, ene: 1, enero: 1,
+  feb: 2, february: 2, febrero: 2,
+  mar: 3, march: 3, marzo: 3,
+  apr: 4, april: 4, abr: 4, abril: 4,
+  may: 5, mayo: 5,
+  jun: 6, june: 6, junio: 6,
+  jul: 7, july: 7, julio: 7,
+  aug: 8, august: 8, ago: 8, agosto: 8,
+  sep: 9, sept: 9, september: 9, septiembre: 9,
+  oct: 10, october: 10, octubre: 10,
+  nov: 11, november: 11, noviembre: 11,
+  dec: 12, december: 12, dic: 12, diciembre: 12,
+};
+
+function parseDayKeyToIsoDate(dayKey: string): string | null {
+  const raw = String(dayKey || '').trim();
+  if (!raw) return null;
+
+  const isoMatch = raw.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  }
+
+  const norm = normalizeLabel(raw);
+
+  // English style: "sunday, december 27, 2026" or "dec 27 2026"
+  const enMatch = norm.match(/\b([a-z]+)\s+(\d{1,2}),?\s+(\d{4})\b/);
+  if (enMatch && MONTH_INDEX_MAP[enMatch[1]]) {
+    const m = String(MONTH_INDEX_MAP[enMatch[1]]).padStart(2, '0');
+    const d = String(parseInt(enMatch[2], 10)).padStart(2, '0');
+    return `${enMatch[3]}-${m}-${d}`;
+  }
+
+  // Spanish style: "domingo, 27 de diciembre de 2026" or "27 dic 2026"
+  const esMatch = norm.match(/\b(\d{1,2})\s+(?:de\s+)?([a-z]+)\s+(?:de\s+)?(\d{4})\b/);
+  if (esMatch && MONTH_INDEX_MAP[esMatch[2]]) {
+    const m = String(MONTH_INDEX_MAP[esMatch[2]]).padStart(2, '0');
+    const d = String(parseInt(esMatch[1], 10)).padStart(2, '0');
+    return `${esMatch[3]}-${m}-${d}`;
+  }
+
+  return null;
+}
+
 function parseDayWeekdayIndex(dayKey: string): number | null {
   const norm = normalizeLabel(dayKey);
+  if (norm.includes('sunday') || norm.includes('domingo')) return 0;
   if (norm.includes('monday') || norm.includes('lunes')) return 1;
   if (norm.includes('tuesday') || norm.includes('martes')) return 2;
   if (norm.includes('wednesday') || norm.includes('miercoles')) return 3;
   if (norm.includes('thursday') || norm.includes('jueves')) return 4;
   if (norm.includes('friday') || norm.includes('viernes')) return 5;
+  if (norm.includes('saturday') || norm.includes('sabado')) return 6;
+
+  const iso = parseDayKeyToIsoDate(dayKey);
+  if (iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (!Number.isNaN(dt.getTime())) {
+      return dt.getUTCDay(); // 0=Sun..6=Sat
+    }
+  }
   return null;
 }
 
-function getNyNowClock(): { weekdayIdx: number; minutesOfDay: number } {
+function getNyNowClock(): { weekdayIdx: number; minutesOfDay: number; todayIso: string } {
   try {
     const parts = new Intl.DateTimeFormat('en-US', {
       timeZone: 'America/New_York',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
       weekday: 'short',
       hour: '2-digit',
       minute: '2-digit',
@@ -332,19 +391,26 @@ function getNyNowClock(): { weekdayIdx: number; minutesOfDay: number } {
       hourCycle: 'h23',
     }).formatToParts(new Date());
     const wd = parts.find((p) => p.type === 'weekday')?.value ?? '';
+    const year = parts.find((p) => p.type === 'year')?.value ?? '';
+    const month = parts.find((p) => p.type === 'month')?.value ?? '';
+    const day = parts.find((p) => p.type === 'day')?.value ?? '';
     const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
     const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
-    const map: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 0, Sun: 0 };
+    const map: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
     return {
       weekdayIdx: map[wd] ?? 0,
       minutesOfDay: (Number.isFinite(hour) ? hour : 0) * 60 + (Number.isFinite(minute) ? minute : 0),
+      todayIso: year && month && day ? `${year}-${month}-${day}` : '',
     };
   } catch {
     const d = new Date();
-    const day = d.getDay();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
     return {
-      weekdayIdx: day >= 1 && day <= 5 ? day : 0,
+      weekdayIdx: d.getDay(),
       minutesOfDay: d.getHours() * 60 + d.getMinutes(),
+      todayIso: `${y}-${m}-${day}`,
     };
   }
 }
@@ -441,8 +507,8 @@ export function readPendingDirectionalSoftEvents(currency: string): PendingDirec
   const ccy = currency.toUpperCase().trim();
   if (!ccy || typeof localStorage === 'undefined') return [];
 
-  const { weekdayIdx: todayIdx, minutesOfDay: nowMins } = getNyNowClock();
-  if (todayIdx === 0) return [];
+  const { weekdayIdx: todayIdx, minutesOfDay: nowMins, todayIso } = getNyNowClock();
+  if (todayIdx === 6) return [];
 
   let parsed: RawMacroHubState | null = null;
   try {
@@ -461,8 +527,10 @@ export function readPendingDirectionalSoftEvents(currency: string): PendingDirec
 
   for (const [dayKey, rows] of Object.entries(daysData)) {
     if (!Array.isArray(rows)) continue;
+    const dayIso = parseDayKeyToIsoDate(dayKey);
     const dayIdx = parseDayWeekdayIndex(dayKey);
-    if (dayIdx !== todayIdx) continue;
+    const isToday = dayIso !== null && todayIso ? dayIso === todayIso : dayIdx === todayIdx;
+    if (!isToday) continue;
 
     for (const ev of rows) {
       if (!ev || String(ev.ccy || '').toUpperCase().trim() !== ccy) continue;
@@ -517,14 +585,22 @@ export function readPendingTier1Events(currency: string): PendingTier1Event[] {
   const daysData = parsed?.daysData;
   if (!daysData || typeof daysData !== 'object') return [];
 
-  const todayIdx = getNyTodayWeekdayIndex();
+  const { weekdayIdx: todayIdx, minutesOfDay: nowMins, todayIso } = getNyNowClock();
   const seen = new Set<string>();
   const results: PendingTier1Event[] = [];
 
   for (const [dayKey, rows] of Object.entries(daysData)) {
     if (!Array.isArray(rows)) continue;
+    const dayIso = parseDayKeyToIsoDate(dayKey);
     const dayIdx = parseDayWeekdayIndex(dayKey);
-    if (dayIdx !== null && todayIdx > 0 && dayIdx < todayIdx) continue;
+    let isToday = false;
+    if (dayIso !== null && todayIso) {
+      if (dayIso < todayIso) continue;
+      isToday = dayIso === todayIso;
+    } else if (dayIdx !== null) {
+      if (todayIdx <= 5 && dayIdx < todayIdx) continue;
+      isToday = dayIdx === todayIdx;
+    }
 
     for (const ev of rows) {
       if (!ev || String(ev.ccy || '').toUpperCase().trim() !== ccy) continue;
@@ -534,6 +610,16 @@ export function readPendingTier1Events(currency: string): PendingTier1Event[] {
       const act = String(ev.actual ?? '').trim();
       const isEmptyAct = !act || act === '—' || act === '-' || act === '--' || act.toLowerCase() === 'n/a';
       if (!isEmptyAct) continue;
+
+      const time = String(ev.time || '').trim();
+      if (isToday) {
+        const fcst = String(ev.forecast ?? '').trim();
+        const isEmptyFcst = !fcst || fcst === '—' || fcst === '-' || fcst === '--' || fcst.toLowerCase() === 'n/a';
+        if (isEmptyFcst) {
+          const eventMins = parseEventTimeToMinutes(time);
+          if (eventMins !== null && nowMins > eventMins + 45) continue;
+        }
+      }
 
       const lower = normalizeLabel(evName);
       if (
@@ -548,7 +634,6 @@ export function readPendingTier1Events(currency: string): PendingTier1Event[] {
       const tier = classifyCefDataTier(evName);
       if (tier !== 'cb_king' && tier !== 'hard') continue;
 
-      const time = String(ev.time || '').trim();
       const dedupeKey = `${dayKey}|${time}|${lower}`;
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
